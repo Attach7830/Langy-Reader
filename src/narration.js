@@ -52,7 +52,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
     seekbackward: () => skipBy(-10), seekforward: () => skipBy(10),
     previoustrack: () => jumpChapter(-1), nexttrack: () => jumpChapter(1),
     seekto: (details) => { if (Number.isFinite(details?.seekTime)) seekTo(details.seekTime); },
-  });
+  }, { toggle });
 
   function clearHighlight() {
     highlightedWindow?.CSS?.highlights?.delete('langy-narration');
@@ -89,9 +89,11 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
     if (ready() && title) status.textContent = title
       + (recording.quality ? ` · ${recording.quality.textPercent}% of text matched` : '')
       + (recording.approximateSections ? ' · Some page timing is approximate.' : '');
-    $('#podcast-book-title').textContent = book()?.title || 'Book audio';
+    const activeBook = book();
+    $('#podcast-book-title').textContent = activeBook?.title || 'Book audio';
     deviceControls.update({
-      active: enabled && loaded, title: book()?.title || 'Book audio', author: book()?.author, chapter: title,
+      active: enabled && loaded, title: activeBook?.title || 'Book audio', author: activeBook?.author, chapter: title,
+      recording: loaded && !waitingForMetadata && activeBook ? `${activeBook.id}:${recording.id}` : '',
       duration: recording?.duration, position: time, rate: audio.playbackRate, paused: audio.paused,
     });
   }

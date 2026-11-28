@@ -9,7 +9,7 @@ async function until(check) { for (let n = 0; n < 100; n++) { if (check()) retur
 
 async function fixture(t, { words = [], timings = [], visible = () => true, roundSeek = (time) => time, initialKey = 'epub:0',
   rendered = true, delayMetadata = false, source = { id: 'book', title: 'Test audiobook' }, showAudioTiming } = {}) {
-  const dom = new JSDOM(await readFile(new URL('../index.html', import.meta.url), 'utf8'), { url: 'https://langy.test' });
+  const dom = new JSDOM(await readFile(new URL('../index.html', import.meta.url), 'utf8'), { url: 'https://langy.test', runScripts: 'outside-only' });
   const values = { window: dom.window, document: dom.window.document, Option: dom.window.Option, CustomEvent: dom.window.CustomEvent, navigator: dom.window.navigator,
     requestAnimationFrame: () => 0, cancelAnimationFrame() {} };
   const originals = new Map(Object.keys(values).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
@@ -58,6 +58,46 @@ async function fixture(t, { words = [], timings = [], visible = () => true, roun
     speed(value) { rate.value = String(value); rate.dispatchEvent(new dom.window.Event('change')); },
     tick(time) { audio.currentTime = time; audio.dispatchEvent(new dom.window.Event('timeupdate')); } };
 }
+
+test('Android headphone commands use the active recording even with the audio toolbar hidden', async (t) => {
+  const f = await fixture(t);
+  let paused = true;
+  Object.defineProperty(f.audio, 'paused', { get: () => paused });
+  f.audio.play = async () => { paused = false; f.audio.dispatchEvent(new window.Event('play')); };
+  f.audio.pause = () => { paused = true; f.audio.dispatchEvent(new window.Event('pause')); };
+  f.prefs.audioToolbarHidden = true;
+  f.player.apply();
+  assert.equal(document.querySelector('#narration-player').hidden, true);
+
+  const messages = [];
+  const port = { postMessage: (data) => messages.push(data), close() {} };
+  window.eval(await readFile(new URL('../android/app/src/main/assets/reader-fullscreen.js', import.meta.url), 'utf8'));
+  window.dispatchEvent(new window.MessageEvent('message', { data: '__LANGY_FULLSCREEN_TOKEN__', ports: [port] }));
+  const command = (name, recording = 'book:recording') => port.onmessage({ data: `media:${name}:${recording}` });
+  const state = () => JSON.parse(messages.at(-1).slice('media:state:'.length));
+  assert.deepEqual(state(), { recording: 'book:recording', playing: false, title: 'Test audiobook', author: '' });
+  command('toggle');
+  assert.equal(state().playing, true);
+  f.tick(100);
+  command('forward');
+  assert.equal(f.audio.currentTime, 110);
+  command('rewind');
+  assert.equal(f.audio.currentTime, 100);
+  assert.equal(paused, false);
+  command('toggle');
+  assert.equal(state().playing, false);
+  command('forward', 'previous:recording');
+  assert.equal(f.audio.currentTime, 100);
+  f.tick(4);
+  command('rewind');
+  assert.equal(f.audio.currentTime, 0);
+  assert.equal(paused, true);
+  f.player.stop();
+  assert.equal(messages.at(-1), 'media:clear');
+  command('toggle');
+  assert.equal(paused, true);
+  window.__langyFullscreenCleanup();
+});
 
 test('the reader opens PDF sync from either audio layout for its current page and recording', async (t) => {
   const source = { id: 'book', title: 'Test PDF', format: 'pdf', canEdit: true };

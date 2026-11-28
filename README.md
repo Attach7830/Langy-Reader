@@ -361,6 +361,8 @@ Pages always follow playback and scrubbing, including jumps across chapters and 
 
 Select **Podcast mode** in the audio player for larger playback controls: rewind or fast-forward **10 seconds**, play/pause, previous/next audio chapter, and speed presets from **0.5× to 2×**. The chapter buttons use the same markers as the scrub bar. Skips and chapter jumps preserve play or pause state; page following stays active with highlighting on or off. Choose **Compact player** to return to the smaller controls. The podcast layout and playback speed are controlled in the player and saved with your account. Settings retains connection/generation options and optional word highlighting. Supported browsers also expose play/pause, 10-second seeking, and chapter actions to device media controls. Audio downloads remain available under **Analysis & audio → Download complete book MP3**.
 
+With Android preview **1.5** and the matching server build, start book audio and use your headphones' media button. Press once to play or pause, twice quickly to jump forward **10 seconds**, or three times quickly to jump back **10 seconds**. A headset that sends separate next and previous media commands uses the same jumps. The audio toolbar can stay hidden.
+
 The player's elapsed and total times and chapter-marker labels reflect the selected playback speed. At 2×, a one-hour recording shows 30 minutes. Hover over the time counter for remaining listening time and the original recording position. Changing speed updates these estimates immediately; seeking, chapter jumps, word timing and device media controls still use the original recording timestamps.
 
 ## Import iVoox audiobooks

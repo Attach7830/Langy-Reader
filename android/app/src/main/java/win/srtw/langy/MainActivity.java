@@ -12,6 +12,7 @@ import android.os.Environment;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -39,6 +40,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.Locale;
 import java.util.UUID;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -56,10 +58,12 @@ public class MainActivity extends Activity {
     private boolean triedSavedLogin;
     private boolean readerFullscreen;
     private WebMessagePort fullscreenPort;
+    private HeadphoneControls headphones;
     private AlertDialog connectionDialog;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        headphones = new HeadphoneControls(this, this::sendMediaAction);
         preferences = getSharedPreferences("langy", MODE_PRIVATE);
         restore();
         content = new FrameLayout(this);
@@ -93,6 +97,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 if (fullscreenPort != null) { fullscreenPort.close(); fullscreenPort = null; }
+                headphones.clear();
                 if (custom == null) setReaderFullscreen(false);
             }
             @Override public void onPageFinished(WebView view, String url) {
@@ -170,6 +175,7 @@ public class MainActivity extends Activity {
     }
     private void connectFullscreen() {
         if (fullscreenPort != null) fullscreenPort.close();
+        headphones.clear();
         try (InputStream input = getAssets().open("reader-fullscreen.js")) {
             ByteArrayOutputStream output = new ByteArrayOutputStream(); byte[] bytes = new byte[4096]; int count;
             while ((count = input.read(bytes)) != -1) output.write(bytes, 0, count);
@@ -183,10 +189,11 @@ public class MainActivity extends Activity {
                     else if ("exit".equals(message.getData()) && custom == null) setReaderFullscreen(false);
                     else if ("connection".equals(message.getData())) connection();
                     else if ("reload".equals(message.getData())) web.reload();
+                    else headphones.update(message.getData());
                 }
             });
             // Only the configured HTTPS origin receives this channel. Commands
-            // control fullscreen or open native UI; they never return credentials.
+            // control fullscreen, native UI, or media keys.
             web.evaluateJavascript(script, ignored -> {
                 if (fullscreenPort == channel[0] && sameServer(Uri.parse(web.getUrl() == null ? "" : web.getUrl()))) {
                     try { web.postWebMessage(new WebMessage(token, new WebMessagePort[] { channel[1] }), Uri.parse(server)); }
@@ -194,6 +201,16 @@ public class MainActivity extends Activity {
                 } else { channel[0].close(); channel[1].close(); }
             });
         } catch (Exception ignored) {}
+    }
+    private void sendMediaAction(String recording, HeadphonePresses.Action action) {
+        if (fullscreenPort == null || !sameServer(Uri.parse(web.getUrl() == null ? "" : web.getUrl()))) return;
+        try {
+            fullscreenPort.postMessage(new WebMessage("media:" + action.name().toLowerCase(Locale.ROOT) + ":" + recording));
+        } catch (IllegalStateException ignored) { /* The page closed its channel. */ }
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (headphones != null && headphones.handleKey(event)) return true;
+        return super.dispatchKeyEvent(event);
     }
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused && content != null) setReaderFullscreen(readerFullscreen); }
     private boolean sameServer(Uri target) {
@@ -253,5 +270,10 @@ public class MainActivity extends Activity {
         if (request == 20 && upload != null) { upload.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); upload = null; }
     }
     @Override public void onBackPressed() { if (custom != null) web.getWebChromeClient().onHideCustomView(); else if (readerFullscreen) { openReaderControl("fullscreen"); setReaderFullscreen(false); } else if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
-    @Override protected void onDestroy() { if (fullscreenPort != null) fullscreenPort.close(); if (web != null) web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        if (headphones != null) headphones.close();
+        if (fullscreenPort != null) { fullscreenPort.close(); fullscreenPort = null; }
+        if (web != null) web.destroy();
+        super.onDestroy();
+    }
 }
