@@ -1,7 +1,8 @@
-import { app, BrowserWindow, dialog, protocol, session } from 'electron';
+import { app, BrowserWindow, dialog, protocol, session, shell } from 'electron';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localURL, openLocalLibrary } from './local-library.js';
+import { dictionarySource } from './online-dictionary.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -14,7 +15,7 @@ async function openWindow() {
   const browser = session.defaultSession;
   browser.setPermissionRequestHandler((_contents, _permission, done) => done(false));
   browser.setPermissionCheckHandler(() => false);
-  // Book resources and links cannot contact a remote service or open another app.
+  // Keep EPUB/PDF content and renderer requests inside the app.
   browser.webRequest.onBeforeRequest(({ url }, done) => done({
     cancel: !url.startsWith(localURL) && !url.startsWith('blob:' + localURL) && !url.startsWith('data:') && url !== 'about:blank',
   }));
@@ -26,7 +27,11 @@ async function openWindow() {
     webPreferences: { nodeIntegration: false, sandbox: true, contextIsolation: true, webviewTag: false, spellcheck: false },
   });
   window.removeMenu();
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    const source = dictionarySource(url);
+    if (source) void shell.openExternal(source).catch(() => {});
+    return { action: 'deny' };
+  });
   window.webContents.on('will-frame-navigate', (event) => {
     if (event.isMainFrame || !['about:blank', 'about:srcdoc'].includes(event.url)) event.preventDefault();
   });

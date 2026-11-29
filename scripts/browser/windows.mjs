@@ -59,8 +59,55 @@ try {
   await page.getByRole('button', { name: 'Offline fixture', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Imported EPUB', exact: true }).click();
   await page.waitForFunction(() => !document.querySelector('#open-sections').disabled);
-  await page.frameLocator('#viewer iframe').getByRole('heading', { name: 'Una taza para llevar', exact: true }).waitFor();
+  const heading = page.frameLocator('#viewer iframe').getByRole('heading', { name: 'Una taza para llevar', exact: true });
+  await heading.waitFor();
   assert.match(await page.locator('#reading-page').textContent(), /^Page \d+ of \d+$/u);
+
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.dictionaryQueries = [];
+    window.fetch = (url, options) => {
+      if (url !== '/api/dictionary/online') return original(url, options);
+      window.dictionaryQueries.push(JSON.parse(options.body));
+      return Promise.resolve(Response.json({ sourceUrl: 'https://en.wiktionary.org/wiki/taza',
+        senses: [{ label: 'A drinking vessel with a handle.', terms: ['tacita'], labelLanguage: 'en', partOfSpeech: 'noun' }] }));
+    };
+  });
+  async function hoverWord() {
+    const [x, y] = await heading.evaluate(async (element) => {
+      const doc = element.ownerDocument;
+      await doc.fonts.ready;
+      const frame = doc.defaultView.frameElement.getBoundingClientRect();
+      const node = element.firstChild, from = node.data.indexOf('taza'), range = doc.createRange();
+      range.setStart(node, from);
+      range.setEnd(node, from + 4);
+      const word = range.getBoundingClientRect();
+      return [frame.left + (word.left + word.right) / 2, frame.top + (word.top + word.bottom) / 2];
+    });
+    await page.mouse.move(2, 2);
+    await page.mouse.move(x, y);
+  }
+  await hoverWord();
+  const popup = page.locator('#word-help');
+  await popup.getByRole('button', { name: 'Online', exact: true }).click();
+  await popup.getByText('A drinking vessel with a handle.', { exact: true }).waitFor();
+  await popup.getByText('Synonyms · tacita', { exact: true }).waitFor();
+  assert.equal(await popup.getByRole('link', { name: 'Wiktionary' }).getAttribute('href'), 'https://en.wiktionary.org/wiki/taza');
+  await popup.getByRole('button', { name: 'Bundled', exact: true }).click();
+  assert.ok(await popup.locator('.word-sense').isVisible());
+  const requests = await page.evaluate(() => window.dictionaryQueries);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].word, 'taza');
+  assert.equal(requests[0].language, 'es');
+  assert.ok(Object.keys(requests[0]).every((key) => ['word', 'language', 'lemma'].includes(key)));
+  await page.getByRole('button', { name: 'Reading settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Reading settings' });
+  await settings.getByLabel('Look up words online').uncheck();
+  await settings.getByRole('button', { name: 'Close settings' }).click();
+  await hoverWord();
+  await popup.locator('.word-sense').waitFor();
+  assert.equal(await popup.getByRole('button', { name: 'Online', exact: true }).count(), 0);
+  assert.equal(await page.evaluate(() => window.dictionaryQueries.length), 1);
   await page.getByRole('button', { name: 'Library', exact: true }).click();
 
   await page.getByRole('button', { name: 'Offline fixture', exact: true }).click();
@@ -80,7 +127,7 @@ try {
   await page.getByText('Second fixture page.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Bookmarks', exact: true }).click();
   await page.getByRole('dialog', { name: 'Bookmarks', exact: true }).getByText('Saved offline', { exact: true }).waitFor();
-  console.log('Desktop reader imported and opened EPUB and PDF files, looked up a word, and restored page 2 and its bookmark after restart.');
+  console.log('Desktop reader verified both formats, online and bundled dictionary popup results, and restart persistence.');
 } finally {
   await application?.close();
   await rm(folder, { recursive: true, force: true });

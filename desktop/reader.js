@@ -25,7 +25,12 @@ let books = [], editing, editingBusy = false, uploadLimit = 0;
 
 const book = () => active;
 const preferences = () => settings;
-const words = wordHelp({ preferences, request: api, dictionaryOnly: true, languages: () => bookLanguages(active) });
+const words = wordHelp({ preferences, request: api, dictionaryOnly: true, languages: () => bookLanguages(active),
+  onlineDictionary(body, signal) {
+    if (settings.onlineDictionary === false || navigator.onLine === false) return null;
+    return api('/api/dictionary/online', { method: 'POST', body, signal, process: false });
+  },
+});
 const pinyin = pinyinOverlay({ host: viewer, preferences, renderer: () => renderer, book, request: api });
 const bookmarks = readingBookmarks({ book, position: () => position && { ...position, label: position.label.slice(0, 200) }, go: (target) => move(0, target), request: api });
 const contents = bookContents({ renderer: () => renderer, book, bookmarks, go: (target) => move(0, target), focus: () => viewer.focus() });
@@ -247,14 +252,18 @@ for (const button of $$('[data-appearance]')) button.addEventListener('click', (
   form.elements.size.value = settings.size;
   form.elements.size.closest('label').hidden = active?.format === 'pdf';
   form.elements.dictionary.checked = settings.mode !== 'off';
+  form.elements.onlineDictionary.checked = settings.onlineDictionary !== false;
+  form.elements.onlineDictionary.disabled = !form.elements.dictionary.checked;
   form.elements.pinyin.checked = settings.showPinyin;
   $('#pdf-zoom-field').hidden = active?.format !== 'pdf';
   appearance.showModal();
 });
 form.addEventListener('submit', (event) => event.preventDefault());
 form.addEventListener('change', async (event) => {
-  const { theme, size, zoom, dictionary, pinyin: showPinyin } = form.elements;
-  settings = saveSettings({ theme: theme.value, size: size.valueAsNumber, mode: dictionary.checked ? 'synonyms' : 'off', showPinyin: showPinyin.checked });
+  const { theme, size, zoom, dictionary, onlineDictionary, pinyin: showPinyin } = form.elements;
+  onlineDictionary.disabled = !dictionary.checked;
+  settings = saveSettings({ theme: theme.value, size: size.valueAsNumber, mode: dictionary.checked ? 'synonyms' : 'off',
+    onlineDictionary: onlineDictionary.checked, showPinyin: showPinyin.checked });
   updateAppearance(settings);
   words.clear();
   try {

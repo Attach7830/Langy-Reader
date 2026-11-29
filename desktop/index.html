@@ -60,6 +60,8 @@
       <label class="field">EPUB text size<input name="size" type="range" min="12" max="42" step="1"></label>
       <label class="field" id="pdf-zoom-field" hidden>PDF zoom<input name="zoom" type="range" min="1" max="3" step="0.25" value="1"></label>
       <label class="checkbox-row"><input type="checkbox" name="dictionary"> Dictionary on hover</label>
+      <label class="checkbox-row"><input type="checkbox" name="onlineDictionary" aria-describedby="online-dictionary-help"> Look up words online</label>
+      <p class="field-note" id="online-dictionary-help">Sends the looked-up word and language to FreeDictionaryAPI.com. The bundled dictionaries work offline.</p>
       <label class="checkbox-row"><input type="checkbox" name="pinyin"> Show Mandarin pinyin</label>
     </form>
   </dialog>

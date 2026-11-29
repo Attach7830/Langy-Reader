@@ -59,7 +59,7 @@ try {
   await rm(join(folder, 'resources', 'default_app.asar'), { force: true });
   await mkdir(application, { recursive: true });
   const cpFromRoot = (file) => cp(join(root, file), join(application, file), { recursive: true });
-  const files = ['desktop/dist', 'desktop/main.js', 'desktop/local-library.js', 'shared', 'src/assets/langy-icon.png', 'LICENSE.txt',
+  const files = ['desktop/dist', 'desktop/main.js', 'desktop/local-library.js', 'desktop/online-dictionary.js', 'shared', 'src/assets/langy-icon.png', 'LICENSE.txt',
     'package-lock.json', 'server/thesaurus-data/licenses', ...libraryModules, ...dictionaries];
   await Promise.all(files.map((file) => cpFromRoot(file)));
   const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
@@ -81,7 +81,9 @@ try {
     '',
     'Extract the complete folder and open Langy Reader.exe.',
     'Use Add books to copy EPUB and PDF files into the local library.',
-    'Word lookup, bookmarks, and reading progress work offline.',
+    'Word lookup uses online entries from Wiktionary via FreeDictionaryAPI.com with a bundled offline dictionary.',
+    'Turn off Look up words online in Reading settings to use the bundled dictionaries.',
+    'Bookmarks and reading progress are saved on this PC.',
     'Back up %APPDATA%\\Langy Reader to preserve your library and settings.',
     'This preview is unsigned.',
     '',

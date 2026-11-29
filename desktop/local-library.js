@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { maxUpload, openLibrary, RequestError } from '../server/books.js';
 import { openThesaurus } from '../server/thesaurus.js';
 import { openMandarin } from '../server/mandarin.js';
+import { onlineDictionary } from './online-dictionary.js';
 
 export const localURL = 'langy://reader/';
 const contentTypes = {
@@ -54,7 +55,7 @@ async function jsonBody(request) {
   return body;
 }
 
-export async function openLocalLibrary({ root, data, renderer = join(root, 'desktop', 'dist') }) {
+export async function openLocalLibrary({ root, data, renderer = join(root, 'desktop', 'dist'), lookupOnline = onlineDictionary() }) {
   const library = await openLibrary(data);
   const lookup = openThesaurus(), mandarin = openMandarin();
   await Promise.all((await readdir(library.uploads)).filter((name) => /^desktop-[a-f\d-]{36}$/u.test(name))
@@ -91,6 +92,7 @@ export async function openLocalLibrary({ root, data, renderer = join(root, 'desk
         if (method === 'POST') return await addBook(request, url);
       }
       if (method === 'POST' && path === '/api/dictionary/word') return json(lookup(await jsonBody(request)));
+      if (method === 'POST' && path === '/api/dictionary/online') return json(await lookupOnline(await jsonBody(request), request.signal));
       if (method === 'POST' && path === '/api/mandarin/word') return json(mandarin.lookup(await jsonBody(request)));
       const match = bookPath.exec(path);
       if (match) {

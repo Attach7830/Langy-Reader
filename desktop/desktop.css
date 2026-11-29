@@ -16,6 +16,10 @@
 .desktop-reader-footer #reading-section { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #desktop-reader .reader-title { max-width: 100%; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #desktop-reader .reader-actions { gap: 4px; }
+.word-source-controls { display: flex; flex-wrap: wrap; gap: 4px; margin-block: 6px; }
+.word-source-controls .button { min-height: 24px; padding: 2px 8px; font-size: 11px; }
+.word-source-controls [aria-pressed="true"] { background: var(--brand-soft); }
+.word-web-source { text-decoration: underline; }
 @media (max-width: 640px) {
   #desktop-library .site-header { min-height: 70px; height: auto; flex-wrap: wrap; gap: 8px; padding-block: 10px; }
   #desktop-library .header-actions { gap: 4px; }

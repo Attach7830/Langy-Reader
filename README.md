@@ -8,6 +8,8 @@ See it in action at https://langy.srtw.win | Screenshots at https://imgur.com/a/
 
 Extract the Windows x64 preview ZIP and open **Langy Reader.exe** inside the extracted folder. Use **Add books** to import local EPUBs and PDFs. The Windows edition includes dictionary lookups, Mandarin pinyin, bookmarks with notes, saved positions, and reading appearance controls. It runs offline from the first launch and saves its library and preferences in `%APPDATA%\Langy Reader`. The preview is unsigned.
 
+Hover over a word for an immediate bundled dictionary entry. When online, Langy also looks up definitions and synonyms for that word through FreeDictionaryAPI.com. Use **Online** or **Bundled** to switch dictionaries when both have an entry. Turn off **Look up words online** in Reading settings to use the bundled dictionaries on every lookup. The online provider receives the word or dictionary form and its language. Online entries use English Wiktionary definitions and link back to the source. [FreeDictionaryAPI.com](https://freedictionaryapi.com/) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
 Image-only PDFs can be viewed page by page. For hover lookups, open an EPUB or a PDF with selectable text. Choose a book’s language in **Book details** if it was detected incorrectly. Press **←** or **→** to turn pages, **M** to open bookmarks, **K** to bookmark selected text, and **F** for full screen.
 
 The **Build Windows offline reader** workflow packages and tests the preview. To build the ZIP locally from the repository using Node.js 24:
