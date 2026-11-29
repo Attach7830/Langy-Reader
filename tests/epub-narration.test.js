@@ -21,18 +21,19 @@ async function until(check) {
   throw new Error('Audiobook preparation did not finish.');
 }
 
-test('EPUB audiobook boundaries and exclusions affect generation while keeping canonical reading and alignment offsets', async (t) => {
+test('EPUB selection controls audio, counts and vocabulary using original reading offsets', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'langy-epub-narration-'));
   const library = await openLibrary(dir), scheduler = openProcessScheduler(dir);
+  const mixedText = 'A2B Pīnyīn cafe\u0301（你好①２٣Ⅳ，朋友！）★';
   const passages = ['Foreword to skip.', 'Skip opening. Keep this sentence. Ignore this aside. Keep the ending.',
-    'Skip the entire interlude.', 'Last words here. Skip closing.'];
+    'Skip the entire interlude.', 'Last words here. Skip closing.', mixedText];
   const bytes = Buffer.from(await pdfEpub({ id: 'book', title: 'EPUB narration', language: 'en' }, {
     pages: passages.map((text, index) => ({ number: index + 1, title: `Section ${index + 1}`, text })),
   }));
   const path = join(library.uploads, 'source.epub');
   await writeFile(path, bytes);
   const book = await library.importBook('book', { path, size: bytes.length, originalname: 'source.epub' }, { title: 'EPUB narration', language: 'en' });
-  const wave = join(dir, 'sample.wav'), spoken = [];
+  const wave = join(dir, 'sample.wav'), spoken = [], aligned = [], analyzedText = [];
   await promisify(execFile)('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-f', 'lavfi', '-i',
     'sine=frequency=440:duration=1', '-ar', '24000', wave]);
   const sample = await readFile(wave);
@@ -40,13 +41,17 @@ test('EPUB audiobook boundaries and exclusions affect generation while keeping c
     const body = JSON.parse(options.body);
     switch (new URL(url).pathname) {
       case '/analyze': {
+        analyzedText.push(body.text);
         const tokens = textWords(body.text, body.language).map((word) => ({ ...word, lemma: word.word }));
         return Response.json({ tokens, lemmas: tokens.map((word) => word.lemma), method: 'contextual' });
       }
       case '/v1/audio/speech': spoken.push(body.input); return new Response(sample);
-      case '/align': return Response.json({ timings: body.words.map((_, index) => ({
-        start: index / body.words.length, end: (index + .8) / body.words.length,
-      })) });
+      case '/align': {
+        aligned.push({ text: body.text, words: body.words });
+        return Response.json({ timings: body.words.map((_, index) => ({
+          start: index / body.words.length, end: (index + .8) / body.words.length,
+        })) });
+      }
       default: throw new Error('Unexpected language request: ' + url);
     }
   });
@@ -57,10 +62,23 @@ test('EPUB audiobook boundaries and exclusions affect generation while keeping c
     await learning.remove(book.id); await rm(dir, { recursive: true, force: true });
   });
   await learning.save({ baseUrl: 'http://kokoro.test/v1', model: 'kokoro', voice: 'ef_dora', speed: 1 });
-  const analysis = await until(() => { const result = learning.info(book); return result.state === 'ready' && result; });
+  function analyzed() {
+    return until(() => {
+      const result = learning.info(book);
+      assert.notEqual(result.state, 'error', result.error);
+      return result.state === 'ready' && result;
+    });
+  }
+  const analysis = await analyzed();
   const initial = learning.epubAudioText(book, 'epub:1');
   assert.equal(initial.section.text, passages[1]);
-  assert.deepEqual(initial.selection, { start: null, end: null, exclusions: [] });
+  assert.deepEqual(initial.selection, { sectionKeys: null, exclusions: [] });
+  for (const sectionKeys of [[], ['epub:invalid']]) {
+    assert.throws(() => learning.saveEpubAudioText(book, { revision: initial.revision, sectionKeys, exclusions: [] }), { status: 422 });
+  }
+  assert.throws(() => learning.saveEpubAudioText(book, {
+    revision: initial.revision, sectionKeys: ['epub:1'], exclusions: [{ key: 'epub:2', from: 0, to: passages[2].length }],
+  }), { status: 422 });
   assert.throws(() => learning.saveEpubAudioText(book, {
     revision: initial.revision, start: { key: 'epub:3', offset: 0 }, end: { key: 'epub:1', offset: 2 }, exclusions: [],
   }), { status: 422 });
@@ -78,17 +96,31 @@ test('EPUB audiobook boundaries and exclusions affect generation while keeping c
 
   const full = await ready(learning.queueBook(book).id);
   assert.equal(full.segments.length, passages.length);
-  const settings = learning.saveEpubAudioText(book, {
+  const legacy = learning.saveEpubAudioText(book, {
     revision: initial.revision,
     start: { key: 'epub:1', offset: passages[1].indexOf('Keep') + 2 },
     end: { key: 'epub:3', offset: 'Last words here.'.length },
     exclusions: [{ key: 'epub:1', from: passages[1].indexOf('Ignore'), to: passages[1].indexOf(' Keep the ending.') },
       { key: 'epub:2', from: 0, to: passages[2].length }],
   });
-  assert.equal(settings.selection.start.offset, passages[1].indexOf('Keep'));
-  assert.equal(settings.selection.exclusions[0].preview, 'Ignore this aside.');
+  assert.deepEqual(legacy.selection.sectionKeys, ['epub:1', 'epub:2', 'epub:3']);
+  assert.ok(legacy.selection.exclusions.some(({ key, from, to, preview }) =>
+    key === 'epub:1' && from === 0 && to === passages[1].indexOf('Keep') && preview === 'Skip opening.'));
+  const keys = ['epub:3', 'epub:1'];
+  analyzedText.length = 0;
+  const settings = learning.saveEpubAudioText(book, { revision: legacy.revision, sectionKeys: keys,
+    exclusions: legacy.selection.exclusions.filter(({ key }) => keys.includes(key)),
+  });
+  assert.deepEqual(settings.selection.sectionKeys, ['epub:1', 'epub:3']);
+  assert.equal(settings.selection.exclusions[1].preview, 'Ignore this aside.');
   assert.equal(learning.narration(book).audio.id, full.id);
   assert.throws(() => learning.saveEpubAudioText(book, { revision: initial.revision, start: null, end: null, exclusions: [] }), { status: 409 });
+  const selectedAnalysis = await analyzed();
+  assert.equal(selectedAnalysis.wordCount, 9);
+  assert.deepEqual(selectedAnalysis.counts, { words: 9, characters: 0 });
+  assert.deepEqual(analyzedText.slice(-3), ['Keep this sentence. ', ' Keep the ending.', 'Last words here.']);
+  assert.equal(learning.unit(book, 'epub:2').tokens.length, 0);
+  assert.equal(learning.unit(book, 'epub:1').tokens[0].from, passages[1].indexOf('Keep'));
   spoken.length = 0;
   const selected = await ready(learning.queueBook(book).id);
   assert.notEqual(selected.id, full.id);
@@ -133,12 +165,52 @@ test('EPUB audiobook boundaries and exclusions affect generation while keeping c
   assert.deepEqual(learning.unit(book, 'epub:1', selected.id).audio.timings, unit.audio.timings);
   assert.equal(learning.rescans.queue(book, selected.id).totalWords, 9, 'repair considers only narrated words');
   assert.equal(learning.queueBook(book).id, selected.id);
-  assert.equal(learning.info(book).wordCount, analysis.wordCount);
+  assert.equal(learning.info(book).wordCount, selectedAnalysis.wordCount);
   assert.deepEqual(await readFile(library.filePath(book)), bytes);
-  const restored = learning.saveEpubAudioText(book, { revision: settings.revision, start: null, end: null, exclusions: [] });
-  assert.deepEqual(restored.selection, { start: null, end: null, exclusions: [] });
+  const sectionKeys = initial.sections.map(({ key }) => key);
+  const restored = learning.saveEpubAudioText(book, { revision: settings.revision, sectionKeys, exclusions: [] });
+  assert.deepEqual(restored.selection, { sectionKeys, exclusions: [] });
+  assert.deepEqual((await analyzed()).counts, analysis.counts);
   spoken.length = 0;
   const nextFull = await ready(learning.queueBook(book).id);
   assert.equal(nextFull.segments.length, passages.length);
   assert.equal(spoken.length, 0, 'unchanged full-book sections still use cached audio');
+
+  const whole = { revision: restored.revision, sectionKeys, exclusions: [] };
+  assert.throws(() => learning.saveEpubAudioText(book, { ...whole, cleanup: ['unknown'] }), { status: 422 });
+  assert.throws(() => learning.saveEpubAudioText(book, {
+    ...whole, sectionKeys: ['epub:0'], cleanup: ['latin'],
+  }), { status: 422 });
+  const numbersRemoved = learning.saveEpubAudioText(book, { ...whole, cleanup: ['numerals'] });
+  assert.deepEqual(learning.epubAudioText(book, 'epub:4').selection.cleanup, ['numerals']);
+  await analyzed();
+  aligned.length = 0;
+  const withoutNumbers = await ready(learning.queueBook(book).id);
+  const filteredText = 'AB Pīnyīn cafe\u0301（你好，朋友！）★';
+  assert.deepEqual(spoken, [filteredText + '.'], 'sections unaffected by numeral cleanup reuse cached audio');
+  assert.deepEqual(aligned, [{ text: filteredText, words: ['AB', 'Pīnyīn', 'cafe\u0301', '你好', '朋友'] }]);
+  const timedMixed = learning.unit(book, 'epub:4', withoutNumbers.id);
+  assert.equal(timedMixed.text, mixedText);
+  assert.deepEqual(timedMixed.tokens[0], { word: 'AB', from: 0, to: 3, lemma: 'AB', language: 'en' });
+  assert.equal(timedMixed.audio.timings.find(({ word }) => word === '２٣Ⅳ').start, null);
+  assert.equal(timedMixed.audio.timings[0].word, 'A2B');
+  assert.equal(timedMixed.audio.timings[0].start, 0, 'the shortened spoken word keeps its canonical timing offset');
+
+  const cleaned = learning.saveEpubAudioText(book, { ...whole, revision: numbersRemoved.revision, cleanup: ['symbols', 'numerals', 'latin'] });
+  assert.deepEqual(cleaned.selection.cleanup, ['latin', 'numerals', 'symbols']);
+  assert.deepEqual((await analyzed()).counts, { words: 0, characters: 4 });
+  spoken.length = 0;
+  aligned.length = 0;
+  const cleanedAudio = await ready(learning.queueBook(book).id);
+  assert.deepEqual(spoken, ['你好，朋友！']);
+  assert.deepEqual(aligned, [{ text: '你好，朋友！', words: ['你好', '朋友'] }]);
+  assert.deepEqual(cleanedAudio.segments.map(({ key }) => key), ['epub:4'], 'sections with no text after cleanup are skipped');
+  const onlyChinese = learning.unit(book, 'epub:4', cleanedAudio.id);
+  assert.equal(onlyChinese.text, mixedText);
+  assert.deepEqual(onlyChinese.audio.timings.filter(({ start }) => start != null).map(({ from }) => from),
+    ['你好', '朋友'].map((word) => mixedText.indexOf(word)));
+  assert.equal(learning.rescans.queue(book, cleanedAudio.id).totalWords, 2);
+  assert.equal(learning.queueBook(book).id, cleanedAudio.id);
+  assert.ok(learning.info(book).wordCount < analysis.wordCount);
+  assert.deepEqual(await readFile(library.filePath(book)), bytes);
 });

@@ -15,6 +15,7 @@ import { saveSettings } from '../src/settings.js';
 import { folderAudiobookshelf } from '../src/folder-audiobookshelf.js';
 import { pdfOCR } from '../src/pdf-ocr.js';
 import { reviewPdfText } from '../src/pdf-review.js';
+import { epubNarrationEditor } from '../src/epub-narration.js';
 
 async function until(check) { for (let i = 0; i < 100; i++) { if (check()) return; await delay(10); } throw new Error('Reader tool did not update'); }
 async function browser(t) {
@@ -27,6 +28,81 @@ async function browser(t) {
   t.after(() => { globalThis.fetch = originalFetch; dom.window.close(); for (const [name, descriptor] of saved) if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name]; });
   return dom;
 }
+
+test('EPUB section selection opens passage exclusions and saves cleanup for the included sections', async (t) => {
+  const dom = await browser(t);
+  const sections = [{ key: 'first', title: 'First' }, { key: 'skipped', title: 'Interlude' }, { key: 'second', title: 'Second' }];
+  const original = 'A2B（你好③）★。';
+  const content = { first: original, skipped: 'This section is skipped.', second: '朋友 (Pīnyīn)！' };
+  let selection = { sectionKeys: null, exclusions: [] }, submitted;
+  globalThis.fetch = async (path, options) => {
+    const url = new URL(path, 'https://langy.test');
+    assert.equal(url.pathname, '/api/books/epub/epub-narration');
+    if (options.method === 'PUT') {
+      submitted = JSON.parse(options.body);
+      selection = { sectionKeys: submitted.sectionKeys, cleanup: submitted.cleanup,
+        exclusions: submitted.exclusions.map((range) => ({ ...range, preview: content[range.key].slice(range.from, range.to) })) };
+    }
+    const key = url.searchParams.get('key') || sections[0].key;
+    return Response.json({ state: 'ready', revision: 'edition', selection, sections, section: { key, text: content[key] } });
+  };
+  const dialog = document.querySelector('#epub-narration-dialog'), form = dialog.querySelector('form');
+  const { included, section, text } = form.elements;
+  const numbers = form.querySelector('[data-epub-cleanup="numerals"]'), latin = form.querySelector('[data-epub-cleanup="latin"]');
+  const symbols = form.querySelector('[data-epub-cleanup="symbols"]');
+  const preview = form.querySelector('#epub-narration-preview'), cleaned = preview.querySelector('[data-user-content]');
+  const submit = () => form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  const editor = epubNarrationEditor({ saved() {} }), book = { id: 'epub', format: 'epub' };
+  editor.open(book);
+  await until(() => !included.disabled);
+  assert.equal(text.disabled, true);
+  assert.equal(form.querySelector('#epub-narration-save').disabled, true);
+  included.options[0].selected = included.options[2].selected = true;
+  included.dispatchEvent(new dom.window.Event('change'));
+  await until(() => !text.disabled);
+  assert.deepEqual(Array.from(section.options, (option) => option.value), ['first', 'second']);
+  assert.equal(preview.hidden, true);
+  text.setSelectionRange(0, 3);
+  text.dispatchEvent(new dom.window.Event('select'));
+  form.querySelector('#epub-narration-exclude').click();
+  assert.equal(form.querySelector('#epub-narration-selection').textContent, 'A2BRestore passage');
+  numbers.click();
+  assert.equal(preview.hidden, false);
+  assert.equal(cleaned.textContent, 'AB（你好）★。');
+  latin.click();
+  assert.equal(cleaned.textContent, '（你好）★。');
+  symbols.click();
+  assert.equal(cleaned.textContent, '你好。');
+  symbols.click();
+  assert.equal(symbols.getAttribute('aria-pressed'), 'false');
+  assert.equal(cleaned.textContent, '（你好）★。');
+  symbols.click();
+  assert.equal(text.value, original);
+  assert.equal(text.selectionStart, 3);
+
+  section.value = 'second';
+  section.dispatchEvent(new dom.window.Event('change'));
+  await until(() => text.value === content.second && !text.disabled);
+  assert.equal(form.querySelector('#epub-narration-selection').hidden, true);
+  assert.equal(cleaned.textContent, '朋友 ！');
+  assert.equal(numbers.getAttribute('aria-pressed'), 'true');
+  submit();
+  await until(() => !dialog.open);
+  assert.deepEqual(submitted, { revision: 'edition', sectionKeys: ['first', 'second'],
+    exclusions: [{ key: 'first', from: 0, to: 3 }], cleanup: ['numerals', 'latin', 'symbols'] });
+
+  editor.open(book);
+  await until(() => !text.disabled);
+  assert.deepEqual(Array.from(included.selectedOptions, (option) => option.value), ['first', 'second']);
+  assert.equal(symbols.getAttribute('aria-pressed'), 'true');
+  assert.equal(cleaned.textContent, '你好。');
+  form.querySelector('#epub-narration-reset').click();
+  assert.equal(preview.hidden, true);
+  for (const button of [numbers, latin, symbols]) assert.equal(button.getAttribute('aria-pressed'), 'false');
+  submit();
+  await until(() => !dialog.open);
+  assert.deepEqual(submitted, { revision: 'edition', sectionKeys: sections.map(({ key }) => key), exclusions: [], cleanup: [] });
+});
 
 test('rapid successive edits open the requested book and an older refresh cannot reset the newer save', async (t) => {
   const dom = await browser(t); let releaseRefresh, releaseSecond, holdRefresh = false, refreshing = false, savingSecond = false;

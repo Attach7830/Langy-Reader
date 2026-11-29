@@ -898,21 +898,39 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     <form id="epub-narration-form">
       <header class="modal-header"><h2 id="epub-narration-title">Choose audiobook text</h2><button class="icon-button" type="button" data-close aria-label="Close audiobook text editor">×</button></header>
       <div class="modal-body form-stack">
-        <p class="field-note">Set a start and end with the cursor or a selection. To skip a passage, select its text and choose Exclude selection. Changes apply the next time you generate audio.</p>
+        <p class="field-note">Audio, word count and vocabulary analysis use the sections and text you choose here.</p>
         <p id="epub-narration-note" class="field-note" hidden></p>
-        <label class="field">EPUB section<select name="section"></select></label>
-        <label class="field">Section text<textarea name="text" rows="12" dir="auto" readonly></textarea></label>
-        <div class="button-row">
-          <button class="button secondary small" type="button" id="epub-narration-start">Start at selection</button>
-          <button class="button secondary small" type="button" id="epub-narration-end">End after selection</button>
-          <button class="button secondary small" type="button" id="epub-narration-exclude">Exclude selection</button>
+        <label class="field">Sections to include<select name="included" multiple size="6" aria-describedby="epub-narration-choose-help"></select></label>
+        <p id="epub-narration-choose-help" class="field-note">Ctrl-click (Command-click on Mac) to add or remove sections. Shift-click to select a range.</p>
+        <div class="epub-narration-actions">
+          <button class="button secondary small" id="epub-narration-all" type="button">Select all sections</button>
         </div>
-        <ul class="epub-narration-selection" id="epub-narration-selection" aria-label="Audiobook boundaries and exclusions" hidden></ul>
+        <div id="epub-narration-section-tools" class="form-stack" hidden>
+          <label class="field">Section to edit<select name="section"></select></label>
+          <fieldset class="epub-narration-cleanup">
+            <legend>Clean up selected sections</legend>
+            <div class="epub-narration-actions">
+              <button class="button secondary small" type="button" data-epub-cleanup="numerals" aria-pressed="false" disabled>Remove numerals</button>
+              <button class="button secondary small" type="button" data-epub-cleanup="latin" aria-pressed="false" disabled>Remove Latin characters</button>
+              <button class="button secondary small" type="button" data-epub-cleanup="symbols" aria-pressed="false" title="Remove parentheses, brackets and symbols. Keep basic punctuation." disabled>Remove symbols</button>
+            </div>
+            <details id="epub-narration-preview" hidden>
+              <summary>Preview cleaned section</summary>
+              <p class="epub-narration-preview-text" dir="auto" data-user-content></p>
+              <p id="epub-narration-preview-empty" class="field-note" hidden>This section is empty after cleanup.</p>
+            </details>
+          </fieldset>
+          <label class="field">Section text<textarea name="text" rows="8" dir="auto" readonly></textarea></label>
+          <div class="epub-narration-actions">
+            <button class="button secondary small" type="button" id="epub-narration-exclude">Exclude selection</button>
+          </div>
+          <ul class="epub-narration-selection" id="epub-narration-selection" aria-label="Excluded passages" hidden></ul>
+        </div>
         <p id="epub-narration-status" class="field-note" role="status" hidden></p>
         <p id="epub-narration-error" class="form-error" role="alert" hidden></p>
       </div>
       <footer class="modal-footer">
-        <button class="button quiet" type="button" id="epub-narration-reset">Use entire book</button>
+        <button class="button quiet" type="button" id="epub-narration-reset">Reset to entire book</button>
         <button class="button quiet" type="button" data-close>Cancel</button>
         <button class="button primary" type="submit" id="epub-narration-save">Save selection</button>
       </footer>

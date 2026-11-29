@@ -9,6 +9,7 @@ import { confirmed, rescanWindows, coalesceRescanWindows, mergeRescan } from './
 import { RequestError } from './books.js';
 import { includesWord } from './epub-narration.js';
 import { sectionLanguages } from './language-voices.js';
+import { narrationWord } from './narration-text.js';
 const run = promisify(execFile);
 const hash = (data) => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const pending = new Set(['queued', 'running']);
@@ -61,13 +62,14 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
       if (!part || part.digest !== sections.find((item) => item.key === segment.key)?.digest) throw new RequestError(409, 'The audio alignment changed. Sync this recording again first.');
       const timing = JSON.parse(part.timings);
       parts.set(segment.key, { part, segment, ranges: part.textRanges ? JSON.parse(part.textRanges) : null,
+        cleanup: part.textCleanup ? JSON.parse(part.textCleanup) : undefined,
         stamps: new Map(timing.map((stamp) => [stamp.from, stamp])) });
       raw.push([part.id, part.timings, part.duration]);
     }
     const words = sections.flatMap((section) => {
       const data = parts.get(section.key);
       if (recording.textSelection && !data) return [];
-      return textWords(section.text, book.language).filter((word) => includesWord(data?.ranges, word))
+      return textWords(section.text, book.language).filter((word) => includesWord(data?.ranges, word) && narrationWord(word.word, data?.cleanup))
         .map((word) => ({ ...word, key: section.key }));
     });
     if (!words.length || words.length > 500000) throw new RequestError(422, 'Rescanning supports books with up to 500,000 selectable words.');
@@ -117,7 +119,7 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
           end: (timings[index].end - segment.start) / segment.scale } : null);
         const local = synchronizeChunk(indices.map((index) => data.words[index]), stamps, part.duration);
         // Keep untimed words in the canonical sequence for reader highlighting.
-        const replacements = part.textRanges ? new Map(local.map((word) => [word.from, word])) : null;
+        const replacements = part.textRanges || part.textCleanup ? new Map(local.map((word) => [word.from, word])) : null;
         const complete = replacements ? JSON.parse(part.timings).map((word) => replacements.get(word.from) || word) : local;
         db.prepare('UPDATE audio SET timings=? WHERE id=?').run(JSON.stringify(complete), part.id);
         for (const marker of markers.filter((item) => item.key === segment.key && item.from > 0)) {
@@ -176,7 +178,7 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
       await run('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', String(window.start), '-i', join(folder, `${job.recording}.mp3`),
         '-t', String(window.end - window.start), '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', path], { timeout: 90000 });
       const result = await languageCall('/rescan', { audio: (await readFile(path)).toString('base64'),
-        words: data.words.slice(window.contextFrom, window.contextTo).map((word) => word.word),
+        words: data.words.slice(window.contextFrom, window.contextTo).map(({ key, word }) => narrationWord(word, data.parts.get(key)?.cleanup)),
         language: new Set(sectionLanguages(data.sections, book.language)).size > 1 ? 'mul' : sectionLanguages(data.sections, book.language)[0] });
       if (!valid()) { if (cached === context) cached = null; return; }
       if (revision() !== context.revision) {

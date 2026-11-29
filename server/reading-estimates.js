@@ -3,7 +3,8 @@ import { RequestError } from './books.js';
 import { readingSamples } from './book-text.js';
 import { consumeProcesses } from './process-scheduler.js';
 
-export function readingEstimates({ db, ai, timeoutMs = 100000, withAI = (_visitor, task) => task(), visitorForBook = () => undefined, scheduler }) {
+export function readingEstimates({ db, ai, timeoutMs = 100000, withAI = (_visitor, task) => task(), visitorForBook = () => undefined, scheduler,
+  textForBook = (book) => db.prepare('SELECT text FROM chapters WHERE book=? ORDER BY ordinal').all(book) }) {
   for (const [name, type] of [['jobId', 'TEXT'], ['queuedAt', 'INTEGER NOT NULL DEFAULT 0'], ['startedAt', 'INTEGER']]) {
     if (!db.prepare('PRAGMA table_info(estimates)').all().some((column) => column.name === name)) db.exec(`ALTER TABLE estimates ADD COLUMN ${name} ${type}`);
   }
@@ -43,7 +44,7 @@ export function readingEstimates({ db, ai, timeoutMs = 100000, withAI = (_visito
       WHERE e.book=? AND e.jobId=? AND e.state='running' AND a.state='ready' AND a.metrics IS ?`).get(row.book, row.jobId, row.metrics);
     let timer, onAbort;
     try {
-      const sample = readingSamples(db.prepare('SELECT text FROM chapters WHERE book=? ORDER BY ordinal').all(row.book));
+      const sample = readingSamples(textForBook(row.book));
       const metrics = JSON.parse(row.metrics || 'null');
       if (metrics) sample.vocabulary = { unit: metrics.unit, count: metrics.count, languages: metrics.languages, byLanguage: metrics.byLanguage,
         ...(metrics.unit === 'characters' ? { characterProfile: { ...metrics.characters, inventory: [...metrics.characters.inventory].slice(0, 3000).join('') } } : {}) };

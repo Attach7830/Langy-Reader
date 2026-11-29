@@ -1,11 +1,9 @@
 import { $, api, message } from './ui.js';
 import { pdfBoxes, textInPdfBoxes } from './pdf-boxes.js';
 import { pdfTextHistory } from './pdf-text-history.js';
+import { cleanupPatterns, cleanText } from '../shared/text-cleanup.js';
 
 const readable = (value) => typeof value === 'string' && /[\p{L}\p{N}]/u.test(value);
-const latinLetters = /(?=\p{Letter})\p{Script=Latin}\p{Mark}*/gu;
-const numerals = /\p{Number}\p{Mark}*/gu;
-const symbols = /(?![.,!?;:'"¡¿‘’“”«»…。、，！？；：「」『』–—-])[\p{Punctuation}\p{Symbol}]\p{Mark}*/gu;
 
 function parsePageRanges(value, total) {
   const pages = new Set();
@@ -61,9 +59,9 @@ export function reviewPdfText({ saved }) {
   function updateTextTools() {
     undo.disabled = text.disabled || !history.canUndo;
     redo.disabled = text.disabled || !history.canRedo;
-    removeLatin.disabled = text.disabled || text.value.search(latinLetters) === -1;
-    removeNumerals.disabled = text.disabled || text.value.search(numerals) === -1;
-    removeSymbols.disabled = text.disabled || text.value.search(symbols) === -1;
+    removeLatin.disabled = text.disabled || text.value.search(cleanupPatterns.latin) === -1;
+    removeNumerals.disabled = text.disabled || text.value.search(cleanupPatterns.numerals) === -1;
+    removeSymbols.disabled = text.disabled || text.value.search(cleanupPatterns.symbols) === -1;
   }
 
   function controls() {
@@ -154,8 +152,8 @@ export function reviewPdfText({ saved }) {
     } finally { if (editor === session) { session.loading = false; controls(); } }
   }
 
-  function removeCharacters(...patterns) {
-    const filtered = (value) => patterns.reduce((text, pattern) => text.replace(pattern, ''), value);
+  function removeCharacters(...cleanup) {
+    const filtered = (value) => cleanText(value, cleanup);
     const { value, selectionStart, selectionEnd, selectionDirection } = text;
     history.replace(filtered(value), {
       start: filtered(value.slice(0, selectionStart)).length,
@@ -163,9 +161,9 @@ export function reviewPdfText({ saved }) {
       direction: selectionDirection,
     });
   }
-  removeLatin.addEventListener('click', () => removeCharacters(latinLetters));
-  removeNumerals.addEventListener('click', () => removeCharacters(numerals));
-  removeSymbols.addEventListener('click', () => removeCharacters(symbols));
+  removeLatin.addEventListener('click', () => removeCharacters('latin'));
+  removeNumerals.addEventListener('click', () => removeCharacters('numerals'));
+  removeSymbols.addEventListener('click', () => removeCharacters('symbols'));
   undo.addEventListener('click', () => history.move('undo'));
   redo.addEventListener('click', () => history.move('redo'));
   document.addEventListener('keydown', (event) => {
@@ -180,7 +178,7 @@ export function reviewPdfText({ saved }) {
     if (field || command) return;
     if (event.key.toLowerCase() === 'r' && !event.repeat && !text.disabled) {
       event.preventDefault();
-      removeCharacters(latinLetters, numerals, symbols);
+      removeCharacters('latin', 'numerals', 'symbols');
       return;
     }
     if (event.shiftKey) return;
