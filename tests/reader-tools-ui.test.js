@@ -16,6 +16,7 @@ import { folderAudiobookshelf } from '../src/folder-audiobookshelf.js';
 import { pdfOCR } from '../src/pdf-ocr.js';
 import { reviewPdfText } from '../src/pdf-review.js';
 import { epubNarrationEditor } from '../src/epub-narration.js';
+import { narration } from '../src/narration.js';
 
 async function until(check) { for (let i = 0; i < 100; i++) { if (check()) return; await delay(10); } throw new Error('Reader tool did not update'); }
 async function browser(t) {
@@ -408,7 +409,7 @@ test('a touch passage stays highlighted during extension and can be bookmarked a
 
 test('format and shared-book filters combine, persist in preferences and expose completed OCR labels', async (t) => {
   const dom = await browser(t); let preferences = { quietLibrary: true, showSharedBooks: true }, saved;
-  const books = [{ id: 'own', title: 'Own shared book', author: '', language: 'es', format: 'pdf', ocrComplete: true, shared: true, sharedWithMe: false, canEdit: true },
+  const books = [{ id: 'own', title: 'Own shared book', author: '', language: 'es', format: 'pdf', ocrComplete: true, epubRevision: 'reviewed', shared: true, sharedWithMe: false, canEdit: true },
     { id: 'theirs', title: 'Received shared book', author: '', language: 'es', format: 'epub', shared: true, sharedWithMe: true, canEdit: false }];
   globalThis.fetch = async (path) => {
     if (path === '/api/library') return Response.json({ books, categories: [], sharingAvailable: true, maxUpload: 1000000, demo: false, storage: { available: false } });
@@ -417,6 +418,12 @@ test('format and shared-book filters combine, persist in preferences and expose 
   const ui = libraryScreen({ progress: {}, onRemove() {}, preferences: () => preferences, changePreferences(value) { saved = value; preferences = { ...preferences, ...value }; } }); t.after(() => ui.dispose()); await ui.refresh();
   assert.equal(document.querySelector('#shared-books-control').hidden, false); assert.equal(document.querySelectorAll('#books .book-card').length, 2);
   assert.equal(document.querySelector('[aria-label="Edit Received shared book"]'), null);
+  const viewLinks = (selector) => [...document.querySelectorAll(selector)].map((link) => [link.textContent, link.hash]);
+  const editions = [['Read PDF', '#read/own'], ['Read simplified EPUB', '#read/own/epub']];
+  assert.deepEqual(viewLinks('[data-book="own"] .book-view-links a'), editions);
+  document.querySelector('[data-book="own"] .book-mobile-menu').click();
+  assert.deepEqual(viewLinks('#book-actions-body a'), editions);
+  document.querySelector('#book-actions-dialog').close();
   const toggle = document.querySelector('#show-shared-books'); toggle.checked = false; toggle.dispatchEvent(new dom.window.Event('change'));
   assert.deepEqual(saved, { showSharedBooks: false }); assert.equal(document.querySelectorAll('#books .book-card').length, 1); assert.match(document.querySelector('#books').textContent, /Own shared book/u);
   assert.equal(document.querySelector('#books .book-format').textContent, 'PDF · OCR');
@@ -432,6 +439,65 @@ test('format and shared-book filters combine, persist in preferences and expose 
   assert.equal(document.querySelector('#book-sharing-mode').value, 'everyone');
   document.querySelector('#book-dialog').close(); document.querySelector('#import-book').click();
   assert.equal(document.querySelector('#book-sharing-mode').value, 'private', 'new books are private by default');
+});
+
+test('switching PDF views keeps the recording loaded and follows the new view’s timing', async (t) => {
+  const { window } = await browser(t);
+  const media = document.querySelector('#narration-audio');
+  let paused = true, loads = 0, epub = false, key = 'pdf:2';
+  Object.defineProperties(media, { paused: { get: () => paused }, duration: { value: 20 } });
+  t.mock.method(media, 'play', async () => { paused = false; });
+  t.mock.method(media, 'pause', () => { paused = true; });
+  t.mock.method(media, 'load', () => { loads++; });
+  const audioURL = '/api/books/book/audio/recording';
+  const requests = [];
+  globalThis.fetch = async (path) => {
+    const url = new URL(path, window.location.href);
+    if (url.pathname.endsWith('/narration')) {
+      requests.push(url.search);
+      const text = url.searchParams.get('view') === 'epub';
+      const boundary = text ? 10 : 12;
+      return Response.json({ audio: { id: 'recording', url: audioURL, state: 'ready', duration: 20, alignmentRevision: 1,
+        segments: [
+          { key: 'pdf:2', start: 0, end: boundary, scale: 1, pageOnly: !text },
+          { key: 'pdf:4', start: boundary, end: 20, scale: 1, pageOnly: !text },
+        ], markers: [] } });
+    }
+    return Response.json({ key: decodeURIComponent(url.pathname.split('/').at(-1)), audio: { timings: [] } });
+  };
+  const root = document.querySelector('#viewer');
+  const renderer = { audioUnit: () => ({ root, key, track: () => ({ annotate() {}, match: () => new Map() }) }), audioTarget: (target) => target };
+  const audio = narration({ book: () => ({ id: 'book', format: 'pdf' }), textEdition: () => epub, renderer: () => renderer,
+    preferences: () => ({ audioEnabled: true, audioRate: 1 }), editableTiming: () => false,
+    async navigate(target) { key = target; return true; } });
+  audio.apply();
+  await audio.refresh();
+  media.dispatchEvent(new window.Event('loadedmetadata'));
+  await audio.resumeAt(11);
+  assert.equal(key, 'pdf:2');
+  audio.toggle();
+  assert.equal(paused, false);
+
+  audio.stop({ keepPlayback: true });
+  epub = true;
+  audio.apply();
+  await audio.refresh();
+  await until(() => key === 'pdf:4');
+  assert.equal(media.getAttribute('src'), audioURL);
+  assert.equal(media.currentTime, 11);
+  assert.equal(paused, false);
+  assert.equal(loads, 0);
+
+  audio.pause();
+  audio.stop({ keepPlayback: true });
+  epub = false;
+  audio.apply();
+  await audio.refresh();
+  await until(() => key === 'pdf:2');
+  assert.equal(media.currentTime, 11);
+  assert.equal(paused, true);
+  assert.deepEqual(requests, ['', '?recording=recording&view=epub', '?recording=recording']);
+  audio.stop();
 });
 
 test('completed offline downloads leave the queue automatically without removing the downloaded book', async (t) => {

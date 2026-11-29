@@ -230,8 +230,13 @@ export function readerVocabulary(db, { completedBooks = null, nativeLanguage = (
     return result;
   }
   function saveBookCounts(book, sections) {
+    const parts = selectText(book, sections);
+    if (!parts) {
+      db.prepare('DELETE FROM reading_book_counts WHERE book=?').run(book.id);
+      return null;
+    }
     const counts = { words: 0, characters: 0 }, byLanguage = new Map();
-    for (const section of selectText(book, sections)) for (const item of readingUnits(section, book.language)) {
+    for (const section of parts) for (const item of readingUnits(section, book.language)) {
       counts[item.unit]++;
       const key = identity(item.language, item.unit, '');
       if (!byLanguage.has(key)) byLanguage.set(key, { language: item.language, unit: item.unit, total: 0 });
@@ -254,6 +259,7 @@ export function readerVocabulary(db, { completedBooks = null, nativeLanguage = (
       if (db.prepare('SELECT state FROM analyses WHERE book=?').get(book.id)?.state !== 'ready') return null;
       saved = saveBookCounts(book, db.prepare('SELECT * FROM chapters WHERE book=?').all(book.id));
     }
+    if (!saved) return null;
     return { words: saved.words, characters: saved.characters,
       ...(includeLanguages ? { byLanguage: Array.isArray(saved.byLanguage) ? saved.byLanguage : JSON.parse(saved.byLanguage) } : {}) };
   }

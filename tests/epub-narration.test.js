@@ -119,6 +119,7 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   assert.equal(selectedAnalysis.wordCount, 9);
   assert.deepEqual(selectedAnalysis.counts, { words: 9, characters: 0 });
   assert.deepEqual(analyzedText.slice(-3), ['Keep this sentence. ', ' Keep the ending.', 'Last words here.']);
+  assert.deepEqual(learning.chapters(book).chapters.map(({ key }) => key), ['epub:1', 'epub:3']);
   assert.equal(learning.unit(book, 'epub:2').tokens.length, 0);
   assert.equal(learning.unit(book, 'epub:1').tokens[0].from, passages[1].indexOf('Keep'));
   spoken.length = 0;
@@ -213,4 +214,27 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   assert.equal(learning.queueBook(book).id, cleanedAudio.id);
   assert.ok(learning.info(book).wordCount < analysis.wordCount);
   assert.deepEqual(await readFile(library.filePath(book)), bytes);
+
+  learning.saveEpubAudioText(book, { revision: cleaned.revision, sectionKeys: ['epub:4'], exclusions: [], cleanup: cleaned.selection.cleanup });
+  await analyzed();
+  const updatedPages = [...passages.slice(0, -1), '新的故事。'];
+  await writeFile(library.filePath(book), Buffer.from(await pdfEpub(book, {
+    pages: updatedPages.map((text, index) => ({ number: index + 1, title: `Section ${index + 1}`, text })),
+  })));
+  analyzedText.length = 0;
+  learning.ensure(book, true);
+  const outdated = await until(() => {
+    const result = learning.info(book);
+    return ['error', 'ready'].includes(result.state) && result;
+  });
+  assert.equal(outdated.state, 'error');
+  assert.match(outdated.error, /Choose audiobook text/u);
+  assert.equal(outdated.counts, null);
+  assert.deepEqual(analyzedText, [], 'outdated selections must not analyze the entire EPUB');
+  assert.deepEqual(learning.chapters(book).chapters, []);
+  const editor = learning.epubAudioText(book, 'epub:4');
+  assert.equal(editor.outdated, true);
+  learning.saveEpubAudioText(book, { revision: editor.revision, sectionKeys: ['epub:4'], exclusions: [] });
+  assert.deepEqual((await analyzed()).counts, { words: 0, characters: 4 });
+  assert.deepEqual(analyzedText, [updatedPages[4]]);
 });

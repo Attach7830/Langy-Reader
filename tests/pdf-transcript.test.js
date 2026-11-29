@@ -104,7 +104,9 @@ test('PDF review drives vocabulary and generated audio on the original pages, wi
   assert.deepEqual(edition.pages, [
     { number: 2, title: 'Page 2', text: revised }, { number: 4, title: 'Page 4', text: original[3] },
   ]);
+  const libraryBooks = library.snapshot().books;
   const archive = await JSZip.loadAsync(await pdfEpub({ ...book, title: '中文 & <故事>' }, edition));
+  assert.deepEqual(library.snapshot().books, libraryBooks);
   assert.equal(await archive.file('mimetype').async('text'), 'application/epub+zip');
   assert.match(await archive.file('EPUB/book.opf').async('text'), /中文 &amp; &lt;故事&gt;/u);
   assert.match(await archive.file('EPUB/page-2.xhtml').async('text'), /五月是端午节。/u);
@@ -152,6 +154,7 @@ test('PDF review drives vocabulary and generated audio on the original pages, wi
   assert.equal(adjusted.segments[1].pageOnly, true);
   assert.equal(adjusted.markers.find(({ key }) => key === 'pdf:4').time, newStart);
   const epubAudio = learning.narration(book, recording.id, { textEdition: true }).audio;
+  assert.equal(epubAudio.id, adjusted.id);
   assert.equal(epubAudio.url, adjusted.url);
   assert.equal(epubAudio.segments[0].pageOnly, undefined);
   assert.equal(epubAudio.segments[1].start, recording.segments[1].start);

@@ -155,6 +155,13 @@ export function epubNarration(db) {
   return {
     get,
     analysisRevision: (book) => stored.get(book.id)?.revision || '',
+    *outdatedAnalyses() {
+      const rows = db.prepare(`SELECT n.book,n.source,n.selection FROM epub_narration n JOIN analyses a ON a.book=n.book
+        WHERE a.state='ready' AND a.textVersion=1`).all();
+      for (const row of rows) {
+        if (hasLocations(JSON.parse(row.selection)) && row.source !== sourceOf(chapters({ id: row.book }))) yield row.book;
+      }
+    },
     save(book, body) {
       const sections = chapters(book), row = stored.get(book.id), source = sourceOf(sections);
       if (body?.revision !== revision(source, row)) throw new RequestError(409, 'This EPUB or its audiobook settings changed. Reopen the editor.');
@@ -167,7 +174,7 @@ export function epubNarration(db) {
       }
       return get(book);
     },
-    forBook(book, sections, { allowOutdated = false } = {}) {
+    forBook(book, sections, { reportOutdated = false } = {}) {
       const row = book.format === 'epub' && stored.get(book.id);
       if (!row) return null;
       const selection = JSON.parse(row.selection);
@@ -175,8 +182,9 @@ export function epubNarration(db) {
       if (!hasOffsets && !selection.cleanup?.length) return null;
       sections ||= chapters(book);
       if (hasOffsets && row.source !== sourceOf(sections)) {
-        if (allowOutdated) return null;
-        throw new RequestError(409, 'The EPUB text changed. Review the audiobook selection before generating again.');
+        const error = 'The EPUB text changed. Open Choose audiobook text to review and save the selection.';
+        if (reportOutdated) return { error, included: new Map() };
+        throw new RequestError(409, error);
       }
       return { key: row.selection, included: plan(book, sections, selection) };
     },

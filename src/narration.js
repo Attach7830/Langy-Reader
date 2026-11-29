@@ -36,7 +36,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
   let wantPlaying = false, enabled = false, initialSeek = true, highlighted, highlightedWindow;
   let waitingForMetadata = true;
   let manualNavigation = false, navigationVersion = 0, manualPage;
-  let pendingWordTime, resumePosition, wordPlayback = 0;
+  let pendingWordTime, wordPlayback = 0, switchingView = false;
   const cache = new Map();
   const ready = () => recording?.state === 'ready';
   const playbackSpeed = () => Number.isFinite(audio.playbackRate) && audio.playbackRate > 0 ? audio.playbackRate : 1;
@@ -120,7 +120,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
     clearHighlight(); drawHighlight();
   }
   async function loadCurrent() {
-    if (safeMode && !ready()) return;
+    if (switchingView || safeMode && !ready()) return;
     const active = book(), current = renderer()?.audioUnit?.();
     if (!active || !current) return;
     const selected = ready() ? recording : undefined;
@@ -151,14 +151,14 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
     if (!initialSeek || waitingForMetadata || !ready() || !current || descriptor?.root !== current.root || unit?.key !== current.key
       || !descriptor?.root.isConnected || unit?.recordingId !== recording.id || !Number.isFinite(audio.duration)) return;
     initialSeek = false;
-    audio.currentTime = pendingWordTime ?? (resumePosition?.recording === recording.id ? resumePosition.time : firstVisibleTime());
-    pendingWordTime = resumePosition = undefined;
+    audio.currentTime = pendingWordTime ?? firstVisibleTime();
+    pendingWordTime = undefined;
     controls();
   }
   // Page changes run serially; another scrub replaces the pending target.
   async function follow(force = false) {
     const current = renderer()?.audioUnit?.();
-    if (!enabled || !ready() || initialSeek || manualNavigation || !canFollow() || !current) return;
+    if (!enabled || !ready() || initialSeek || switchingView || manualNavigation || !canFollow() || !current) return;
     if (audio.paused && !force && !segmentFor(current.key)) return;
     followAgain = true; forceFollow ||= force;
     if (following) return;
@@ -225,11 +225,18 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
   }
   async function updateRecording(result) {
     const epoch = lifecycle;
-    const changed = recording?.id !== result.audio.id || recording?.state !== result.audio.state
+    const switchedView = switchingView;
+    switchingView = false;
+    const changed = switchedView || recording?.id !== result.audio.id || recording?.state !== result.audio.state
       || recording?.alignmentRevision !== result.audio.alignmentRevision;
     recording = result.audio; connection = result.connected; previewAudio = Boolean(result.previewAudio);
     const isReady = ready();
     if (!isReady) play.disabled = seek.disabled = true;
+    if (switchedView && !isReady) {
+      pausePlayback();
+      audio.removeAttribute('src');
+      audio.load();
+    }
     generate.hidden = safeMode || !enabled || isReady || !['missing', 'error', 'cancelled'].includes(recording.state);
     generate.disabled = !connection;
     generate.title = previewAudio ? 'Connect Kokoro on a self-hosted installation to generate audio.' : '';
@@ -258,6 +265,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
     }
     syncInitialPosition();
     controls();
+    if (switchedView) void follow(true);
   }
   async function loadRecording() {
     if (bookRequest) return bookRequest;
@@ -268,7 +276,8 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
       try {
         const selected = preferences().audioRecordings?.[active.id] || '';
         const query = new URLSearchParams();
-        if (selected) query.set('recording', selected);
+        const requested = switchingView ? recording.id : selected;
+        if (requested) query.set('recording', requested);
         if (textEdition()) query.set('view', 'epub');
         recordingMetadata = api(`/api/books/${active.id}/narration${query.size ? '?' + query : ''}`, { signal: controller.signal }).then((result) => {
           if (epoch === lifecycle) absConnected = Boolean(result.absConnected);
@@ -303,6 +312,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
   }
   async function refresh({ seekToPage = false } = {}) {
     if (!book()) return;
+    const syncFromPage = seekToPage && !initialSeek && !switchingView;
     const navigation = navigationVersion, epoch = lifecycle;
     await loadBookRecording();
     if (epoch !== lifecycle) return;
@@ -312,7 +322,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
       const current = renderer()?.audioUnit?.();
       if (!current || unit?.key !== current.key || descriptor?.root !== current.root) return;
       syncInitialPosition();
-      if (seekToPage && (!following || manualNavigation) && enabled && ready()) {
+      if (syncFromPage && (!following || manualNavigation) && enabled && ready()) {
         const position = visibleAudioPosition(local, timed, timingMap, segmentFor(unit?.key));
         if (position) manualPage = { ...position, key: unit?.key };
         seekTo(position?.time ?? firstVisibleTime(), { page: true });
@@ -327,14 +337,20 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
     if (epoch === lifecycle) void loadRecording();
   });
   window.addEventListener('online', () => { if (book()) void loadRecording(); });
-  function stop(position) {
-    lifecycle++; controller?.abort(); clearTimeout(poll); cancelAnimationFrame(animation);
-    audio.onloadedmetadata = null; audio.pause(); audio.removeAttribute('src'); audio.load(); clearHighlight();
-    recording = unit = descriptor = local = recordingBook = bookRequest = recordingMetadata = undefined;
+  function stop({ keepPlayback = false } = {}) {
+    lifecycle++; controller?.abort(); clearTimeout(poll);
+    audio.onloadedmetadata = null; clearHighlight();
+    unit = descriptor = local = recordingBook = bookRequest = recordingMetadata = undefined;
     timed = []; timingMap.clear(); cache.clear();
-    resumePosition = position;
-    following = followAgain = forceFollow = wantPlaying = false;
+    following = followAgain = forceFollow = false;
     manualNavigation = false; manualPage = pendingWordTime = undefined; navigationVersion++; wordPlayback++;
+    // The two PDF views have different timing maps but share a media source.
+    switchingView = keepPlayback;
+    if (keepPlayback) return;
+    cancelAnimationFrame(animation);
+    audio.pause(); audio.removeAttribute('src'); audio.load();
+    recording = undefined;
+    wantPlaying = false;
     initialSeek = true; waitingForMetadata = true;
     previewAudio = false;
     absConnected = false;
@@ -368,7 +384,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
     }
     rate.value = value;
     if (!enabled) { audio.pause(); wantPlaying = false; clearHighlight(); }
-    else if (recording) void updateRecording({ connected: connection, previewAudio, audio: recording }).catch((error) => { status.textContent = error.message; });
+    else if (recording && !switchingView) void updateRecording({ connected: connection, previewAudio, audio: recording }).catch((error) => { status.textContent = error.message; });
     if (!preferences().audioHighlight) clearHighlight();
     controls();
   }

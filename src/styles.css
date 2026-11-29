@@ -237,6 +237,7 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 #books[data-layout="list"] .book-cover { width: 84px; min-width: 84px; }
 #books[data-layout="list"] .book-info { margin-top: 0; flex: 1; min-width: 0; }
 #books[data-covers-only="true"] .book-info { display: none; }
+#books[data-covers-only="true"] .book-view-links { display: none; }
 .book-card > a { display: block; border-radius: 7px; }
 .book-cover {
   position: relative; display: flex; flex-direction: column; justify-content: space-between; aspect-ratio: .76;
@@ -304,6 +305,7 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 .book-resume-label { margin-top: 10px; }
 .book-reading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .book-reading-actions > :is(.book-read-badge, .book-resume-label) { margin: 0; }
+.book-view-links .button { min-width: 0; white-space: normal; text-align: center; }
 .book-search-result { display: grid; gap: 6px; border: 1px solid var(--border); border-radius: 7px; padding: 12px; text-align: start; background: var(--surface); color: var(--ink); }
 .book-search-result span { font-size: 14px; line-height: 1.6; }
 .book-guide-output { white-space: pre-wrap; font-size: 14px; line-height: 1.7; }

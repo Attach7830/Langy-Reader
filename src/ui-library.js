@@ -178,6 +178,16 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       info.append(track);
     }
     card.append(link);
+    let epubLink;
+    if (book.epubRevision) {
+      const editions = element('div', 'book-reading-actions book-view-links');
+      const pdfLink = element('a', 'button secondary small', 'Read PDF');
+      pdfLink.href = link.href;
+      epubLink = element('a', 'button secondary small', 'Read simplified EPUB');
+      epubLink.href = link.hash + '/epub';
+      editions.append(pdfLink, epubLink);
+      card.append(editions);
+    }
     const star = element('button', 'icon-button book-star');
     star.type = 'button';
     star.title = book.starredAt ? 'Remove from Currently reading' : 'Mark as Currently reading';
@@ -219,12 +229,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       readingDetails.append(element('span', 'book-meta', (belowThreshold ? 'Below threshold: ' : 'Not yet seen: ') + unfamiliarLabel(book.familiarity, belowThreshold)));
     }
     card.append(readingDetails);
-    if (book.epubRevision) {
-      const openEpub = element('button', 'button quiet small', 'Read simplified EPUB');
-      openEpub.type = 'button';
-      openEpub.addEventListener('click', () => { location.hash = `#read/${encodeURIComponent(book.id)}/epub`; });
-      detail.append(openEpub);
-    }
     if (!safeMode) {
       const tools = element('button', 'button quiet small', 'Analysis & audio');
       tools.type = 'button';
@@ -273,12 +277,14 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     const mobileActions = element('button', 'icon-button book-mobile-menu', '•••'); mobileActions.type = 'button'; mobileActions.setAttribute('aria-label', `Book options for ${book.title}`);
     mobileActions.addEventListener('click', () => {
       const dialog = $('#book-actions-dialog'), content = $('#book-actions-body'); $('#book-actions-title').textContent = book.title;
-      const open = element('a', 'button primary', book.epubRevision ? 'Read PDF' : saved ? 'Resume reading' : 'Read book');
-      open.href = link.href; open.addEventListener('click', () => dialog.close());
+      const open = element('a', 'button primary', epubLink ? 'Read PDF' : saved ? 'Resume reading' : 'Read book');
+      open.href = link.href;
+      const editions = epubLink ? [open, epubLink.cloneNode(true)] : [open];
+      for (const edition of editions) edition.addEventListener('click', () => dialog.close());
       const buttons = [...detail.querySelectorAll('button'), ...(edit ? [edit] : [])].map((source) => {
         const button = element('button', 'button secondary', source === edit ? 'Edit book details' : source.textContent); button.type = 'button'; button.disabled = source.disabled;
         button.addEventListener('click', () => { dialog.close(); source.click(); }); return button;
-      }); content.replaceChildren(open, ...buttons); dialog.showModal();
+      }); content.replaceChildren(...editions, ...buttons); dialog.showModal();
     }); card.append(mobileActions);
     return card;
   }

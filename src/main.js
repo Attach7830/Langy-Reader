@@ -143,7 +143,7 @@ const audio = narration({
   editableTiming: (book) => library.editableTiming(book),
   showAudioTiming: (book, recording, position) => library.showAudioTiming(book, recording, position),
   preferences: () => temporaryAudioVisible ? { ...settings, audioToolbarHidden: false } : settings, renderer: () => renderer, book: () => activeBook,
-  readingPosition: () => activePosition?.target,
+  readingPosition: () => activePosition?.target ?? progress[activeBook?.id]?.target,
   navigate: (target) => move(0, target, { audio: true }),
   changePreferences: (values) => {
     settings = saveSettings({ ...settings, ...values });
@@ -408,7 +408,7 @@ function positionChanged(position) {
     resetSummary();
     if (!summaryPanel.hidden) void generateSummary();
   }
-  void audio.refresh({ seekToPage: changed && !position.reflowed });
+  if (renderer) void audio.refresh({ seekToPage: changed && !position.reflowed });
   pinyin.refresh();
   vocabulary.refresh();
 }
@@ -589,12 +589,12 @@ async function toggleFullscreen() {
   syncFullscreen();
 }
 
-function closeReader(playbackPosition) {
+function closeReader({ keepPlayback = false } = {}) {
   checkingOpeningPositions = false;
   positionPrompt.reset();
   audioPeek.reset();
   pinchText({ phase: 'cancel' });
-  absProgress.stop();
+  if (!keepPlayback) absProgress.stop();
   readingTime.stop();
   returnHistory.reset();
   pageGestures.reset();
@@ -602,7 +602,7 @@ function closeReader(playbackPosition) {
   vocabulary.stop();
   pinyin.clear();
   readingSync.stop();
-  audio.stop(playbackPosition);
+  audio.stop({ keepPlayback });
   loadController?.abort();
   loadController = undefined;
   renderer?.destroy();
@@ -636,8 +636,9 @@ function updateFormatLink() {
 }
 
 async function openBook(book, textEdition = readingPdfEpub && activeBook?.id === book.id) {
-  const playbackPosition = activeBook?.id === book.id && textEdition !== readingPdfEpub ? audio.playbackPosition() : null;
-  closeReader(playbackPosition);
+  const keepPlayback = activeBook?.id === book.id && activeBook.contentRevision === book.contentRevision
+    && textEdition !== readingPdfEpub && Boolean(audio.playbackPosition());
+  closeReader({ keepPlayback });
   checkingOpeningPositions = true;
   hadSavedPosition = Boolean(progress[book.id]?.target);
   const finishOpening = processTasks.begin('Open book', { bookId: book.id, title: book.title, cancel: () => { closeReader(); location.hash = '#library'; } });

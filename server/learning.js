@@ -112,13 +112,17 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   migrateSpanishVerbForms(db);
   migrateSpanishTaggedMorphology(db);
   migrateLexicalFilters(db);
-  const selectionForAnalysis = (book) => narrationSelection.forBook(book, undefined, { allowOutdated: true });
-  function* analysisText(book, sections) {
+  const selectionForAnalysis = (book) => narrationSelection.forBook(book, undefined, { reportOutdated: true });
+  function analysisText(book, sections) {
     const source = book.format || !narrationSelection.analysisRevision(book) ? book : library.getBook(book.id);
     const selection = selectionForAnalysis(source);
-    for (const section of sections) {
-      if (selection && !selection.included.has(section.key)) continue;
-      yield* selectedTextParts(section, source.language, selection?.included.get(section.key));
+    if (selection?.error) return null;
+    return parts();
+    function* parts() {
+      for (const section of sections) {
+        if (selection && !selection.included.has(section.key)) continue;
+        yield* selectedTextParts(section, source.language, selection?.included.get(section.key));
+      }
     }
   }
   let config = {
@@ -139,7 +143,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   const estimates = readingEstimates({ db, ai, withAI, scheduler, textForBook(id) {
     const book = library.getBook(id);
     const sections = db.prepare('SELECT key,text,languages FROM chapters WHERE book=? ORDER BY ordinal').all(id);
-    return Array.from(analysisText(book, sections));
+    return Array.from(analysisText(book, sections) || []);
   }, visitorForBook(id) {
     const row = db.prepare('SELECT owner FROM analyses WHERE book=?').get(id);
     const book = library.getBook(id, { id: row?.owner });
@@ -350,6 +354,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       db.prepare(`UPDATE analyses SET epubSelection=?,state='queued',error=NULL,metrics=NULL,lemmas=NULL,wordCount=NULL,method=NULL WHERE book=?`)
         .run(revision, book.id);
       db.prepare('DELETE FROM worker_progress WHERE id=?').run(`analysis:${book.id}`);
+      db.prepare('DELETE FROM reading_book_counts WHERE book=?').run(book.id);
       db.prepare('UPDATE chapters SET tokens=NULL,lemmas=NULL,metrics=NULL WHERE book=?').run(book.id);
       estimates.invalidate(book.id);
       db.exec('COMMIT');
@@ -396,7 +401,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     if (startWork && row.state === 'ready' && !estimates.status(book)) estimates.queue(book);
     const reading = estimates.status(book);
     const counts = vocabulary.bookCounts(book), textJob = textJobs.get(book.id);
-    const counting = { state: counts ? 'ready' : textJob?.state || (startWork ? 'queued' : 'missing'), error: textJob?.error?.message || null };
+    const counting = { state: counts ? 'ready' : textJob?.state || (row.state === 'error' ? 'error' : startWork ? 'queued' : 'missing'),
+      error: textJob?.error?.message || null };
     return { state: row.state, lemmaCount: count, wordCount: row.wordCount ?? null, counts, counting, reading, method: row.method ?? null, error: row.error ?? null,
       vocabulary: row.metrics ? JSON.parse(row.metrics) : null };
   }
@@ -441,10 +447,13 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   }
 
   function chapters(book, options) {
+    const analysis = info(book, options);
+    const selection = indexed(book) ? selectionForAnalysis(book) : null;
     return {
-      analysis: info(book, options),
+      analysis,
       narration: narration(book), rescanAvailable: !demo,
       chapters: db.prepare('SELECT key, title, lemmas,metrics, length(trim(text)) AS characters,has_spoken_text(text) AS spoken FROM chapters WHERE book=? ORDER BY ordinal').all(book.id)
+        .filter(({ key }) => !selection || selection.included.has(key))
         .map(({ lemmas, spoken, metrics, ...row }) => ({ ...row, vocabulary: metrics ? JSON.parse(metrics) : null, narratable: Boolean(spoken) && (!demo || row.characters <= 20000),
           lemmaCount: JSON.parse(lemmas || '[]').length, audio: publicAudio(audioRow(book, row.key)) })),
     };
@@ -485,6 +494,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     if (checkpoint?.signature !== signature) checkpoint = null;
     if (!checkpoint) {
       const selection = selectionForAnalysis(book);
+      if (selection?.error) throw new RequestError(409, selection.error);
       const sections = db.prepare('SELECT key,text,languages FROM chapters WHERE book=? ORDER BY ordinal').all(book.id)
         .filter(({ key }) => !selection || selection.included.has(key));
       checkpoint = { signature, ordinal: 0, passage: null, unique: new Set(), vocabularyGroups: new Map(), chinesePassages: [],
@@ -749,6 +759,9 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       working = false;
     }
   }
+  // Refresh counts and analysis saved by versions that used the full EPUB
+  // when the audiobook selection referred to outdated chapter offsets.
+  for (const id of narrationSelection.outdatedAnalyses()) refreshEpubAnalysis({ id });
   const timer = setInterval(() => void work(), 1000);
   timer.unref();
   function autoRepairBook(id) {
