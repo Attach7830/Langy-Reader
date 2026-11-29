@@ -14,6 +14,9 @@ import { processQueue } from '../src/process-queue.js';
 import { saveSettings } from '../src/settings.js';
 import { folderAudiobookshelf } from '../src/folder-audiobookshelf.js';
 import { pdfOCR } from '../src/pdf-ocr.js';
+import { reviewPdfText } from '../src/pdf-review.js';
+import { epubNarrationEditor } from '../src/epub-narration.js';
+import { narration } from '../src/narration.js';
 
 async function until(check) { for (let i = 0; i < 100; i++) { if (check()) return; await delay(10); } throw new Error('Reader tool did not update'); }
 async function browser(t) {
@@ -26,6 +29,81 @@ async function browser(t) {
   t.after(() => { globalThis.fetch = originalFetch; dom.window.close(); for (const [name, descriptor] of saved) if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name]; });
   return dom;
 }
+
+test('EPUB section selection opens passage exclusions and saves cleanup for the included sections', async (t) => {
+  const dom = await browser(t);
+  const sections = [{ key: 'first', title: 'First' }, { key: 'skipped', title: 'Interlude' }, { key: 'second', title: 'Second' }];
+  const original = 'A2B（你好③）★。';
+  const content = { first: original, skipped: 'This section is skipped.', second: '朋友 (Pīnyīn)！' };
+  let selection = { sectionKeys: null, exclusions: [] }, submitted;
+  globalThis.fetch = async (path, options) => {
+    const url = new URL(path, 'https://langy.test');
+    assert.equal(url.pathname, '/api/books/epub/epub-narration');
+    if (options.method === 'PUT') {
+      submitted = JSON.parse(options.body);
+      selection = { sectionKeys: submitted.sectionKeys, cleanup: submitted.cleanup,
+        exclusions: submitted.exclusions.map((range) => ({ ...range, preview: content[range.key].slice(range.from, range.to) })) };
+    }
+    const key = url.searchParams.get('key') || sections[0].key;
+    return Response.json({ state: 'ready', revision: 'edition', selection, sections, section: { key, text: content[key] } });
+  };
+  const dialog = document.querySelector('#epub-narration-dialog'), form = dialog.querySelector('form');
+  const { included, section, text } = form.elements;
+  const numbers = form.querySelector('[data-epub-cleanup="numerals"]'), latin = form.querySelector('[data-epub-cleanup="latin"]');
+  const symbols = form.querySelector('[data-epub-cleanup="symbols"]');
+  const preview = form.querySelector('#epub-narration-preview'), cleaned = preview.querySelector('[data-user-content]');
+  const submit = () => form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  const editor = epubNarrationEditor({ saved() {} }), book = { id: 'epub', format: 'epub' };
+  editor.open(book);
+  await until(() => !included.disabled);
+  assert.equal(text.disabled, true);
+  assert.equal(form.querySelector('#epub-narration-save').disabled, true);
+  included.options[0].selected = included.options[2].selected = true;
+  included.dispatchEvent(new dom.window.Event('change'));
+  await until(() => !text.disabled);
+  assert.deepEqual(Array.from(section.options, (option) => option.value), ['first', 'second']);
+  assert.equal(preview.hidden, true);
+  text.setSelectionRange(0, 3);
+  text.dispatchEvent(new dom.window.Event('select'));
+  form.querySelector('#epub-narration-exclude').click();
+  assert.equal(form.querySelector('#epub-narration-selection').textContent, 'A2BRestore passage');
+  numbers.click();
+  assert.equal(preview.hidden, false);
+  assert.equal(cleaned.textContent, 'AB（你好）★。');
+  latin.click();
+  assert.equal(cleaned.textContent, '（你好）★。');
+  symbols.click();
+  assert.equal(cleaned.textContent, '你好。');
+  symbols.click();
+  assert.equal(symbols.getAttribute('aria-pressed'), 'false');
+  assert.equal(cleaned.textContent, '（你好）★。');
+  symbols.click();
+  assert.equal(text.value, original);
+  assert.equal(text.selectionStart, 3);
+
+  section.value = 'second';
+  section.dispatchEvent(new dom.window.Event('change'));
+  await until(() => text.value === content.second && !text.disabled);
+  assert.equal(form.querySelector('#epub-narration-selection').hidden, true);
+  assert.equal(cleaned.textContent, '朋友 ！');
+  assert.equal(numbers.getAttribute('aria-pressed'), 'true');
+  submit();
+  await until(() => !dialog.open);
+  assert.deepEqual(submitted, { revision: 'edition', sectionKeys: ['first', 'second'],
+    exclusions: [{ key: 'first', from: 0, to: 3 }], cleanup: ['numerals', 'latin', 'symbols'] });
+
+  editor.open(book);
+  await until(() => !text.disabled);
+  assert.deepEqual(Array.from(included.selectedOptions, (option) => option.value), ['first', 'second']);
+  assert.equal(symbols.getAttribute('aria-pressed'), 'true');
+  assert.equal(cleaned.textContent, '你好。');
+  form.querySelector('#epub-narration-reset').click();
+  assert.equal(preview.hidden, true);
+  for (const button of [numbers, latin, symbols]) assert.equal(button.getAttribute('aria-pressed'), 'false');
+  submit();
+  await until(() => !dialog.open);
+  assert.deepEqual(submitted, { revision: 'edition', sectionKeys: sections.map(({ key }) => key), exclusions: [], cleanup: [] });
+});
 
 test('rapid successive edits open the requested book and an older refresh cannot reset the newer save', async (t) => {
   const dom = await browser(t); let releaseRefresh, releaseSecond, holdRefresh = false, refreshing = false, savingSecond = false;
@@ -55,6 +133,72 @@ test('rapid successive edits open the requested book and an older refresh cannot
   assert.equal(document.querySelector('#book-submit').disabled, true, 'the older save must not unlock the newer submit');
   releaseSecond(); await until(() => !document.querySelector('#book-dialog').open);
   assert.equal(books[0].series, 'First series'); assert.equal(books[1].series, 'Second series');
+});
+
+test('PDF review preserves text and undo history while the arrow keys turn pages outside input fields', async (t) => {
+  const dom = await browser(t);
+  const original = '端午Pīnyīn①２٣Ⅳ\n故事cafe\u0301ñ。', noLatin = '端午①２٣Ⅳ\n故事。', cleaned = '端午\n故事。';
+  let saved;
+  globalThis.fetch = async (path, options) => {
+    if (options.method === 'PUT') { saved = JSON.parse(options.body); return Response.json({ revision: 'updated' }); }
+    const page = Number(path.split('=').at(-1)), text = page === 1 ? original : '下一頁。';
+    return Response.json({ state: 'ready', revision: 'review', total: 2, excluded: [], page: { number: page, original: text, text, boxes: [] } });
+  };
+  reviewPdfText({ saved() {} }).open({ id: 'pdf', language: 'zh' });
+  const form = document.querySelector('#pdf-review-form'), text = form.elements.text;
+  const undo = document.querySelector('#pdf-review-undo'), redo = document.querySelector('#pdf-review-redo');
+  const preview = document.querySelector('#pdf-review-preview');
+  const press = (target, key, modifiers = {}) => target.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }));
+  const shortcut = (shiftKey = false) => press(text, 'z', { ctrlKey: true, shiftKey });
+  function input(value, inputType = 'insertText') {
+    text.dispatchEvent(new dom.window.InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true }));
+    text.value = value;
+    text.dispatchEvent(new dom.window.InputEvent('input', { inputType, bubbles: true }));
+  }
+  await until(() => !text.disabled);
+  assert.equal(undo.disabled, true);
+  text.setSelectionRange(original.length, original.length);
+  document.querySelector('#pdf-review-remove-latin').click();
+  assert.equal(text.value, noLatin);
+  assert.equal(text.selectionStart, noLatin.length);
+  document.querySelector('#pdf-review-remove-numerals').click();
+  assert.equal(text.value, cleaned);
+  shortcut();
+  assert.equal(text.value, noLatin);
+  assert.equal(redo.disabled, false);
+
+  assert.equal(press(text, 'ArrowRight'), true, 'the textarea keeps its cursor keys');
+  assert.equal(press(form.elements.excluded, 'ArrowRight'), true);
+  assert.equal(press(preview, 'ArrowRight', { shiftKey: true }), true);
+  assert.equal(press(preview, 'ArrowLeft'), true, 'the shortcut stops at page one');
+  assert.equal(press(preview, 'ArrowRight'), false);
+  await until(() => !text.disabled && form.elements.page.value === '2');
+  assert.equal(press(preview, 'ArrowRight'), true, 'the shortcut stops at the last page');
+  assert.equal(undo.disabled, true);
+  input('第二頁。');
+  assert.equal(press(preview, 'ArrowLeft'), false);
+  await until(() => !text.disabled && form.elements.page.value === '1');
+  shortcut(true);
+  assert.equal(text.value, cleaned);
+  text.dispatchEvent(new dom.window.CompositionEvent('compositionstart'));
+  input(cleaned + 'r', 'insertCompositionText');
+  input(cleaned + '人', 'insertCompositionText');
+  text.dispatchEvent(new dom.window.CompositionEvent('compositionend'));
+  shortcut();
+  assert.equal(text.value, cleaned, 'one undo reverses the whole IME composition');
+  redo.click();
+  assert.equal(text.value, cleaned + '人');
+  document.querySelector('#pdf-review-original').click();
+  assert.equal(text.value, original);
+  text.dispatchEvent(new dom.window.InputEvent('beforeinput', { inputType: 'historyUndo', bubbles: true, cancelable: true }));
+  assert.equal(text.value, cleaned + '人');
+  undo.click();
+  input(cleaned + '們');
+  assert.equal(redo.disabled, true, 'new typing clears the redo history');
+  form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await until(() => !document.querySelector('#pdf-review-dialog').open);
+  assert.equal(press(preview, 'ArrowRight'), true);
+  assert.deepEqual(saved.edits.sort((a, b) => a.page - b.page), [{ page: 1, text: cleaned + '們' }, { page: 2, text: '第二頁。' }]);
 });
 
 test('Analysis & audio reveals ready controls while an unrelated iVoox request remains pending; empty Uncategorized is hidden', async (t) => {
@@ -237,9 +381,35 @@ test('text selection offers icon-only bookmark and explain actions and aborts st
   ui.clear(); assert.equal(calls.at(-1).signal.aborted, true); resolve({ text: 'Late answer' }); await delay(0); assert.equal(document.querySelector('#phrase-help').hidden, true); assert.equal(document.querySelector('[data-phrase-answer]').textContent, '');
 });
 
+test('a touch passage stays highlighted during extension and can be bookmarked after the browser selection collapses', async (t) => {
+  const dom = await browser(t), viewer = document.querySelector('#viewer'), root = document.createElement('p');
+  root.textContent = 'A quiet harbor at sunset.'; viewer.append(root);
+  const node = root.firstChild;
+  viewer.getBoundingClientRect = () => ({ left: 0, top: 0, right: 300, bottom: 450 });
+  dom.window.Range.prototype.getBoundingClientRect = () => ({ left: 30, top: 100, bottom: 125, height: 25 });
+  document.caretPositionFromPoint = () => ({ offsetNode: node, offset: 21 });
+  let bookmarked;
+  const ui = phraseHelp({ book: () => ({ id: 'book', language: 'en' }), preferences: () => ({}), roots: () => [root],
+    onBookmark(_range, text) { bookmarked = text; return true; } });
+  const remove = ui.bind(root);
+  t.after(remove);
+  const gesture = ui.selectPassage({ node, index: 2, word: 'quiet' });
+  assert.equal(ui.touchSelected, true);
+  assert.equal(document.querySelector('#phrase-help').hidden, true);
+  gesture.extend({ x: 195, y: 110 }, { node, index: 18, word: 'sunset' });
+  gesture.finish();
+  assert.equal(document.querySelector('#phrase-help').hidden, false);
+  assert.equal(document.querySelector('#selection-handles').hidden, false);
+  document.getSelection().removeAllRanges();
+  document.querySelector('[data-bookmark-selection]').click();
+  assert.equal(bookmarked, 'quiet harbor at sunset');
+  assert.equal(ui.touchSelected, false);
+  assert.equal(document.querySelector('#selection-handles').hidden, true);
+});
+
 test('format and shared-book filters combine, persist in preferences and expose completed OCR labels', async (t) => {
   const dom = await browser(t); let preferences = { quietLibrary: true, showSharedBooks: true }, saved;
-  const books = [{ id: 'own', title: 'Own shared book', author: '', language: 'es', format: 'pdf', ocrComplete: true, shared: true, sharedWithMe: false, canEdit: true },
+  const books = [{ id: 'own', title: 'Own shared book', author: '', language: 'es', format: 'pdf', ocrComplete: true, epubRevision: 'reviewed', shared: true, sharedWithMe: false, canEdit: true },
     { id: 'theirs', title: 'Received shared book', author: '', language: 'es', format: 'epub', shared: true, sharedWithMe: true, canEdit: false }];
   globalThis.fetch = async (path) => {
     if (path === '/api/library') return Response.json({ books, categories: [], sharingAvailable: true, maxUpload: 1000000, demo: false, storage: { available: false } });
@@ -248,6 +418,12 @@ test('format and shared-book filters combine, persist in preferences and expose 
   const ui = libraryScreen({ progress: {}, onRemove() {}, preferences: () => preferences, changePreferences(value) { saved = value; preferences = { ...preferences, ...value }; } }); t.after(() => ui.dispose()); await ui.refresh();
   assert.equal(document.querySelector('#shared-books-control').hidden, false); assert.equal(document.querySelectorAll('#books .book-card').length, 2);
   assert.equal(document.querySelector('[aria-label="Edit Received shared book"]'), null);
+  const viewLinks = (selector) => [...document.querySelectorAll(selector)].map((link) => [link.textContent, link.hash]);
+  const editions = [['Read PDF', '#read/own'], ['Read simplified EPUB', '#read/own/epub']];
+  assert.deepEqual(viewLinks('[data-book="own"] .book-view-links a'), editions);
+  document.querySelector('[data-book="own"] .book-mobile-menu').click();
+  assert.deepEqual(viewLinks('#book-actions-body a'), editions);
+  document.querySelector('#book-actions-dialog').close();
   const toggle = document.querySelector('#show-shared-books'); toggle.checked = false; toggle.dispatchEvent(new dom.window.Event('change'));
   assert.deepEqual(saved, { showSharedBooks: false }); assert.equal(document.querySelectorAll('#books .book-card').length, 1); assert.match(document.querySelector('#books').textContent, /Own shared book/u);
   assert.equal(document.querySelector('#books .book-format').textContent, 'PDF · OCR');
@@ -258,8 +434,70 @@ test('format and shared-book filters combine, persist in preferences and expose 
   format.value = 'pdf'; format.dispatchEvent(new dom.window.Event('change')); assert.deepEqual(saved, { libraryFormat: 'pdf' });
   await ui.refresh(); assert.equal(format.value, 'pdf'); assert.equal(document.querySelectorAll('#books .book-card').length, 1);
   format.value = ''; format.dispatchEvent(new dom.window.Event('change')); assert.equal(document.querySelectorAll('#books .book-card').length, 2);
-  document.querySelector('[aria-label="Edit Own shared book"]').click(); assert.equal(document.querySelector('#book-sharing-controls').hidden, false); assert.equal(document.querySelector('#book-form').elements.shared.checked, true);
-  document.querySelector('#book-dialog').close(); document.querySelector('#import-book').click(); assert.equal(document.querySelector('#book-form').elements.shared.checked, false, 'new books are private by default');
+  document.querySelector('[aria-label="Edit Own shared book"]').click();
+  assert.equal(document.querySelector('#book-sharing-controls').hidden, false);
+  assert.equal(document.querySelector('#book-sharing-mode').value, 'everyone');
+  document.querySelector('#book-dialog').close(); document.querySelector('#import-book').click();
+  assert.equal(document.querySelector('#book-sharing-mode').value, 'private', 'new books are private by default');
+});
+
+test('switching PDF views keeps the recording loaded and follows the new view’s timing', async (t) => {
+  const { window } = await browser(t);
+  const media = document.querySelector('#narration-audio');
+  let paused = true, loads = 0, epub = false, key = 'pdf:2';
+  Object.defineProperties(media, { paused: { get: () => paused }, duration: { value: 20 } });
+  t.mock.method(media, 'play', async () => { paused = false; });
+  t.mock.method(media, 'pause', () => { paused = true; });
+  t.mock.method(media, 'load', () => { loads++; });
+  const audioURL = '/api/books/book/audio/recording';
+  const requests = [];
+  globalThis.fetch = async (path) => {
+    const url = new URL(path, window.location.href);
+    if (url.pathname.endsWith('/narration')) {
+      requests.push(url.search);
+      const text = url.searchParams.get('view') === 'epub';
+      const boundary = text ? 10 : 12;
+      return Response.json({ audio: { id: 'recording', url: audioURL, state: 'ready', duration: 20, alignmentRevision: 1,
+        segments: [
+          { key: 'pdf:2', start: 0, end: boundary, scale: 1, pageOnly: !text },
+          { key: 'pdf:4', start: boundary, end: 20, scale: 1, pageOnly: !text },
+        ], markers: [] } });
+    }
+    return Response.json({ key: decodeURIComponent(url.pathname.split('/').at(-1)), audio: { timings: [] } });
+  };
+  const root = document.querySelector('#viewer');
+  const renderer = { audioUnit: () => ({ root, key, track: () => ({ annotate() {}, match: () => new Map() }) }), audioTarget: (target) => target };
+  const audio = narration({ book: () => ({ id: 'book', format: 'pdf' }), textEdition: () => epub, renderer: () => renderer,
+    preferences: () => ({ audioEnabled: true, audioRate: 1 }), editableTiming: () => false,
+    async navigate(target) { key = target; return true; } });
+  audio.apply();
+  await audio.refresh();
+  media.dispatchEvent(new window.Event('loadedmetadata'));
+  await audio.resumeAt(11);
+  assert.equal(key, 'pdf:2');
+  audio.toggle();
+  assert.equal(paused, false);
+
+  audio.stop({ keepPlayback: true });
+  epub = true;
+  audio.apply();
+  await audio.refresh();
+  await until(() => key === 'pdf:4');
+  assert.equal(media.getAttribute('src'), audioURL);
+  assert.equal(media.currentTime, 11);
+  assert.equal(paused, false);
+  assert.equal(loads, 0);
+
+  audio.pause();
+  audio.stop({ keepPlayback: true });
+  epub = false;
+  audio.apply();
+  await audio.refresh();
+  await until(() => key === 'pdf:2');
+  assert.equal(media.currentTime, 11);
+  assert.equal(paused, true);
+  assert.deepEqual(requests, ['', '?recording=recording&view=epub', '?recording=recording']);
+  audio.stop();
 });
 
 test('completed offline downloads leave the queue automatically without removing the downloaded book', async (t) => {

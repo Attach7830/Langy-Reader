@@ -8,7 +8,10 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { textWords } from '../shared/reading-text.js';
 import { RequestError } from './books.js';
 import { extractBook, languageChunks } from './book-text.js';
-import { narrationChunks } from './narration-text.js';
+import { pdfTranscripts } from './pdf-transcript.js';
+import { epubNarration } from './epub-narration.js';
+import { narrationChunks, narrationWord } from './narration-text.js';
+import { selectedTextParts } from './selected-text.js';
 import { narrationOptions, sectionLanguages } from './language-voices.js';
 import { addVocabulary, vocabularySummary } from './vocabulary.js';
 import { bookLanguages } from '../shared/language.js';
@@ -96,16 +99,32 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   if (!db.prepare('PRAGMA table_info(analyses)').all().some(({ name }) => name === 'languageSelection')) {
     db.exec("ALTER TABLE analyses ADD COLUMN languageSelection TEXT NOT NULL DEFAULT '[]'");
   }
+  if (!db.prepare('PRAGMA table_info(analyses)').all().some(({ name }) => name === 'epubSelection')) {
+    db.exec("ALTER TABLE analyses ADD COLUMN epubSelection TEXT NOT NULL DEFAULT ''");
+  }
+  const transcripts = pdfTranscripts(db);
+  const narrationSelection = epubNarration(db);
+  const audioColumns = new Set(db.prepare('PRAGMA table_info(audio)').all().map(({ name }) => name));
+  for (const name of ['textRanges', 'textCleanup']) {
+    if (!audioColumns.has(name)) db.exec(`ALTER TABLE audio ADD COLUMN ${name} TEXT`);
+  }
   migrateSpanishFutureSubjunctive(db);
   migrateSpanishVerbForms(db);
   migrateSpanishTaggedMorphology(db);
   migrateLexicalFilters(db);
-  const vocabulary = readerVocabulary(db, { completedBooks: library.readBooks ? (visitor) => library.readBooks(visitor) : null, nativeLanguage });
-  const estimates = readingEstimates({ db, ai, withAI, scheduler, visitorForBook(id) {
-    const row = db.prepare('SELECT owner FROM analyses WHERE book=?').get(id);
-    const book = library.getBook(id, { id: row?.owner });
-    return { id: book.owner, expires: book.expires };
-  } });
+  const selectionForAnalysis = (book) => narrationSelection.forBook(book, undefined, { reportOutdated: true });
+  function analysisText(book, sections) {
+    const source = book.format || !narrationSelection.analysisRevision(book) ? book : library.getBook(book.id);
+    const selection = selectionForAnalysis(source);
+    if (selection?.error) return null;
+    return parts();
+    function* parts() {
+      for (const section of sections) {
+        if (selection && !selection.included.has(section.key)) continue;
+        yield* selectedTextParts(section, source.language, selection?.included.get(section.key));
+      }
+    }
+  }
   let config = {
     baseUrl: process.env.READER_KOKORO_URL || '', voice: process.env.READER_KOKORO_VOICE || 'ef_dora',
     model: 'kokoro', speed: 1, apiKey: process.env.READER_KOKORO_API_KEY || '', autoLanguageVoices: true, voicesByLanguage: {},
@@ -116,8 +135,20 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   let working = false, workerLane = 0;
   const completeAudio = bookNarration({
     db, folder, library, demo, previewAudio, configuration: audioConfig, reserveStorage,
-    queuePart: (book, key, replace) => queue(book, key, replace, false), wake: () => void work(),
+    selectionForBook: narrationSelection.forBook,
+    queuePart: (book, key, replace, selection) => queue(book, key, replace, false, selection), wake: () => void work(),
   });
+  const vocabulary = readerVocabulary(db, { completedBooks: library.readBooks ? (visitor) => library.readBooks(visitor) : null, nativeLanguage,
+    selectText: analysisText, selectionRevision: narrationSelection.analysisRevision });
+  const estimates = readingEstimates({ db, ai, withAI, scheduler, textForBook(id) {
+    const book = library.getBook(id);
+    const sections = db.prepare('SELECT key,text,languages FROM chapters WHERE book=? ORDER BY ordinal').all(id);
+    return Array.from(analysisText(book, sections) || []);
+  }, visitorForBook(id) {
+    const row = db.prepare('SELECT owner FROM analyses WHERE book=?').get(id);
+    const book = library.getBook(id, { id: row?.owner });
+    return { id: book.owner, expires: book.expires };
+  } });
   const scheduledAudio = importNarration({ db, library, demo, configuration: audioConfig, queue: completeAudio.queue, now });
   if (previewAudio) {
     for (const { book } of db.prepare('SELECT book FROM analyses').all()) completeAudio.cancel({ id: book });
@@ -223,9 +254,30 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
 
   const textJobs = new Map(), textLanes = { epub: Promise.resolve(), pdf: Promise.resolve() };
   const selectionOf = (book) => JSON.stringify(bookLanguages(book).sort());
+  const indexed = (book, revision = transcripts.textRevision(book)) => db.prepare('SELECT 1 FROM analyses WHERE book=? AND contentRevision=? AND textVersion=1').get(book.id, revision);
+  function epubRevision(book) {
+    if (demo || book.format !== 'pdf') return null;
+    const revision = transcripts.textRevision(book);
+    if ((!book.ocrComplete && revision === (book.contentRevision || '')) || !indexed(book, revision)) return null;
+    return db.prepare('SELECT 1 FROM chapters WHERE book=? AND has_spoken_text(text) LIMIT 1').get(book.id) ? revision || 'ocr' : null;
+  }
+  function epubText(book) {
+    const revision = epubRevision(book);
+    if (!revision) throw new RequestError(409, 'The simplified EPUB needs indexed OCR or revised PDF text.');
+    const { total } = db.prepare('SELECT count(*) AS total FROM chapters WHERE book=?').get(book.id);
+    const pages = db.prepare('SELECT key,title,text FROM chapters WHERE book=? AND has_spoken_text(text) ORDER BY ordinal').all(book.id)
+      .map(({ key, title, text }) => ({ number: Number(key.slice(4)), title, text }));
+    return { revision, total, pages };
+  }
   function prepareText(book, retry = false) {
-    if (vocabulary.bookCounts(book) && db.prepare('SELECT textVersion FROM analyses WHERE book=?').get(book.id)?.textVersion === 1) return Promise.resolve(true);
-    const signature = bookCountSignature(book), previous = textJobs.get(book.id);
+    const revision = transcripts.textRevision(book);
+    if (indexed(book, revision)) {
+      if (!vocabulary.bookCounts(book)) {
+        vocabulary.saveBookCounts(book, db.prepare('SELECT key,text,languages FROM chapters WHERE book=? ORDER BY ordinal').all(book.id));
+      }
+      return Promise.resolve(true);
+    }
+    const signature = JSON.stringify([bookCountSignature(book), revision]), previous = textJobs.get(book.id);
     if (previous?.signature === signature) {
       if (!retry && previous.state === 'cancelled') return Promise.resolve(false);
       if (previous.promise) return scheduler ? scheduler.join(`indexing:${book.id}`, previous.promise) : previous.promise;
@@ -234,24 +286,25 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const job = { signature, state: 'queued', controller: new AbortController() }, lane = book.format === 'pdf' ? 'pdf' : 'epub';
     textJobs.set(book.id, job);
     const current = () => job.state !== 'cancelled' && textJobs.get(book.id) === job && db.prepare('SELECT book FROM analyses WHERE book=? AND language=? AND languageSelection=? AND contentRevision=?')
-      .get(book.id, book.language, selectionOf(book), book.contentRevision || '');
+      .get(book.id, book.language, selectionOf(book), revision);
     const extract = async () => {
       if (!current()) return false;
       job.state = 'running';
-      const sections = await workerContext.run(job.controller, () => extractBook(book, library.filePath(book), languageCall));
+      const extracted = await workerContext.run(job.controller, () => extractBook(book, library.filePath(book), languageCall));
       if (!current()) return false;
+      const sections = transcripts.apply(book, extracted);
       // Persist selectable text before calling NLP. Illustrations and a failed
       // lemma service must not prevent counting or recording reading progress.
       db.exec('BEGIN');
       try {
-        const save = db.prepare(`INSERT INTO chapters(book,key,ordinal,title,text,digest,markers,languages,speechBlocks) VALUES(?,?,?,?,?,?,?,?,?)
+        const save = db.prepare(`INSERT INTO chapters(book,key,ordinal,title,text,digest,markers,languages,speechBlocks,pdfSourceText) VALUES(?,?,?,?,?,?,?,?,?,?)
           ON CONFLICT(book,key) DO UPDATE SET ordinal=excluded.ordinal,title=excluded.title,text=excluded.text,
           tokens=CASE WHEN chapters.digest=excluded.digest THEN chapters.tokens ELSE NULL END,
           lemmas=CASE WHEN chapters.digest=excluded.digest THEN chapters.lemmas ELSE NULL END,
           metrics=CASE WHEN chapters.digest=excluded.digest THEN chapters.metrics ELSE NULL END,
-          digest=excluded.digest,markers=excluded.markers,languages=excluded.languages,speechBlocks=excluded.speechBlocks`);
+          digest=excluded.digest,markers=excluded.markers,languages=excluded.languages,speechBlocks=excluded.speechBlocks,pdfSourceText=excluded.pdfSourceText`);
         for (const [ordinal, section] of sections.entries()) save.run(book.id, section.key, ordinal, section.title, section.text,
-          hash(section.text), JSON.stringify(section.markers || [{ title: section.title, from: 0 }]), JSON.stringify(section.languages || []), JSON.stringify(section.speechBlocks || []));
+          hash(section.text), JSON.stringify(section.markers || [{ title: section.title, from: 0 }]), JSON.stringify(section.languages || []), JSON.stringify(section.speechBlocks || []), section.pdfSourceText ?? null);
         vocabulary.saveBookCounts(book, sections);
         db.prepare('UPDATE analyses SET textVersion=1 WHERE book=?').run(book.id);
         db.exec('COMMIT');
@@ -272,31 +325,85 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     return scheduler ? scheduler.join(`indexing:${book.id}`, job.promise) : job.promise;
   }
 
+  function resetAnalysis(book, selection = selectionOf(book), revision = transcripts.textRevision(book)) {
+    pausedAnalyses.delete(book.id);
+    db.prepare('DELETE FROM worker_progress WHERE id=?').run(`analysis:${book.id}`);
+    db.prepare(`INSERT INTO analyses(book,owner,language,languageSelection,contentRevision,state) VALUES(?,?,?,?,?,'queued')
+      ON CONFLICT(book) DO UPDATE SET language=excluded.language,languageSelection=excluded.languageSelection,contentRevision=excluded.contentRevision,state='queued',error=NULL,
+      metrics=NULL,lemmas=NULL,wordCount=NULL,method=NULL,textVersion=0`).run(book.id, book.owner || '', book.language, selection, revision);
+    estimates.invalidate(book.id);
+    db.prepare('DELETE FROM reading_book_counts WHERE book=?').run(book.id);
+  }
+
   function ensure(book, retry = false) {
     const previous = db.prepare('SELECT * FROM analyses WHERE book=?').get(book.id);
-    const selection = selectionOf(book);
-    if (!previous || previous.language !== book.language || previous.languageSelection !== selection || previous.contentRevision !== (book.contentRevision || '') || (retry && !['queued', 'running'].includes(previous.state))) {
-      pausedAnalyses.delete(book.id);
-      db.prepare(`INSERT INTO analyses(book, owner, language, languageSelection,contentRevision, state) VALUES(?,?,?,?,?,'queued')
-        ON CONFLICT(book) DO UPDATE SET language=excluded.language,languageSelection=excluded.languageSelection,contentRevision=excluded.contentRevision,state='queued',error=NULL,
-        metrics=NULL,lemmas=NULL,wordCount=NULL,method=NULL,textVersion=0`)
-        .run(book.id, book.owner || '', book.language, selection, book.contentRevision || '');
-      estimates.invalidate(book.id);
-      db.prepare('DELETE FROM reading_book_counts WHERE book=?').run(book.id);
+    const selection = selectionOf(book), revision = transcripts.textRevision(book);
+    if (!previous || previous.language !== book.language || previous.languageSelection !== selection || previous.contentRevision !== revision || (retry && !['queued', 'running'].includes(previous.state))) {
+      resetAnalysis(book, selection, revision);
     }
+    if (book.format === 'epub') refreshEpubAnalysis(book, previous?.epubSelection ?? '');
     void prepareText(book, retry).catch(() => {});
     void work();
   }
 
-  function info(book) {
+  function refreshEpubAnalysis(book, previous) {
+    const revision = narrationSelection.analysisRevision(book);
+    if (revision === previous) return;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare(`UPDATE analyses SET epubSelection=?,state='queued',error=NULL,metrics=NULL,lemmas=NULL,wordCount=NULL,method=NULL WHERE book=?`)
+        .run(revision, book.id);
+      db.prepare('DELETE FROM worker_progress WHERE id=?').run(`analysis:${book.id}`);
+      db.prepare('DELETE FROM reading_book_counts WHERE book=?').run(book.id);
+      db.prepare('UPDATE chapters SET tokens=NULL,lemmas=NULL,metrics=NULL WHERE book=?').run(book.id);
+      estimates.invalidate(book.id);
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+    pausedAnalyses.delete(book.id);
+    if (activeExecution?.type === 'analysis' && activeExecution.job.book === book.id) {
+      activeExecution.controller.abort(new DOMException('EPUB selection changed', 'AbortError'));
+    }
+  }
+
+  function pdfReview(book, page) {
     ensure(book);
-    const row = db.prepare('SELECT state, lemmas, wordCount, method, error, metrics FROM analyses WHERE book=?').get(book.id);
+    if (indexed(book)) return transcripts.page(book, page);
+    const job = textJobs.get(book.id);
+    if (job?.state === 'cancelled') return { state: 'error', error: 'PDF text extraction was cancelled. Retry analysis to reopen the editor.' };
+    return { state: job?.state === 'error' ? 'error' : 'indexing', error: job?.error?.message || null };
+  }
+
+  function epubAudioText(book, key) {
+    ensure(book);
+    if (indexed(book)) return narrationSelection.get(book, key);
+    const job = textJobs.get(book.id);
+    if (job?.state === 'cancelled') return { state: 'error', error: 'Text extraction was cancelled. Retry analysis to edit the audiobook.' };
+    return { state: job?.state === 'error' ? 'error' : 'indexing', error: job?.error?.message || null };
+  }
+
+  function savePdfReview(book, body) {
+    if (!indexed(book)) throw new RequestError(409, 'Wait until the current PDF text has been indexed.');
+    if (transcripts.save(book, body, () => {
+      const busy = db.prepare(`SELECT 1 FROM book_audio WHERE book=? AND state IN ('queued','assembling')
+        UNION ALL SELECT 1 FROM audio WHERE book=? AND state IN ('queued','generating','aligning')
+        UNION ALL SELECT 1 FROM recordings WHERE book=? AND state IN ('queued','syncing','assembling')
+        UNION ALL SELECT 1 FROM audio_rescans WHERE book=? AND state IN ('queued','running') LIMIT 1`).get(book.id, book.id, book.id, book.id);
+      if (busy) throw new RequestError(409, 'Wait for this book’s audio work to finish or cancel it before applying text changes.');
+      resetAnalysis(book);
+    })) ensure(book);
+    return { revision: transcripts.revision(book) };
+  }
+
+  function info(book, { startWork = true } = {}) {
+    if (startWork) ensure(book);
+    const row = db.prepare('SELECT state, lemmas, wordCount, method, error, metrics FROM analyses WHERE book=?').get(book.id) ?? { state: 'missing' };
     const count = row.lemmas ? JSON.parse(row.lemmas).length : null;
-    if (row.state === 'ready' && !estimates.status(book)) estimates.queue(book);
+    if (startWork && row.state === 'ready' && !estimates.status(book)) estimates.queue(book);
     const reading = estimates.status(book);
     const counts = vocabulary.bookCounts(book), textJob = textJobs.get(book.id);
-    const counting = { state: counts ? 'ready' : textJob?.state || 'queued', error: textJob?.error?.message || null };
-    return { state: row.state, lemmaCount: count, wordCount: row.wordCount, counts, counting, reading, method: row.method, error: row.error,
+    const counting = { state: counts ? 'ready' : textJob?.state || (row.state === 'error' ? 'error' : startWork ? 'queued' : 'missing'),
+      error: textJob?.error?.message || null };
+    return { state: row.state, lemmaCount: count, wordCount: row.wordCount ?? null, counts, counting, reading, method: row.method ?? null, error: row.error ?? null,
       vocabulary: row.metrics ? JSON.parse(row.metrics) : null };
   }
 
@@ -307,7 +414,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   }
 
   function audioRow(book, key) {
-    return db.prepare('SELECT * FROM audio WHERE book=? AND chapter=? ORDER BY created DESC, rowid DESC LIMIT 1').get(book.id, key);
+    return db.prepare(`SELECT audio.* FROM chapters JOIN audio ON audio.book=chapters.book AND audio.chapter=chapters.key AND audio.digest=chapters.digest
+      WHERE chapters.book=? AND chapters.key=? ORDER BY audio.created DESC, audio.rowid DESC LIMIT 1`).get(book.id, key);
   }
 
   function publicAudio(row) {
@@ -322,11 +430,15 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const row = chapter(book, key);
     const pinned = recording ? completeAudio.segment(book, key, recording) : null;
     if (pinned && pinned.textHash !== row.digest) throw new RequestError(409, 'The book text changed. Generate book audio again.');
-    const audio = pinned ? db.prepare('SELECT * FROM audio WHERE id=? AND book=?').get(pinned.audioId, book.id) : audioRow(book, key);
+    const audio = recording ? pinned && db.prepare('SELECT * FROM audio WHERE id=? AND book=?').get(pinned.audioId, book.id) : audioRow(book, key);
+    const playback = publicAudio(audio);
+    if (book.format === 'epub' && pinned && playback.state === 'ready') {
+      playback.timings = completeAudio.epubTiming.apply(recording, pinned, playback.timings);
+    }
     return {
       key: row.key, title: row.title, text: row.text, textHash: row.digest,
       analysisState: db.prepare('SELECT state FROM analyses WHERE book=?').get(book.id)?.state,
-      tokens: JSON.parse(row.tokens || '[]'), audio: publicAudio(audio), connected: Boolean(audioConfig().baseUrl),
+      tokens: JSON.parse(row.tokens || '[]'), audio: playback, connected: Boolean(audioConfig().baseUrl),
       method: db.prepare('SELECT method FROM analyses WHERE book=?').get(book.id)?.method,
       lemmaCount: JSON.parse(row.lemmas || '[]').length,
       languages: JSON.parse(row.languages || '[]'), vocabulary: row.metrics ? JSON.parse(row.metrics) : null,
@@ -334,52 +446,70 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     };
   }
 
-  function chapters(book) {
+  function chapters(book, options) {
+    const analysis = info(book, options);
+    const selection = indexed(book) ? selectionForAnalysis(book) : null;
     return {
-      analysis: info(book),
+      analysis,
       narration: narration(book), rescanAvailable: !demo,
       chapters: db.prepare('SELECT key, title, lemmas,metrics, length(trim(text)) AS characters,has_spoken_text(text) AS spoken FROM chapters WHERE book=? ORDER BY ordinal').all(book.id)
+        .filter(({ key }) => !selection || selection.included.has(key))
         .map(({ lemmas, spoken, metrics, ...row }) => ({ ...row, vocabulary: metrics ? JSON.parse(metrics) : null, narratable: Boolean(spoken) && (!demo || row.characters <= 20000),
           lemmaCount: JSON.parse(lemmas || '[]').length, audio: publicAudio(audioRow(book, row.key)) })),
     };
   }
 
-  function queue(book, key, replace = false, start = true) {
+  function queue(book, key, replace = false, start = true, { ranges = null, cleanup = [] } = {}) {
     if (!config.baseUrl) throw new RequestError(422, 'Connect a Kokoro server in Settings → Narration.');
     const row = chapter(book, key);
     if (!/[\p{L}\p{N}]/u.test(row.text)) throw new RequestError(422, 'This section has no selectable text for narration.');
     if (demo && row.text.length > 20000) throw new RequestError(422, 'Demo narration supports sections of up to 20,000 characters.');
     const options = narrationOptions(config, sectionLanguages(db.prepare('SELECT languages FROM chapters WHERE book=?').all(book.id), book.language));
-    const candidates = db.prepare('SELECT * FROM audio WHERE book=? AND chapter=? AND digest=? AND options=? ORDER BY created DESC,rowid DESC')
-      .all(book.id, key, row.digest, JSON.stringify(options));
+    const textRanges = ranges ? JSON.stringify(ranges) : null;
+    const textCleanup = cleanup.length ? JSON.stringify(cleanup) : null;
+    const candidates = db.prepare('SELECT * FROM audio WHERE book=? AND chapter=? AND digest=? AND options=? AND textRanges IS ? AND textCleanup IS ? ORDER BY created DESC,rowid DESC')
+      .all(book.id, key, row.digest, JSON.stringify(options), textRanges, textCleanup);
     const running = candidates.find((candidate) => ['queued', 'generating', 'aligning'].includes(candidate.state));
     if (running) return publicAudio(running);
     const cached = candidates.find((candidate) => candidate.state === 'ready' && hasUsableTimings(candidate.timings, candidate.duration));
     if (!replace && cached) return publicAudio(cached);
-    db.prepare('INSERT INTO audio(id, book, chapter, digest, options, state, created) VALUES(?,?,?,?,?,?,?)')
-      .run(randomUUID(), book.id, key, row.digest, JSON.stringify(options), 'queued', Date.now());
+    const id = randomUUID();
+    db.prepare("INSERT INTO audio(id,book,chapter,digest,options,state,created,textRanges,textCleanup) VALUES(?,?,?,?,?,'queued',?,?,?)")
+      .run(id, book.id, key, row.digest, JSON.stringify(options), Date.now(), textRanges, textCleanup);
     if (start) void work();
-    return publicAudio(audioRow(book, key));
+    return publicAudio(db.prepare('SELECT * FROM audio WHERE id=?').get(id));
   }
 
   async function analyze(row) {
-    db.prepare("UPDATE analyses SET state='running', error=NULL WHERE book=?").run(row.book);
+    const started = db.prepare("UPDATE analyses SET state='running',error=NULL WHERE book=? AND state='queued' AND epubSelection=?")
+      .run(row.book, row.epubSelection);
+    if (!started.changes) return;
     const book = library.getBook(row.book, { id: row.owner });
     if (!await prepareText(book)) return;
-    const stillCurrent = () => db.prepare("SELECT book FROM analyses WHERE book=? AND language=? AND languageSelection=? AND contentRevision=? AND state='running'").get(book.id, row.language, row.languageSelection, row.contentRevision);
+    const stillCurrent = () => db.prepare(`SELECT book FROM analyses WHERE book=? AND language=? AND languageSelection=? AND contentRevision=?
+      AND epubSelection=? AND state='running'`).get(book.id, row.language, row.languageSelection, row.contentRevision, row.epubSelection);
     if (!stillCurrent()) return;
-    const signature = JSON.stringify([row.language, row.languageSelection, row.contentRevision]);
+    const signature = JSON.stringify([row.language, row.languageSelection, row.contentRevision, row.epubSelection]);
     let checkpoint = pausedAnalyses.get(book.id); pausedAnalyses.delete(book.id);
     if (checkpoint?.signature !== signature) checkpoint = null;
-    checkpoint ||= { signature, ordinal: 0, passage: null, unique: new Set(), vocabularyGroups: new Map(), chinesePassages: [], wordCount: 0, method: 'contextual',
-      sections: db.prepare('SELECT * FROM chapters WHERE book=? ORDER BY ordinal').all(book.id)
-        .map((section) => ({ ...section, languages: JSON.parse(section.languages || '[]'), markers: JSON.parse(section.markers || '[]') })),
-      report: trackWork(`analysis:${book.id}`, book.id) };
-    const { sections, unique, vocabularyGroups, chinesePassages, report } = checkpoint;
+    if (!checkpoint) {
+      const selection = selectionForAnalysis(book);
+      if (selection?.error) throw new RequestError(409, selection.error);
+      const sections = db.prepare('SELECT key,text,languages FROM chapters WHERE book=? ORDER BY ordinal').all(book.id)
+        .filter(({ key }) => !selection || selection.included.has(key));
+      checkpoint = { signature, ordinal: 0, passage: null, unique: new Set(), vocabularyGroups: new Map(), chinesePassages: [],
+        wordCount: 0, method: 'contextual', sections, selection, report: trackWork(`analysis:${book.id}`, book.id) };
+    }
+    const { sections, selection, unique, vocabularyGroups, chinesePassages, report } = checkpoint;
     report('analyzing', checkpoint.ordinal, sections.length, 'sections');
     for (; checkpoint.ordinal < sections.length; checkpoint.ordinal++) {
       const ordinal = checkpoint.ordinal, section = sections[ordinal];
-      checkpoint.passage ||= { index: 0, tokens: [], lemmas: new Set(), sectionGroups: new Map(), chinese: [], chunks: languageChunks(section, 95000, book.language) };
+      if (!checkpoint.passage) {
+        const parts = selectedTextParts(section, book.language, selection?.included.get(section.key));
+        const chunks = Array.from(parts).flatMap((part) => languageChunks(part, 95000, book.language)
+          .map((chunk) => ({ ...chunk, sourceOffset: part.sourceOffset })));
+        checkpoint.passage = { index: 0, tokens: [], lemmas: new Set(), sectionGroups: new Map(), chinese: [], chunks };
+      }
       const { tokens, lemmas, sectionGroups, chinese, chunks } = checkpoint.passage;
       while (checkpoint.passage.index < chunks.length) {
         const index = checkpoint.passage.index, chunk = chunks[index];
@@ -388,7 +518,13 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         if (!stillCurrent()) return;
         addVocabulary(vocabularyGroups, chunk.language, result); addVocabulary(sectionGroups, chunk.language, result);
         if (chunk.language === 'zh') { chinese.push(chunk.text); chinesePassages.push(chunk.text); }
-        tokens.push(...result.tokens.map((token) => ({ ...token, language: chunk.language, from: token.from + chunk.from, to: token.to + chunk.from })));
+        const offsets = ({ from, to }) => ({
+          from: chunk.sourceOffset?.(from + chunk.from) ?? from + chunk.from,
+          to: chunk.sourceOffset?.(to + chunk.from, true) ?? to + chunk.from,
+        });
+        tokens.push(...result.tokens.map((token) => ({ ...token, language: chunk.language, ...offsets(token),
+          ...(token.components ? { components: token.components.map((part) => ({ ...part, ...offsets(part) })) } : {}),
+        })));
         if (chunk.language !== 'zh') for (const lemma of result.lemmas) { const identity = `${chunk.language}:${lemma}`; unique.add(identity); lemmas.add(identity); }
         if (!['contextual', 'characters'].includes(result.method)) checkpoint.method = result.method;
         checkpoint.passage.index++;
@@ -399,13 +535,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         }
       }
       checkpoint.wordCount += tokens.filter((token) => token.language !== 'zh').length;
-      db.prepare(`INSERT INTO chapters(book,key,ordinal,title,text,digest,tokens,lemmas,markers,languages,metrics) VALUES(?,?,?,?,?,?,?,?,?,?,?)
-        ON CONFLICT(book,key) DO UPDATE SET ordinal=excluded.ordinal,title=excluded.title,text=excluded.text,
-        digest=excluded.digest,tokens=excluded.tokens,lemmas=excluded.lemmas,markers=excluded.markers,languages=excluded.languages,metrics=excluded.metrics`).run(
-        book.id, section.key, ordinal, section.title, section.text, hash(section.text), JSON.stringify(tokens), JSON.stringify([...lemmas]),
-        JSON.stringify(section.markers || [{ title: section.title, from: 0 }]),
-        JSON.stringify(section.languages || []), JSON.stringify(vocabularySummary(chinese.join('\n'), sectionGroups, book.language)),
-      );
+      db.prepare('UPDATE chapters SET tokens=?,lemmas=?,metrics=? WHERE book=? AND key=?').run(JSON.stringify(tokens), JSON.stringify([...lemmas]),
+        JSON.stringify(vocabularySummary(chinese.join('\n'), sectionGroups, book.language)), book.id, section.key);
       report('analyzing', ordinal + 1, sections.length, 'sections');
       checkpoint.passage = null;
     }
@@ -430,20 +561,23 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const temporary = join(folder, job.id);
     await mkdir(temporary, { recursive: true });
     const language = db.prepare('SELECT language FROM analyses WHERE book=?').get(job.book).language;
-    const signature = JSON.stringify([job.digest, job.options, row.text, row.speechBlocks, row.languages]);
+    const signature = JSON.stringify([job.digest, job.options, job.textRanges, job.textCleanup, row.text, row.speechBlocks, row.languages]);
     let checkpoint = pausedAudio.get(job.id); pausedAudio.delete(job.id);
-    if (checkpoint?.signature !== signature) checkpoint = null;
-    const words = checkpoint?.words || textWords(row.text, language);
-    checkpoint ||= { signature, book: job.book, words, timings: words.map((word) => ({ ...word, start: null, end: null })), files: [],
-      chunks: narrationChunks(row, language), index: 0, offset: 0, report: trackWork(`audio:${job.id}`, job.book) };
-    const { timings, files, chunks, report } = checkpoint;
+    if (checkpoint?.signature !== signature) {
+      const cleanup = JSON.parse(job.textCleanup || '[]'), words = textWords(row.text, language);
+      const spokenWords = words.map((token, tokenIndex) => ({ ...token, tokenIndex, word: narrationWord(token.word, cleanup) }))
+        .filter(({ word }) => word);
+      checkpoint = { signature, book: job.book, spokenWords, timings: words.map((word) => ({ ...word, start: null, end: null })), files: [],
+        chunks: narrationChunks(row, language, JSON.parse(job.textRanges || 'null'), cleanup), index: 0, offset: 0, report: trackWork(`audio:${job.id}`, job.book) };
+    }
+    const { timings, files, chunks, report, spokenWords } = checkpoint;
     report('generating', checkpoint.index, chunks.length, 'passages');
     let offset = checkpoint.offset, paused = false;
     try {
       for (let index = checkpoint.index; index < chunks.length; index++) {
         const chunk = chunks[index];
         if (!db.prepare("SELECT id FROM audio WHERE id=? AND state!='cancelled'").get(job.id)) return;
-        const chunkWords = words.map((word, tokenIndex) => ({ ...word, tokenIndex })).filter((word) => word.from >= chunk.from && word.from < chunk.to);
+        const chunkWords = spokenWords.filter((word) => word.from >= chunk.from && word.from < chunk.to);
         if (!chunkWords.length) continue;
         db.prepare("UPDATE audio SET state='generating' WHERE id=?").run(job.id);
         report('generating', index, chunks.length, 'passages');
@@ -463,7 +597,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         db.prepare("UPDATE audio SET state='aligning' WHERE id=?").run(job.id);
         report('aligning', index, chunks.length, 'passages');
         const aligned = await languageCall('/align', {
-          audio: (await readFile(wav)).toString('base64'), words: chunkWords.map((word) => word.word),
+          audio: (await readFile(wav)).toString('base64'), words: chunkWords.map(({ word }) => word),
           language: chunk.language, text: chunk.text,
         });
         for (const stamp of synchronizeChunk(chunkWords, aligned.timings, duration)) {
@@ -517,8 +651,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     else if (job && type === 'rescan') rescans.fail(job, text);
     else if (job && type === 'recording') recordings.fail(job, text);
     else if (job && type === 'analysis') {
-      db.prepare("UPDATE analyses SET state='error',error=? WHERE book=? AND language=? AND languageSelection=? AND contentRevision=? AND state IN ('queued','running')")
-        .run(text, job.book, job.language, job.languageSelection, job.contentRevision || '');
+      db.prepare(`UPDATE analyses SET state='error',error=? WHERE book=? AND language=? AND languageSelection=? AND contentRevision=?
+        AND epubSelection=? AND state IN ('queued','running')`).run(text, job.book, job.language, job.languageSelection, job.contentRevision || '', job.epubSelection);
     } else if (job) db.prepare("UPDATE audio SET state='error', error=? WHERE id=? AND state!='cancelled'").run(text, job.id);
     console.error(type === 'rescan' ? 'Audio rescan failed' : type === 'recording' ? 'Recording synchronization failed' : type === 'audio' ? 'Narration job failed' : 'Book analysis failed', error.name);
   }
@@ -540,7 +674,9 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         const parts = new Set(parents.flatMap((row) => JSON.parse(row.parts).map((part) => part.id)));
         const add = (type, id, row, created) => {
           const text = textJobs.get(row.book), blocked = text && ['queued','running'].includes(text.state);
-          rows.push({ id, created, ready: !blocked, dependencies: blocked ? [`indexing:${row.book}`] : [], data: { type, job: row } });
+          // Revising the source can queue a fresh analysis under the same book ID.
+          rows.push({ id, created, ready: !blocked, allowRequeue: type === 'analysis',
+            dependencies: blocked ? [`indexing:${row.book}`] : [], data: { type, job: row } });
         };
         for (const row of db.prepare("SELECT * FROM analyses WHERE state='queued' ORDER BY rowid").all()) add('analysis', `analysis:${row.book}`, row);
         for (const row of parents) add('book', `narration:${row.id}`, row, row.created);
@@ -623,6 +759,9 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       working = false;
     }
   }
+  // Refresh counts and analysis saved by versions that used the full EPUB
+  // when the audiobook selection referred to outdated chapter offsets.
+  for (const id of narrationSelection.outdatedAnalyses()) refreshEpubAnalysis({ id });
   const timer = setInterval(() => void work(), 1000);
   timer.unref();
   function autoRepairBook(id) {
@@ -712,8 +851,9 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       catch { await remove(row.book); }
     }
   }
-  function narration(book, selected) {
-    const result = completeAudio.status(book, selected);
+  function narration(book, selected, options) {
+    const result = completeAudio.status(book, selected, options);
+    if (book.format === 'pdf' && transcripts.textRevision(book) !== (book.contentRevision || '') && !indexed(book)) result.audio = { state: 'missing' };
     result.audio.rescan = result.audio.id ? rescans.status(book, result.audio.id) : null;
     return { ...result, scheduled: scheduledAudio.status(book), recordings: demo ? [] : recordings.list(book).filter((item) => item.state === 'ready').map(({ id, name }) => ({ id, name })) };
   }
@@ -724,17 +864,33 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       const uploaded = db.prepare('SELECT id FROM recordings WHERE book=?').all(book).flatMap(({ id }) => ['.source', '.mp3', '.transcript.json', '.chapters'].map((suffix) => join(folder, id + suffix)));
       return [...audio, ...complete, ...uploaded];
     },
-    settings, save, voices, info, ensure, unit, chapters, remove, audioFile, prune, cancel, cancelProcess,
-    textProcesses: () => [...textJobs].map(([book, job]) => ({ book, state: job.state, error: job.error?.message || null })),
-    textSections(book) {
-      const rows = db.prepare('SELECT key,ordinal,title,text,digest,tokens,languages FROM chapters WHERE book=? ORDER BY ordinal').all(book.id);
-      if (!rows.length) throw new RequestError(409, 'Wait for this book’s text to finish indexing.');
-      return rows.map((row) => ({ ...row, tokens: JSON.parse(row.tokens || '[]'), languages: JSON.parse(row.languages || '[]') }));
+    settings, save, voices, info, ensure, unit, chapters, remove, audioFile, prune, cancel, cancelProcess, pdfReview, savePdfReview, epubRevision, epubText, epubAudioText,
+    saveEpubAudioText(book, body) {
+      if (!indexed(book)) throw new RequestError(409, 'Wait until the EPUB text has been indexed.');
+      const result = narrationSelection.save(book, body);
+      ensure(book);
+      return result;
     },
-    narration, queueBook: completeAudio.queue,
+    textProcesses: () => [...textJobs].map(([book, job]) => ({ book, state: job.state, error: job.error?.message || null })),
+    textSections(book, { original = false } = {}) {
+      const rows = db.prepare('SELECT key,ordinal,title,text,digest,tokens,languages,pdfSourceText FROM chapters WHERE book=? ORDER BY ordinal').all(book.id);
+      if (!rows.length) throw new RequestError(409, 'Wait for this book’s text to finish indexing.');
+      return rows.map(({ pdfSourceText, ...row }) => {
+        if (original && pdfSourceText != null) return { ...row, text: pdfSourceText, digest: hash(pdfSourceText), tokens: [], languages: [] };
+        return { ...row, tokens: JSON.parse(row.tokens || '[]'), languages: JSON.parse(row.languages || '[]') };
+      });
+    },
+    narration, queueBook: completeAudio.queue, epubTiming: completeAudio.epubTiming,
+    pdfTiming(book, id) {
+      if (!indexed(book)) throw new RequestError(409, 'Wait until the current PDF text has been indexed.');
+      return completeAudio.pdfTiming(book, id);
+    },
+    savePdfTiming(book, id, body) {
+      if (!indexed(book)) throw new RequestError(409, 'Wait until the current PDF text has been indexed.');
+      return completeAudio.savePdfTiming(book, id, body);
+    },
     audioSynced(book) {
-      const current = db.prepare('SELECT 1 FROM analyses WHERE book=? AND contentRevision=? AND textVersion=1').get(book.id, book.contentRevision || '');
-      return Boolean(current && completeAudio.isSynced(book));
+      return Boolean(indexed(book) && completeAudio.isSynced(book));
     },
     scheduleAudiobook(book, options) { ensure(book); return scheduledAudio.schedule(book, options); },
     readyAudiobooks: () => db.prepare("SELECT book,id AS recording FROM book_audio WHERE state='ready' ORDER BY created DESC,rowid DESC").all(),

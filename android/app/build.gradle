@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'win.srtw.langy'
     compileSdk 35
-    defaultConfig { applicationId 'win.srtw.langy'; minSdk 26; targetSdk 35; versionCode 5; versionName '1.4' }
+    defaultConfig { applicationId 'win.srtw.langy'; minSdk 26; targetSdk 35; versionCode 6; versionName '1.5' }
     signingConfigs {
         debug {
             storeFile rootProject.file('.signing/preview.keystore')
@@ -11,3 +11,4 @@ android {
     }
     buildTypes { debug { applicationIdSuffix '.preview2' } }
 }
+dependencies { testImplementation 'junit:junit:4.13.2' }

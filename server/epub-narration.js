@@ -1,0 +1,192 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { textWords } from '../shared/reading-text.js';
+import { cleanupPatterns, cleanText } from '../shared/text-cleanup.js';
+import { RequestError } from './books.js';
+
+const empty = { start: null, end: null, exclusions: [] };
+const hasLocations = ({ sectionKeys, start, end, exclusions }) => Boolean(sectionKeys || start || end || exclusions.length);
+const sourceOf = (sections) => createHash('sha256').update(JSON.stringify(sections.map(({ key, digest }) => [key, digest]))).digest('hex');
+
+function between(sections, start, end) {
+  const first = start ? sections.findIndex(({ key }) => key === start.key) : 0;
+  const last = end ? sections.findIndex(({ key }) => key === end.key) + 1 : sections.length;
+  return sections.slice(first, last);
+}
+
+export function includesWord(ranges, word) {
+  if (ranges == null) return true;
+  let low = 0, high = ranges.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (ranges[middle][0] <= word.from) low = middle + 1; else high = middle;
+  }
+  return low > 0 && word.to <= ranges[low - 1][1];
+}
+
+function keptRanges(text, start, end, exclusions, cleanup) {
+  const ranges = [];
+  let next = start;
+  for (const { from, to } of exclusions) {
+    if (from >= end) break;
+    if (to <= next) continue;
+    if (from > next) ranges.push([next, from]);
+    next = Math.max(next, to);
+  }
+  if (next < end) ranges.push([next, end]);
+  return ranges.filter(([from, to]) => /[\p{L}\p{N}]/u.test(cleanText(text.slice(from, to), cleanup)));
+}
+
+export function epubNarration(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS epub_narration (
+    book TEXT PRIMARY KEY REFERENCES analyses(book) ON DELETE CASCADE,
+    source TEXT NOT NULL, revision TEXT NOT NULL, selection TEXT NOT NULL
+  ) STRICT`);
+  const stored = db.prepare('SELECT source,revision,selection FROM epub_narration WHERE book=?');
+  const text = db.prepare('SELECT text FROM chapters WHERE book=? AND key=?');
+  const chapters = (book) => db.prepare('SELECT key,title,digest,has_spoken_text(text) AS narratable FROM chapters WHERE book=? ORDER BY ordinal').all(book.id);
+  const revision = (source, row) => `${source}:${row?.revision || ''}`;
+
+  function get(book, key) {
+    const sections = chapters(book), row = stored.get(book.id), source = sourceOf(sections);
+    const saved = row ? JSON.parse(row.selection) : empty;
+    const outdated = Boolean(row && row.source !== source && hasLocations(saved));
+    const { start, end, sectionKeys, exclusions } = outdated ? empty : saved;
+    const included = sectionKeys ?? (row && !outdated ? between(sections, start, end).map((section) => section.key) : null);
+    const chosen = included ? new Set(included) : null;
+    const current = key === undefined ? sections.find((section) => section.narratable && (!chosen || chosen.has(section.key))) || sections[0]
+      : sections.find((section) => section.key === key);
+    if (!current) throw new RequestError(422, 'Choose a readable section of this EPUB.');
+    const content = new Map();
+    const read = (key) => {
+      if (!content.has(key)) content.set(key, text.get(book.id, key).text);
+      return content.get(key);
+    };
+    // Present saved audiobook boundaries as editable exclusions in their sections.
+    const cuts = exclusions.filter((range) => !chosen || chosen.has(range.key));
+    if (start?.offset > 0) cuts.push({ key: start.key, from: 0, to: start.offset });
+    if (end && end.offset < read(end.key).length) cuts.push({ key: end.key, from: end.offset, to: read(end.key).length });
+    return {
+      state: 'ready', revision: revision(source, row), outdated,
+      selection: {
+        sectionKeys: included,
+        exclusions: cuts.map((range) => ({ ...range, preview: read(range.key).slice(range.from, Math.min(range.to, range.from + 140)).trim() })),
+        ...(saved.cleanup?.length ? { cleanup: saved.cleanup } : {}),
+      },
+      sections: sections.map(({ key, title }) => ({ key, title })),
+      section: { key: current.key, text: read(current.key) },
+    };
+  }
+
+  function plan(book, sections, selection) {
+    const keys = selection.sectionKeys && new Set(selection.sectionKeys);
+    const exclusions = Map.groupBy(selection.exclusions, ({ key }) => key);
+    const cleanup = selection.cleanup || [];
+    const included = new Map();
+    for (const section of between(sections, selection.start, selection.end)) {
+      if (!section.narratable || keys && !keys.has(section.key)) continue;
+      const first = selection.start?.key === section.key ? selection.start.offset : 0;
+      const last = selection.end?.key === section.key ? selection.end.offset : null;
+      const cuts = exclusions.get(section.key) || [];
+      if (!first && last == null && !cuts.length && !cleanup.length) { included.set(section.key, {}); continue; }
+      const value = text.get(book.id, section.key).text;
+      const ranges = keptRanges(value, first, last ?? value.length, cuts, cleanup);
+      if (!ranges.length) continue;
+      included.set(section.key, {
+        ranges: ranges.length === 1 && ranges[0][0] === 0 && ranges[0][1] === value.length ? null : ranges,
+        cleanup: cleanup.filter((kind) => ranges.some(([from, to]) => value.slice(from, to).search(cleanupPatterns[kind]) !== -1)),
+      });
+    }
+    return included;
+  }
+
+  function normalize(book, sections, body) {
+    if (!body || !Array.isArray(body.exclusions)) throw new RequestError(422, 'Choose valid audiobook boundaries and exclusions.');
+    const { cleanup: requested = [] } = body;
+    if (!Array.isArray(requested) || requested.some((kind) => typeof kind !== 'string' || !Object.hasOwn(cleanupPatterns, kind))) {
+      throw new RequestError(422, 'Choose valid audiobook cleanup options.');
+    }
+    const cleanup = Object.keys(cleanupPatterns).filter((kind) => requested.includes(kind));
+    const byKey = new Map(sections.map(({ key }, index) => [key, index])), cache = new Map();
+    const { sectionKeys: requestedKeys = null } = body;
+    if (requestedKeys != null && (!Array.isArray(requestedKeys) || !requestedKeys.length || requestedKeys.some((key) => !byKey.has(key)))) {
+      throw new RequestError(422, 'Choose at least one section to include.');
+    }
+    const chosen = requestedKeys && new Set(requestedKeys);
+    const sectionKeys = chosen && sections.filter(({ key }) => chosen.has(key)).map(({ key }) => key);
+    function offset(key, value, end) {
+      if (!byKey.has(key) || !Number.isSafeInteger(value) || value < 0) throw new RequestError(422, 'Choose a valid location in the EPUB.');
+      if (!cache.has(key)) {
+        const { text: source } = text.get(book.id, key);
+        cache.set(key, { source, words: textWords(source, book.language) });
+      }
+      const { source, words } = cache.get(key);
+      if (value > source.length) throw new RequestError(422, 'Choose a valid location in the EPUB.');
+      let low = 0, high = words.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (words[middle].from < value) low = middle + 1; else high = middle;
+      }
+      const word = words[low - 1];
+      if (word && word.to > value) return end ? word.to : word.from;
+      return /[\uDC00-\uDFFF]/u.test(source[value] || '') ? value + (end ? 1 : -1) : value;
+    }
+    const point = (value, end) => value === null ? null : { key: value?.key, offset: offset(value?.key, value?.offset, end) };
+    const start = point(body.start ?? null, false), end = point(body.end ?? null, true);
+    if (chosen && (start || end)) throw new RequestError(422, 'Select text to exclude within the included sections.');
+    if (start && end && (byKey.get(start.key) > byKey.get(end.key) || start.key === end.key && start.offset >= end.offset)) {
+      throw new RequestError(422, 'Set the audiobook start before its end.');
+    }
+    const cuts = body.exclusions.map((entry) => {
+      const { key, from, to } = entry || {};
+      if (chosen && !chosen.has(key)) throw new RequestError(422, 'Exclusions must come from included sections.');
+      if (!(from < to)) throw new RequestError(422, 'Select some text to exclude.');
+      return { key, from: offset(key, from, false), to: offset(key, to, true) };
+    }).sort((a, b) => byKey.get(a.key) - byKey.get(b.key) || a.from - b.from);
+    const exclusions = [];
+    for (const cut of cuts) {
+      const previous = exclusions.at(-1);
+      if (previous?.key === cut.key && cut.from <= previous.to) previous.to = Math.max(previous.to, cut.to);
+      else exclusions.push(cut);
+    }
+    return { start, end, exclusions, ...(sectionKeys && sectionKeys.length !== sections.length ? { sectionKeys } : {}),
+      ...(cleanup.length ? { cleanup } : {}) };
+  }
+
+  return {
+    get,
+    analysisRevision: (book) => stored.get(book.id)?.revision || '',
+    *outdatedAnalyses() {
+      const rows = db.prepare(`SELECT n.book,n.source,n.selection FROM epub_narration n JOIN analyses a ON a.book=n.book
+        WHERE a.state='ready' AND a.textVersion=1`).all();
+      for (const row of rows) {
+        if (hasLocations(JSON.parse(row.selection)) && row.source !== sourceOf(chapters({ id: row.book }))) yield row.book;
+      }
+    },
+    save(book, body) {
+      const sections = chapters(book), row = stored.get(book.id), source = sourceOf(sections);
+      if (body?.revision !== revision(source, row)) throw new RequestError(409, 'This EPUB or its audiobook settings changed. Reopen the editor.');
+      const selection = normalize(book, sections, body);
+      if (!plan(book, sections, selection).size) throw new RequestError(422, 'Keep some readable text for audio and analysis.');
+      const value = JSON.stringify(selection);
+      if (row?.source !== source || row.selection !== value) {
+        db.prepare(`INSERT INTO epub_narration(book,source,revision,selection) VALUES(?,?,?,?) ON CONFLICT(book) DO UPDATE SET
+          source=excluded.source,revision=excluded.revision,selection=excluded.selection`).run(book.id, source, randomUUID(), value);
+      }
+      return get(book);
+    },
+    forBook(book, sections, { reportOutdated = false } = {}) {
+      const row = book.format === 'epub' && stored.get(book.id);
+      if (!row) return null;
+      const selection = JSON.parse(row.selection);
+      const hasOffsets = hasLocations(selection);
+      if (!hasOffsets && !selection.cleanup?.length) return null;
+      sections ||= chapters(book);
+      if (hasOffsets && row.source !== sourceOf(sections)) {
+        const error = 'The EPUB text changed. Open Choose audiobook text to review and save the selection.';
+        if (reportOutdated) return { error, included: new Map() };
+        throw new RequestError(409, error);
+      }
+      return { key: row.selection, included: plan(book, sections, selection) };
+    },
+  };
+}

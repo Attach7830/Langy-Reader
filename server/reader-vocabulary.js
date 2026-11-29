@@ -8,7 +8,8 @@ const identity = (language, unit, term) => JSON.stringify([language, unit, term]
 const ownerOf = (visitor) => visitor?.id || '';
 export const defaultKnownThreshold = 20;
 
-export function readerVocabulary(db, { completedBooks = null, nativeLanguage = () => '' } = {}) {
+export function readerVocabulary(db, { completedBooks = null, nativeLanguage = () => '', selectText = (_book, sections) => sections,
+  selectionRevision = () => '' } = {}) {
   const backfill = !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vocabulary_occurrences'").get();
   const completionUpgrade = !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vocabulary_completions'").get();
   let readingUpgrade = !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reading_coverage'").get();
@@ -185,10 +186,10 @@ export function readerVocabulary(db, { completedBooks = null, nativeLanguage = (
       score: available.length ? available.reduce((sum, item) => sum + item.coverage, 0) / available.length : 0,
       knownScore: available.length ? available.reduce((sum, item) => sum + item.knownCoverage, 0) / available.length : 0 };
   }
-  function termsFor(token, groups) {
+  function termsFor(token, groups, text) {
     const language = baseLanguage(token.language), group = groups.get(language);
     if (!group || token.properName) return [];
-    if (language === 'zh') return [...token.word.matchAll(new RegExp(hanPattern, 'gu'))]
+    if (language === 'zh') return [...text.slice(token.from, token.to).matchAll(new RegExp(hanPattern, 'gu'))]
       .filter((match) => group.terms.has(match[0]))
       .map((match) => ({ language, unit: group.unit, term: match[0], from: token.from + match.index, to: token.from + match.index + match[0].length }));
     if (language === 'es' && token.components?.length) return token.components
@@ -204,16 +205,18 @@ export function readerVocabulary(db, { completedBooks = null, nativeLanguage = (
     const analysis = db.prepare('SELECT state,metrics,lemmas FROM analyses WHERE book=?').get(book.id);
     if (analysis?.state !== 'ready' || !analysis.metrics) return 'pending';
     const sections = db.prepare('SELECT key,digest FROM chapters WHERE book=? ORDER BY key').all(book.id);
-    return createHash('sha256').update(JSON.stringify([book.language, analysis.metrics, analysis.lemmas, sections])).digest('hex');
+    const revision = selectionRevision(book);
+    return createHash('sha256').update(JSON.stringify([book.language, analysis.metrics, analysis.lemmas, sections,
+      ...(revision ? [revision] : [])])).digest('hex');
   }
   function completionSource(book, signature) {
     if (signature === 'pending') return { signature, counts: [] };
     const cached = completionSources.get(book.id);
     if (cached?.signature === signature) return cached;
     const counts = new Map(), groups = inventory(book);
-    for (const section of db.prepare('SELECT key,tokens FROM chapters WHERE book=?').all(book.id)) {
+    for (const section of db.prepare('SELECT key,text,tokens FROM chapters WHERE book=?').all(book.id)) {
       const positions = new Set();
-      for (const token of JSON.parse(section.tokens || '[]')) for (const item of termsFor(token, groups)) {
+      for (const token of JSON.parse(section.tokens || '[]')) for (const item of termsFor(token, groups, section.text)) {
         const key = identity(item.language, item.unit, item.term), position = JSON.stringify([key, item.from, item.to]);
         if (positions.has(position)) continue;
         positions.add(position);
@@ -227,8 +230,13 @@ export function readerVocabulary(db, { completedBooks = null, nativeLanguage = (
     return result;
   }
   function saveBookCounts(book, sections) {
+    const parts = selectText(book, sections);
+    if (!parts) {
+      db.prepare('DELETE FROM reading_book_counts WHERE book=?').run(book.id);
+      return null;
+    }
     const counts = { words: 0, characters: 0 }, byLanguage = new Map();
-    for (const section of sections) for (const item of readingUnits(section, book.language)) {
+    for (const section of parts) for (const item of readingUnits(section, book.language)) {
       counts[item.unit]++;
       const key = identity(item.language, item.unit, '');
       if (!byLanguage.has(key)) byLanguage.set(key, { language: item.language, unit: item.unit, total: 0 });
@@ -237,16 +245,21 @@ export function readerVocabulary(db, { completedBooks = null, nativeLanguage = (
     counts.byLanguage = [...byLanguage.values()];
     db.prepare(`INSERT INTO reading_book_counts(book,signature,words,characters,byLanguage) VALUES(?,?,?,?,?) ON CONFLICT(book)
       DO UPDATE SET signature=excluded.signature,words=excluded.words,characters=excluded.characters,byLanguage=excluded.byLanguage`)
-      .run(book.id, bookCountSignature(book), counts.words, counts.characters, JSON.stringify(counts.byLanguage));
+      .run(book.id, countSignature(book), counts.words, counts.characters, JSON.stringify(counts.byLanguage));
     return counts;
+  }
+  function countSignature(book) {
+    const revision = selectionRevision(book);
+    return bookCountSignature(book) + (revision ? ':' + revision : '');
   }
   function bookCounts(book, includeLanguages = false) {
     let saved = db.prepare('SELECT signature,words,characters,byLanguage FROM reading_book_counts WHERE book=?').get(book.id);
-    const cached = saved?.signature === bookCountSignature(book);
+    const cached = saved?.signature === countSignature(book);
     if (!cached || includeLanguages && saved.byLanguage === '[]' && saved.words + saved.characters > 0) {
       if (db.prepare('SELECT state FROM analyses WHERE book=?').get(book.id)?.state !== 'ready') return null;
       saved = saveBookCounts(book, db.prepare('SELECT * FROM chapters WHERE book=?').all(book.id));
     }
+    if (!saved) return null;
     return { words: saved.words, characters: saved.characters,
       ...(includeLanguages ? { byLanguage: Array.isArray(saved.byLanguage) ? saved.byLanguage : JSON.parse(saved.byLanguage) } : {}) };
   }
@@ -316,7 +329,7 @@ export function readerVocabulary(db, { completedBooks = null, nativeLanguage = (
       DO UPDATE SET firstSeen=min(firstSeen,excluded.firstSeen),lastSeen=max(lastSeen,excluded.lastSeen),expires=excluded.expires`);
     for (const token of JSON.parse(section.tokens || '[]')) {
       if (!ranges.some((range) => token.from >= range.from && token.to <= range.to)) continue;
-      for (const item of termsFor(token, groups)) {
+      for (const item of termsFor(token, groups, section.text)) {
         terms.set(identity(item.language, item.unit, item.term), item);
         occurrence.run(exposure.owner, exposure.book, exposure.chapter, exposure.digest, exposure.session || 'legacy', item.language, item.unit, item.term,
           item.from, item.to, exposure.firstSeen, exposure.lastSeen, exposure.expires);

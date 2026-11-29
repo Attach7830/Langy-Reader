@@ -1,9 +1,18 @@
 import { textWords } from '../shared/reading-text.js';
+import { cleanText } from '../shared/text-cleanup.js';
 import { languageChunks } from './book-text.js';
+import { spokenLanguageSpans } from './selected-text.js';
 
 export const speechVersion = 2;
 const array = (value) => Array.isArray(value) ? value : JSON.parse(value || '[]');
 const counter = /^(?:[1-9]\d{0,2}|[IVXLCDM]{1,10}|[一二三四五六七八九十百零〇两]{1,8})$/u;
+const hasWords = /[\p{L}\p{N}]/u;
+
+export function narrationWord(word, cleanup) {
+  const spoken = cleanText(word, cleanup);
+  return hasWords.test(spoken) ? spoken : '';
+}
+
 function chapterLabel(text, language) {
   return language === 'zh' ? `第${text}章。` : ({ en: `Chapter ${text}.`, es: `Capítulo ${text}.`, pt: `Capítulo ${text}.`,
     fr: `Chapitre ${text}.`, it: `Capitolo ${text}.`, de: `Kapitel ${text}.`, ja: `第${text}章。` })[language] || `${text}.`;
@@ -33,27 +42,38 @@ function split(text, from, to, limit, language) {
   return chunks;
 }
 
-export function narrationChunks(section, fallback) {
+export function narrationChunks(section, fallback, ranges = null, cleanup = []) {
+  if (ranges) return ranges.flatMap(([start, end]) => {
+    const clip = (value) => array(value).filter(({ from, to }) => from < end && to > start)
+      .map((part) => ({ ...part, from: Math.max(part.from, start) - start, to: Math.min(part.to, end) - start }));
+    const excerpt = { text: section.text.slice(start, end), languages: clip(section.languages), speechBlocks: clip(section.speechBlocks) };
+    return narrationChunks(excerpt, fallback, null, cleanup).map((part) => ({ ...part, from: part.from + start, to: part.to + start }));
+  });
   const text = section.text, blocks = array(section.speechBlocks);
+  // Filter speech separately from the canonical offsets used by the reader.
+  const clean = cleanup.length ? (value) => cleanText(value, cleanup).replace(/\s+/gu, ' ').trim() : (value) => value;
   const structure = blocks.length ? blocks : [{ from: 0, to: text.length, kind: 'paragraph' }];
   const languages = languageChunks(section, Math.max(1, text.length), fallback), parts = [];
   let previousCounter = false;
   for (const [index, block] of structure.entries()) {
-    const content = text.slice(block.from, block.to).trim();
+    const content = clean(text.slice(block.from, block.to)).trim();
     const label = counter.test(content) && (block.kind === 'heading' || index === 0);
     const heading = block.kind === 'heading' || previousCounter && content.length <= 120;
     previousCounter = label;
-    for (const span of languages) {
+    const spans = cleanup.length ? spokenLanguageSpans(text, languages, block, clean) : languages;
+    for (const span of spans) {
       const from = Math.max(block.from, span.from), to = Math.min(block.to, span.to);
       if (to <= from || !text.slice(from, to).trim()) continue;
       const limit = span.language === 'zh' ? 180 : 1600;
       for (const chunk of split(text, from, to, limit, span.language)) {
         const kind = label ? 'label' : heading ? 'heading' : 'body';
-        const input = label ? chapterLabel(chunk.text, span.language) : punctuate(chunk.text, span.language);
-        const part = { ...chunk, input, language: span.language, kind, pauseAfter: label ? .8 : heading ? .9 : 0 };
+        const spoken = clean(chunk.text);
+        if (cleanup.length && !hasWords.test(spoken)) continue;
+        const input = label ? clean(chapterLabel(spoken, span.language)) : punctuate(spoken, span.language);
+        const part = { ...chunk, text: spoken, input, language: span.language, kind, pauseAfter: label ? .8 : heading ? .9 : 0 };
         const previous = parts.at(-1);
         if (kind === 'body' && previous?.kind === 'body' && previous.language === part.language && previous.input.length + input.length + 1 <= limit) {
-          previous.to = part.to; previous.input += `\n${input}`; previous.text = text.slice(previous.from, previous.to);
+          previous.to = part.to; previous.input += `\n${input}`; previous.text = clean(text.slice(previous.from, previous.to));
         } else parts.push(part);
       }
     }

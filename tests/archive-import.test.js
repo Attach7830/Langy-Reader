@@ -8,6 +8,7 @@ import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { archiveMD5, openArchive } from '../server/annas-archive.js';
+import { openAccounts } from '../server/accounts.js';
 import { maxUpload, openLibrary } from '../server/books.js';
 import { sampleBook } from '../server/sample.js';
 import { downloadURL, isPublicAddress, publicDownload, resolveDownloadHost } from '../server/public-download.js';
@@ -113,6 +114,48 @@ test('an exhausted fast quota offers a private slow-download continuation and im
   assert.equal(complete.state, 'ready', complete.error); assert.equal(complete.book.categoryId, 'reading'); assert.equal(complete.book.title, 'Updated title');
   assert.equal(complete.book.coverStyle, 'forest'); assert.equal(calls.length, 2);
   assert.ok(!JSON.stringify(complete).includes('private-file-token')); assert.deepEqual(await readFile(library.filePath(complete.book)), epub);
+});
+
+test('archive jobs restore the administrator account for private and selectively shared imports', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'langy-archive-sharing-'));
+  const password = 'local-test-administrator-password';
+  const accounts = await openAccounts(folder, { password });
+  const library = await openLibrary(folder, null, { knownSharingUser: (id) => accounts.ownerForUser(id) !== undefined });
+  const admin = await accounts.authenticate('reader', password);
+  const recipient = await accounts.create({ username: 'recipient', password });
+  const other = await accounts.create({ username: 'other', password });
+  const recipientVisitor = accounts.visitorForOwner(recipient.id), otherVisitor = accounts.visitorForOwner(other.id);
+  const epub = await sampleBook(), reference = createHash('md5').update(epub).digest('hex');
+  const options = { library, autoStart: false, visitorForOwner: accounts.visitorForOwner,
+    activeOwner: (owner) => accounts.policyForOwner(owner).active,
+    request: async (url) => new URL(url).pathname.endsWith('/fast_download.json')
+      ? response({ download_url: 'https://files.example.test/book.epub' }) : response(epub) };
+  let archive = await openArchive(folder, options);
+  t.after(async () => { archive.close(); accounts.close(); await rm(folder, { recursive: true, force: true }); });
+
+  assert.equal(admin.id, '', 'the initial administrator owns the legacy personal library');
+  await archive.save({ apiKey: 'fixture-key' }, admin);
+  const queued = archive.queue({ reference, title: 'Private archive import', shared: 'false', shareWith: '[]' }, admin);
+  archive.close();
+  archive = await openArchive(folder, options);
+  await archive.pump();
+  const privateImport = archive.job(queued.id, admin);
+  assert.equal(privateImport.state, 'ready', privateImport.error);
+  assert.deepEqual(privateImport.book.shareWith, []);
+  assert.ok(library.snapshot(admin).books.some((book) => book.id === privateImport.book.id && book.canEdit));
+  assert.equal(library.snapshot(recipientVisitor).books.some((book) => book.id === privateImport.book.id), false);
+
+  const slow = archive.queue({ reference, downloadMode: 'slow', title: 'Shared archive import', shared: 'false', shareWith: JSON.stringify([recipient.id]) }, admin);
+  await archive.pump();
+  const file = join(library.uploads, 'downloaded.epub');
+  await writeFile(file, epub);
+  const complete = await archive.accept(slow.id, { path: file, size: epub.length, originalname: 'downloaded.epub' }, undefined, admin);
+  assert.equal(complete.state, 'ready');
+  assert.deepEqual(complete.book.shareWith, [recipient.id]);
+  const shared = library.snapshot(recipientVisitor).books.find((book) => book.id === complete.book.id);
+  assert.equal(shared?.sharedWithMe, true);
+  assert.equal(shared.canEdit, false);
+  assert.equal(library.snapshot(otherVisitor).books.some((book) => book.id === complete.book.id), false);
 });
 
 test('completed legacy imports receive a saved completion time that stays fixed across restarts', async (t) => {

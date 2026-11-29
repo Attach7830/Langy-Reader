@@ -47,3 +47,13 @@ test('old structure-free sections remain narratable without adding headings to b
   const s = { text: 'Tengo 42 libros. Todos son interesantes.', speechBlocks: '[]', languages: '[]' };
   assert.equal(narrationChunks(s, 'es')[0].input, s.text);
 });
+
+test('cleanup retains Mandarin punctuation across removed language spans inside an included range', () => {
+  const text = 'Skip this first. （Pīnyīn①你好，朋友！）★', from = text.indexOf('（');
+  const chunks = narrationChunks({ text }, 'zh', [[from, text.length]], ['latin', 'numerals', 'symbols']);
+  assert.equal(chunks.length, 1);
+  assert.equal(chunks[0].input, '你好，朋友！');
+  assert.equal(chunks[0].from, from);
+  assert.equal(chunks[0].to, text.length);
+  assert.equal(narrationChunks({ text: '1' }, 'en', null, ['latin'])[0].input, '1.');
+});
