@@ -59,6 +59,7 @@ try {
   await page.getByRole('button', { name: 'Offline fixture', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Imported EPUB', exact: true }).click();
   await page.waitForFunction(() => !document.querySelector('#open-sections').disabled);
+  await page.frameLocator('#viewer iframe').getByRole('heading', { name: 'Una taza para llevar', exact: true }).waitFor();
   assert.match(await page.locator('#reading-page').textContent(), /^Page \d+ of \d+$/u);
   await page.getByRole('button', { name: 'Library', exact: true }).click();
 
