@@ -202,10 +202,13 @@ export async function openArchive(dir, { library, demo = false, request = public
     const format = /%PDF-\d\.\d/u.test(prefix.toString('latin1', 0, bytesRead)) ? 'pdf'
       : prefix.subarray(0, 4).equals(Buffer.from([80, 75, 3, 4])) ? 'epub' : null;
     if (!format) throw new RequestError(415, 'This download is not a supported EPUB or PDF. Choose another edition.');
+    const owner = job.owner || '';
+    if (!activeOwner(owner)) throw new RequestError(403, 'This account is no longer active.');
+    const visitor = visitorForOwner(owner) ?? { id: owner };
     job.state = 'importing';
     job.outputBook ||= randomUUID(); persist(job);
     const book = await library.importBook(job.outputBook, { path: temporary, size: job.bytes,
-      originalname: filename(headers, job.md5, format, job.title) }, job.details, { id: job.owner || '' });
+      originalname: filename(headers, job.md5, format, job.title) }, job.details, visitor);
     job.book = book; job.state = 'ready'; job.error = null; job.nextAttempt = null; job.completedAt = now(); persist(job);
     try { onImport(book, job.details); } catch { /* Library refresh can start analysis again. */ }
   }
