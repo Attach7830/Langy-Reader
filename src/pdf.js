@@ -32,9 +32,9 @@ function pdfContents(items, depth = 0) {
   });
 }
 
-export async function openPdf({ host, url, position, language, hooks, signal }) {
-  const saved = await savedReadingFile(url, { signal });
-  const source = saved ? { data: new Uint8Array(await saved.arrayBuffer()) } : { url };
+export async function openPdf({ host, url, data, position, language, hooks, signal }) {
+  const saved = data ? null : await savedReadingFile(url, { signal });
+  const source = data ? { data } : saved ? { data: new Uint8Array(await saved.arrayBuffer()) } : { url };
   signal.throwIfAborted();
   const loading = getDocument({
     ...source, cMapUrl: asset('cmaps'), cMapPacked: true, standardFontDataUrl: asset('standard_fonts'),

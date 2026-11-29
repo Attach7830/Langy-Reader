@@ -17,6 +17,7 @@ function fixture(t, options = {}) {
   document.caretPositionFromPoint = () => ({ offsetNode: node, offset: 0 });
   dom.window.Range.prototype.getClientRects = () => [{ left: 0, top: 0, right: 50, bottom: 25, width: 50, height: 25 }];
   const help = wordHelp({ preferences: () => ({ ...defaults, translationLanguage: options.translation || 'en', ...options.preferences }), languages: () => ['zh'],
+    dictionaryOnly: Boolean(options.onlineDictionary), onlineDictionary: options.onlineDictionary,
     async request(path, parameters) { requests++; if (path === '/api/mandarin/word') return entry; options.onTranslation?.(parameters.body); return options.extra; } });
   help.bind(root, 'zh', () => root.textContent);
   t.after(() => { help.clear(); dom.window.close(); for (const [name, value] of original) { if (value) Object.defineProperty(globalThis, name, value); else delete globalThis[name]; } });
@@ -62,6 +63,28 @@ test('a late translated gloss preserves the selected card and appears only on th
   assert.equal(f.bubble.textContent.includes('cabello rizado'), false);
   f.down('ArrowUp'); assert.ok(f.bubble.textContent.includes('cabello rizado'));
   f.help.clear(); f.show(); await until(() => !f.bubble.hidden); assert.equal(f.bubble.querySelector('[data-word]').textContent, '卷发');
+});
+
+test('a late web entry keeps the Mandarin card in place and offers an online dictionary separately', async (t) => {
+  let finish, query;
+  const pending = new Promise((resolve) => { finish = resolve; });
+  const f = fixture(t, { onlineDictionary(body) { query = body; return pending; } });
+  f.show(); await until(() => f.bubble.querySelector('.mandarin-card'));
+  f.down();
+  assert.equal(f.bubble.querySelector('[data-word]').textContent, '卷');
+  const sourceUrl = 'https://en.wiktionary.org/wiki/%E5%8D%B7%E5%8F%91';
+  finish({ sourceUrl, senses: [{ label: 'Hair with curls.', terms: ['鬈髮'], labelLanguage: 'en', partOfSpeech: 'noun' }] });
+  await until(() => !f.bubble.querySelector('.word-source-controls').hidden);
+  assert.equal(f.bubble.querySelector('[data-word]').textContent, '卷');
+  const [online, bundled] = f.bubble.querySelector('.word-source-controls').children;
+  online.click();
+  assert.equal(f.bubble.querySelector('[data-word]').textContent, '卷发');
+  assert.ok(f.bubble.textContent.includes('Synonyms · 鬈髮'));
+  assert.equal(f.bubble.querySelector('a').href, sourceUrl);
+  bundled.click();
+  assert.equal(f.bubble.querySelector('[data-word]').textContent, '卷');
+  assert.deepEqual(query, { word: '卷发', language: 'zh', lemma: undefined });
+  assert.equal(f.requests(), 1);
 });
 
 test('touch taps cycle popup cards without new requests, while scrolling, controls, and mouse events do not', async (t) => {

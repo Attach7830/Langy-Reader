@@ -45,12 +45,20 @@ function wordAt(root, event, segmenter) {
   return null;
 }
 
-export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord = () => {}, languages = () => [], onWord = () => {} }) {
+export function wordHelp({ preferences, request, dictionaryOnly = false, onlineDictionary,
+  lemmaAt = () => null, seekWord = () => {}, languages = () => [], onWord = () => {} }) {
   const bubble = document.querySelector('#word-help');
   const hint = bubble.querySelector('[data-word-mode]');
   const heading = bubble.querySelector('[data-word]');
   const answer = bubble.querySelector('[data-word-answer]');
   const lemmaLabel = bubble.querySelector('[data-word-lemma]');
+  const sources = onlineDictionary && element('div', 'word-source-controls');
+  if (sources) {
+    sources.setAttribute('role', 'group');
+    sources.setAttribute('aria-label', 'Dictionary sources');
+    sources.hidden = true;
+    answer.before(sources);
+  }
   const cache = new Map();
   const boundRoots = new WeakMap();
   let active, controller, timer, interacting = false, touch;
@@ -96,6 +104,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
     active = undefined;
     interacting = false;
     selections.clear(); choosers = []; activeChooser = undefined;
+    if (sources) { sources.replaceChildren(); sources.hidden = true; }
     bubble.hidden = true;
   }
 
@@ -132,8 +141,8 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
       mandarin = { text: text.slice(from, from + 350), offset: offset - from };
     }
     const { translationLanguage, synonymContextHelp } = languageHelpPreferences(preferences(), language);
-    const dictionary = mode === 'synonyms';
-    const useContextHelp = dictionary && synonymContextHelp === true;
+    const dictionary = dictionaryOnly || mode === 'synonyms';
+    const useContextHelp = !dictionaryOnly && dictionary && synonymContextHelp === true;
     const context = dictionary && !useContextHelp ? '' : getContext(item);
     const target = mode === 'translation' ? translationLanguage : language;
     const key = JSON.stringify([mode, language, target, item.word, context, mandarin]);
@@ -145,7 +154,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
     const attached = detected?.components?.filter((part) => part.pos === 'PRON').map((part) => part.word);
     if (attached?.length) lemmaLabel.textContent += ` · Pronouns: ${attached.join(' + ')}`;
     lemmaLabel.hidden = chinese || !detected?.lemma;
-    function display(result) {
+    function display(result, sourceUrl = '') {
       choosers = [];
       if (result.mandarin) {
         heading.textContent = result.mandarin.word;
@@ -154,21 +163,23 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
           result.text ? `${result.status === 'context' ? 'AI context explanation' : label}: ${result.text}` : ''));
         return;
       }
+      heading.textContent = result.word || item.word;
       answer.lang = result.language ?? target;
       answer.textContent = result.text;
-      const title = result.status === 'context' ? 'AI context explanation'
+      const title = sourceUrl ? 'Online dictionary' : result.status === 'context' ? 'AI context explanation'
         : result.senses?.every((sense) => sense.readingNote) ? 'Reading note'
         : result.status === 'meaning' ? 'Dictionary meaning' : label;
       hint.textContent = result.lemma ? `${title} · ${result.lemma}` : title;
       if (result.senses?.length) {
         const senses = result.senses;
         const renderSense = (index) => {
-          const { label: meaning, labelLanguage, terms, source, lemma } = senses[index];
+          const { label: meaning, labelLanguage, terms, source, lemma, partOfSpeech } = senses[index];
           const sense = element('div', 'word-sense');
           if (source) {
             const headword = lemma && lemma !== result.lemma && lemma !== item.word.toLocaleLowerCase(language);
             sense.append(element('div', 'word-sense-source', headword ? `${lemma} · ${source}` : source));
           }
+          if (partOfSpeech) sense.append(element('div', 'word-sense-source', partOfSpeech));
           if (meaning) {
             const caption = element('div', terms.length ? 'word-sense-label' : 'word-gloss', meaning);
             caption.lang = labelLanguage || 'en';
@@ -176,25 +187,78 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
             sense.append(caption);
           }
           if (terms.length) {
-            const choices = element('div', '', terms.join(', '));
+            const choices = element('div', '', (sourceUrl ? 'Synonyms · ' : '') + terms.join(', '));
             choices.dir = 'auto';
             sense.append(choices);
           }
           return sense;
         };
-        answer.replaceChildren(choose(senses.map((sense) => [sense.label, ...(sense.terms || [])].filter(Boolean).join(' · ') || sense.source || 'Dictionary meaning'), 'dictionary meaning', 'word', renderSense));
+        answer.replaceChildren(choose(senses.map((sense) => [sense.label, ...(sense.terms || [])].filter(Boolean).join(' · ') || sense.source || 'Dictionary meaning'),
+          'dictionary meaning', sourceUrl ? 'word-online' : 'word', renderSense));
+      }
+      if (sourceUrl) {
+        const link = element('a', 'word-web-source', 'Wiktionary');
+        link.href = sourceUrl; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        const credit = element('div', 'word-sense-source');
+        credit.append(link, ' via FreeDictionaryAPI.com');
+        answer.append(credit);
       }
     }
     heading.textContent = item.word;
     const reuse = preferences().cacheAI !== false;
-    display(reuse && cache.get(key) || { text: 'Looking up word…', language: 'en' });
+    const cached = reuse && cache.get(key);
+    display(cached || { text: 'Looking up word…', language: 'en' });
     bubble.hidden = false;
     place(item.rect);
-    if (reuse && cache.has(key)) return;
+    if (cached && !onlineDictionary) return;
 
     const lookup = new AbortController();
     controller = lookup;
-    const askWord = (task, passage) => request('/api/ai/word', {
+    async function showOnline(local) {
+      if (!onlineDictionary || active !== item) return;
+      const word = local.mandarin?.word || item.word;
+      const lemma = local.mandarin?.senses?.[0]?.traditional || local.lemma;
+      let result, status;
+      try {
+        const pending = onlineDictionary({ word, language, lemma }, lookup.signal);
+        if (!pending) return;
+        if (local.status === 'missing') {
+          status = element('div', 'word-mode', 'Looking up online…');
+          status.setAttribute('role', 'status');
+          answer.append(status);
+          place(item.rect);
+        }
+        result = await pending;
+      } catch { return; }
+      finally { status?.remove(); }
+      if (active !== item || lookup.signal.aborted || !result?.sourceUrl || !result.senses?.length) return;
+      const online = { ...result, word, language: 'en' };
+      if (!local.mandarin && !local.senses?.length) { display(online, result.sourceUrl); place(item.rect); return; }
+      const onlineButton = element('button', 'button quiet small', 'Online');
+      const localButton = element('button', 'button quiet small', 'Bundled');
+      function select(web) {
+        onlineButton.setAttribute('aria-pressed', String(web));
+        localButton.setAttribute('aria-pressed', String(!web));
+        if (web) display(online, result.sourceUrl);
+        else display(local);
+        place(item.rect);
+      }
+      for (const [button, web] of [[onlineButton, true], [localButton, false]]) {
+        button.type = 'button';
+        button.addEventListener('click', () => select(web));
+      }
+      sources.replaceChildren(onlineButton, localButton);
+      sources.hidden = false;
+      const localChoice = selections.get('word');
+      const readingLocal = local.mandarin || interacting || bubble.contains(document.activeElement) || localChoice?.index || localChoice?.expanded;
+      if (readingLocal) {
+        onlineButton.setAttribute('aria-pressed', 'false');
+        localButton.setAttribute('aria-pressed', 'true');
+        place(item.rect);
+      } else select(true);
+    }
+    if (cached) { void showOnline(cached); return; }
+    const askWord = (task, passage) => request(dictionaryOnly ? '/api/dictionary/word' : '/api/ai/word', {
       method: 'POST', signal: lookup.signal,
       body: { mode: task, language, translationLanguage, word: item.resolvedWord || item.word, context: passage, lemma: detected?.lemma },
     });
@@ -206,7 +270,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
         item.resolvedWord = local.word;
         const result = { mandarin: local }; let complete = true;
         display(result); place(item.rect);
-        if (!(mode === 'translation' && /^en(?:-|$)/u.test(target))) {
+        if (!dictionaryOnly && !(mode === 'translation' && /^en(?:-|$)/u.test(target))) {
           try {
             const passage = getContext(item);
             let extra = await askWord(mode, passage);
@@ -217,7 +281,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
         }
         if (reuse && preferences().cacheAI !== false && complete) cache.set(key, result);
         if (cache.size > 220) cache.delete(cache.keys().next().value);
-        if (active === item) { display(result); place(item.rect); }
+        if (active === item) { display(result); place(item.rect); void showOnline(result); }
         return;
       }
       let result = await askWord(mode, dictionary ? '' : context);
@@ -230,7 +294,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
       }
       if (reuse && preferences().cacheAI !== false) cache.set(key, result);
       if (cache.size > 220) cache.delete(cache.keys().next().value);
-      if (active === item) display(result);
+      if (active === item) { display(result); void showOnline(result); }
     } catch (error) {
       if (active === item && error.name !== 'AbortError') {
         display({

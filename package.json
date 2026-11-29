@@ -5,6 +5,8 @@
   "scripts": {
     "test": "node --test",
     "build": "vite build && node scripts/offline-assets.js",
+    "build:desktop": "vite build --config desktop/vite.config.js",
+    "package:windows": "node scripts/package-windows.js",
     "build:thesaurus": "node scripts/build-thesaurus.js && node scripts/build-wiktionary.js && node scripts/build-mandarin.js",
     "start": "node server/index.js"
   },
