@@ -1,0 +1,39 @@
+name: Build Windows offline reader
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'src/**', 'shared/**', 'server/**', 'scripts/**', 'package*.json', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['desktop/**', 'src/**', 'shared/**', 'server/**', 'scripts/**', 'package*.json', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build:thesaurus
+      - run: npm run build:desktop
+      - run: npm run package:windows
+      - name: Open the packaged reader and check local reading
+        shell: pwsh
+        run: |
+          $preview = Join-Path $env:RUNNER_TEMP langy-preview
+          $automation = Join-Path $env:RUNNER_TEMP langy-smoke
+          Expand-Archive desktop/dist-release/Langy-Reader-Windows-x64.zip -DestinationPath $preview
+          npm install --prefix $automation --no-save --no-audit --no-fund playwright@1.65.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/browser/windows.mjs (Join-Path $preview 'Langy Reader/Langy Reader.exe') (Join-Path $automation 'node_modules/playwright/index.mjs')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Langy-Reader-Windows-x64
+          path: desktop/dist-release/Langy-Reader-Windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0

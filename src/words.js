@@ -45,7 +45,7 @@ function wordAt(root, event, segmenter) {
   return null;
 }
 
-export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord = () => {}, languages = () => [], onWord = () => {} }) {
+export function wordHelp({ preferences, request, dictionaryOnly = false, lemmaAt = () => null, seekWord = () => {}, languages = () => [], onWord = () => {} }) {
   const bubble = document.querySelector('#word-help');
   const hint = bubble.querySelector('[data-word-mode]');
   const heading = bubble.querySelector('[data-word]');
@@ -132,8 +132,8 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
       mandarin = { text: text.slice(from, from + 350), offset: offset - from };
     }
     const { translationLanguage, synonymContextHelp } = languageHelpPreferences(preferences(), language);
-    const dictionary = mode === 'synonyms';
-    const useContextHelp = dictionary && synonymContextHelp === true;
+    const dictionary = dictionaryOnly || mode === 'synonyms';
+    const useContextHelp = !dictionaryOnly && dictionary && synonymContextHelp === true;
     const context = dictionary && !useContextHelp ? '' : getContext(item);
     const target = mode === 'translation' ? translationLanguage : language;
     const key = JSON.stringify([mode, language, target, item.word, context, mandarin]);
@@ -194,7 +194,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
 
     const lookup = new AbortController();
     controller = lookup;
-    const askWord = (task, passage) => request('/api/ai/word', {
+    const askWord = (task, passage) => request(dictionaryOnly ? '/api/dictionary/word' : '/api/ai/word', {
       method: 'POST', signal: lookup.signal,
       body: { mode: task, language, translationLanguage, word: item.resolvedWord || item.word, context: passage, lemma: detected?.lemma },
     });
@@ -206,7 +206,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
         item.resolvedWord = local.word;
         const result = { mandarin: local }; let complete = true;
         display(result); place(item.rect);
-        if (!(mode === 'translation' && /^en(?:-|$)/u.test(target))) {
+        if (!dictionaryOnly && !(mode === 'translation' && /^en(?:-|$)/u.test(target))) {
           try {
             const passage = getContext(item);
             let extra = await askWord(mode, passage);

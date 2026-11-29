@@ -1,5 +1,6 @@
 node_modules/
 dist/
+/desktop/dist-release/
 data/
 /server/thesaurus-data/
 .env

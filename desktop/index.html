@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en" data-theme="paper">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Langy Reader</title>
+</head>
+<body>
+  <div id="desktop-library">
+    <header class="site-header">
+      <div class="brand"><span class="brand-mark"><i data-lucide="book-open"></i></span>Langy Reader</div>
+      <div class="header-actions">
+        <button class="button quiet" type="button" data-appearance aria-controls="appearance"><i data-lucide="settings-2"></i> Appearance</button>
+        <button class="button primary" type="button" id="add-books"><i data-lucide="plus"></i> Add books</button>
+        <input id="book-files" type="file" accept=".epub,.pdf" multiple hidden>
+      </div>
+    </header>
+    <main class="desktop-shelf">
+      <div class="desktop-library-heading">
+        <h1>Your library</h1>
+        <input id="book-filter" type="search" aria-label="Search library" placeholder="Search titles or authors">
+      </div>
+      <p id="import-status" class="field-note" role="status" hidden></p>
+      <p id="library-error" class="form-error" role="alert" hidden></p>
+      <div id="local-books" class="desktop-books"></div>
+      <p id="empty-shelf" class="field-note" hidden></p>
+    </main>
+  </div>
+
+  <main id="desktop-reader" class="reader-screen" hidden aria-labelledby="reading-title">
+    <header class="reader-top">
+      <button class="button quiet" type="button" id="back-library"><i data-lucide="arrow-left"></i> Library</button>
+      <div class="reader-heading"><strong class="reader-title" id="reading-title"></strong></div>
+      <div class="reader-actions">
+        <button class="button quiet" type="button" id="open-sections" aria-controls="contents-dialog"><i data-lucide="list"></i> Sections</button>
+        <button class="button quiet" type="button" id="open-bookmarks" aria-controls="bookmarks-dialog"><i data-lucide="bookmark"></i> Bookmarks</button>
+        <button class="icon-button" type="button" data-appearance aria-label="Reading settings" title="Reading settings" aria-controls="appearance"><i data-lucide="settings-2"></i></button>
+        <button class="icon-button" type="button" id="desktop-fullscreen" aria-label="Toggle full screen" title="Full screen (F)"><i data-lucide="maximize"></i></button>
+      </div>
+    </header>
+    <div class="reading-main">
+      <div id="viewer" class="viewer" tabindex="0" aria-label="Current page"></div>
+      <p id="reading-message" class="reader-message" role="status" hidden></p>
+    </div>
+    <footer class="reader-footer desktop-reader-footer">
+      <span id="reading-section" class="field-note"></span>
+      <div class="page-nav">
+        <button id="previous-page" class="icon-button" type="button" aria-label="Previous page"><i data-lucide="chevron-left"></i></button>
+        <span class="page-label" id="reading-page" aria-live="polite"></span>
+        <button id="next-page" class="icon-button" type="button" aria-label="Next page"><i data-lucide="chevron-right"></i></button>
+      </div>
+      <span id="reading-percent" class="field-note"></span>
+    </footer>
+  </main>
+
+  <dialog class="modal" id="appearance" aria-labelledby="appearance-title">
+    <header class="modal-header"><h2 id="appearance-title">Reading settings</h2><button class="icon-button" type="button" data-close aria-label="Close settings">×</button></header>
+    <form class="modal-body form-stack" id="appearance-form">
+      <label class="field">Theme<select name="theme"><option value="paper">Paper</option><option value="sepia">Sepia</option><option value="dark">Dark</option><option value="midnight">Midnight</option></select></label>
+      <label class="field">EPUB text size<input name="size" type="range" min="12" max="42" step="1"></label>
+      <label class="field" id="pdf-zoom-field" hidden>PDF zoom<input name="zoom" type="range" min="1" max="3" step="0.25" value="1"></label>
+      <label class="checkbox-row"><input type="checkbox" name="dictionary"> Dictionary on hover</label>
+      <label class="checkbox-row"><input type="checkbox" name="pinyin"> Show Mandarin pinyin</label>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="book-details" aria-labelledby="details-title">
+    <form id="details-form">
+      <header class="modal-header"><h2 id="details-title">Book details</h2><button class="icon-button" type="button" data-close aria-label="Close book details">×</button></header>
+      <div class="modal-body form-stack">
+        <label class="field">Title<input name="title" maxlength="250" required></label>
+        <label class="field">Author<input name="author" maxlength="200"></label>
+        <label class="field">Book language<input name="language" list="local-languages" maxlength="35" required></label>
+        <datalist id="local-languages"><option value="en">English</option><option value="es">Spanish</option><option value="pt">Portuguese</option><option value="zh">Mandarin</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="ja">Japanese</option><option value="ko">Korean</option></datalist>
+        <p id="details-error" class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="modal-footer">
+        <button class="button danger" type="button" id="remove-book">Remove from library</button>
+        <button class="button primary" type="submit" id="save-details">Save</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="contents-dialog" aria-labelledby="contents-title">
+    <header class="modal-header"><h2 id="contents-title">Sections</h2><button class="icon-button" type="button" data-close aria-label="Close sections">×</button></header>
+    <div class="modal-body" id="contents-body"></div>
+  </dialog>
+  <dialog class="modal" id="bookmarks-dialog" aria-labelledby="bookmarks-title">
+    <form id="bookmark-form">
+      <header class="modal-header"><h2 id="bookmarks-title">Bookmarks</h2><button class="icon-button" type="button" data-close aria-label="Close bookmarks">×</button></header>
+      <div class="modal-body form-stack">
+        <p id="bookmark-excerpt" class="field-note" dir="auto" hidden></p>
+        <label class="field">Bookmark label<input name="label" maxlength="200"></label>
+        <label class="field">Note (optional)<textarea name="note" rows="3" maxlength="2000"></textarea></label>
+        <button id="bookmark-save" class="button secondary" type="submit">Save this reading position</button>
+        <div id="bookmark-list" class="form-stack"></div>
+        <p id="bookmark-error" class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="modal-footer"><button class="button quiet" type="button" data-close>Close</button></footer>
+    </form>
+  </dialog>
+  <aside id="phrase-help" class="phrase-help" aria-label="Selected text actions" hidden>
+    <div class="phrase-actions">
+      <button type="button" data-bookmark-selection class="icon-button" aria-label="Bookmark selection" title="Bookmark selection (K)"><i data-lucide="bookmark"></i></button>
+      <button type="button" data-explain-phrase hidden></button>
+      <button type="button" data-search-phrase hidden></button>
+    </div>
+    <div class="phrase-response" hidden><p data-phrase-web-status></p><p data-phrase-answer></p><ol data-phrase-sources></ol></div>
+  </aside>
+  <div class="word-help" id="word-help" role="status" hidden>
+    <div class="word-mode" data-word-mode></div><strong data-word></strong><div class="word-mode" data-word-lemma hidden></div><div class="word-answer" dir="auto" data-word-answer></div>
+  </div>
+  <div id="selection-handles" aria-hidden="true" hidden>
+    <span class="selection-handle" data-selection-edge="start"></span>
+    <span class="selection-handle" data-selection-edge="end"></span>
+  </div>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="/reader.js"></script>
+</body>
+</html>

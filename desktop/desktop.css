@@ -1,0 +1,23 @@
+.desktop-shelf { max-width: 1120px; padding: 30px clamp(20px, 5vw, 52px) 48px; margin-inline: auto; }
+.desktop-library-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; margin-bottom: 22px; }
+.desktop-library-heading input { width: min(100%, 290px); min-height: 41px; padding: 8px 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.desktop-books { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 164px), 1fr)); gap: 24px 18px; }
+.desktop-book { min-width: 0; display: grid; align-content: start; gap: 7px; }
+.desktop-book-open { display: grid; gap: 8px; text-align: start; background: none; border: 0; padding: 0; color: var(--ink); }
+.desktop-cover { width: 100%; aspect-ratio: 4 / 5; display: grid; place-items: center; overflow: hidden; border-radius: 9px; background: var(--well); color: var(--muted); box-shadow: var(--shadow); }
+.desktop-cover img { width: 100%; height: 100%; object-fit: contain; }
+.desktop-cover svg { width: 42px; height: 42px; }
+.desktop-book-open strong { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.desktop-book .field-note { overflow-wrap: anywhere; }
+.desktop-book .button { justify-self: start; padding-inline: 0; }
+#import-status, #library-error, #empty-shelf { margin-block: 10px; }
+#library-error { white-space: pre-line; overflow-wrap: anywhere; }
+.desktop-reader-footer > :last-child { text-align: end; }
+.desktop-reader-footer #reading-section { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#desktop-reader .reader-title { max-width: 100%; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#desktop-reader .reader-actions { gap: 4px; }
+@media (max-width: 640px) {
+  #desktop-library .site-header { min-height: 70px; height: auto; flex-wrap: wrap; gap: 8px; padding-block: 10px; }
+  #desktop-library .header-actions { gap: 4px; }
+  #desktop-reader .reader-actions { flex-wrap: wrap; }
+}

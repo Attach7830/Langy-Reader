@@ -4,6 +4,23 @@ Langy Reader is a self-hosted EPUB and PDF library for language learning. Organi
 
 See it in action at https://langy.srtw.win | Screenshots at https://imgur.com/a/wzt5KDB
 
+## Windows offline reader
+
+Extract the Windows x64 preview ZIP and open **Langy Reader.exe** inside the extracted folder. Use **Add books** to import local EPUBs and PDFs. The Windows edition includes dictionary lookups, Mandarin pinyin, bookmarks with notes, saved positions, and reading appearance controls. It runs offline from the first launch and saves its library and preferences in `%APPDATA%\Langy Reader`. The preview is unsigned.
+
+Image-only PDFs can be viewed page by page. For hover lookups, open an EPUB or a PDF with selectable text. Choose a book’s language in **Book details** if it was detected incorrectly. Press **←** or **→** to turn pages, **M** to open bookmarks, **K** to bookmark selected text, and **F** for full screen.
+
+The **Build Windows offline reader** workflow packages and tests the preview. To build the ZIP locally from the repository using Node.js 24:
+
+```bash
+npm ci
+npm run build:thesaurus
+npm run build:desktop
+npm run package:windows
+```
+
+The result is `desktop/dist-release/Langy-Reader-Windows-x64.zip`. The ZIP includes the desktop runtime and the dictionary data with their license notices.
+
 ## Series, document conversion and connected libraries
 
 Import or edit a book to set its **Series** and optional **Book number** (fractional numbers such as 1.5 are supported). Filter by series or choose **Series order** to read in sequence. Series metadata survives OCR replacement.
