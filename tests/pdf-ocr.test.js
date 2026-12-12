@@ -115,6 +115,7 @@ test('PDF replacement validates output, rejects stale revisions and retains only
   const dir = await mkdtemp(join(tmpdir(), 'langy-pdf-replace-')); t.after(() => rm(dir, { recursive: true, force: true }));
   const library = await openLibrary(dir), original = Buffer.from('%PDF-1.4\noriginal\n%%EOF'), upload = join(library.uploads, 'original.pdf'); await writeFile(upload, original);
   const book = await library.importBook('scan', { path: upload, originalname: 'scan.pdf', size: original.length }, { title: 'My scan' });
+  assert.equal(book.bytes, original.length);
   const output = join(library.uploads, 'ocr.pdf'); await writeFile(output, 'not a PDF');
   await assert.rejects(library.replacePDF(book.id, { path: output }, { revision: 'ocr-1', expectedRevision: '' }));
   assert.deepEqual(await readFile(library.filePath(library.getBook(book.id))), original);
@@ -123,6 +124,7 @@ test('PDF replacement validates output, rejects stale revisions and retains only
   await assert.rejects(library.replacePDF(book.id, { path: output }, { revision: 'ocr-2', expectedRevision: '' }), { status: 409 });
   const latest = await library.replacePDF(book.id, { path: output }, { revision: 'ocr-2', expectedRevision: first.contentRevision });
   assert.equal(latest.id, book.id); assert.equal(await readFile(library.filePath(latest), 'utf8'), '%PDF-1.4\nsecond text\n%%EOF');
+  assert.equal(library.snapshot().books.find((item) => item.id === book.id).bytes, Buffer.byteLength('%PDF-1.4\nsecond text\n%%EOF'));
   await assert.rejects(readFile(library.filePath(first)), { code: 'ENOENT' }); assert.deepEqual(await readFile(library.filePath(book)), original);
   await library.removeBook(book.id); await assert.rejects(readFile(library.filePath(book)), { code: 'ENOENT' }); await assert.rejects(readFile(library.filePath(latest)), { code: 'ENOENT' });
 });

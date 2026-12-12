@@ -1,6 +1,6 @@
 import { $, api } from './ui.js';
 
-function bytes(value) {
+export function bytes(value) {
   if (!Number.isFinite(value) || value < 0) return '—';
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
   const unit = Math.min(units.length - 1, Math.floor(Math.log2(Math.max(1, value)) / 10));

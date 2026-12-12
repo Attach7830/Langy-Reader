@@ -222,6 +222,7 @@ const phrases = [
   ['Resume', 'Continuar', 'Continuar', '继续阅读'],
   ['Podcast mode', 'Modo pódcast', 'Modo podcast', '播客模式'], ['Compact player', 'Reproductor compacto', 'Reprodutor compacto', '紧凑播放器'], ['Now listening', 'Escuchando', 'Ouvindo', '正在收听'],
   ['Generate book audio', 'Generar audio del libro', 'Gerar áudio do livro', '生成全书音频'], ['Retry book audio', 'Reintentar audio del libro', 'Tentar gerar áudio novamente', '重试生成音频'],
+  ['File size', 'Tamaño del archivo', 'Tamanho do arquivo', '文件大小'],
   ['Generated narration', 'Narración generada', 'Narração gerada', '生成的朗读'], ['Analysis & audio', 'Análisis y audio', 'Análise e áudio', '分析与音频'],
   ['Mark as read', 'Marcar como leído', 'Marcar como lido', '标记为已读'], ['Mark as unread', 'Marcar como sin leer', 'Marcar como não lido', '标记为未读'],
   ['Vocabulary', 'Vocabulario', 'Vocabulário', '词汇'], ['Likely known', 'Probablemente conocido', 'Provavelmente conhecido', '可能已掌握'],

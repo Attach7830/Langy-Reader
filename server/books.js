@@ -244,7 +244,7 @@ export async function openLibrary(dir, limits = null, { coverDownload = download
   const l1Folder = (book, visitor) => (!visitor || book.owner === editable(visitor))
     && Boolean(db.prepare('SELECT l1Folder FROM categories WHERE id=? AND owner=?').get(book.categoryId ?? '', book.owner)?.l1Folder);
   const hasOCR = (book) => book.format === 'pdf' && Boolean(book.ocrComplete || book.contentRevision);
-  const publicBook = ({ owner, expires, bytes, ...book }, visitor) => ({ ...book, shared: Boolean(book.shared), ocrComplete: hasOCR(book),
+  const publicBook = ({ owner, expires, ...book }, visitor) => ({ ...book, shared: Boolean(book.shared), ocrComplete: hasOCR(book),
     l1Folder: l1Folder({ ...book, owner }, visitor),
     canEdit: !visitor || owner === editable(visitor), sharedWithMe: Boolean(!limits && book.shared && visitor && owner !== editable(visitor)),
     categoryId: !limits && visitor && owner !== editable(visitor) ? null : book.categoryId,

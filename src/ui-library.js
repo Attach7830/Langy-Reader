@@ -2,7 +2,7 @@ import { importExtensions, importAccept, fileExtension, convertsToEPUB, conversi
 import { $, api, bookFormatLabel, drawIcons, element, icon, message, toast } from './ui.js';
 import { languageName } from './settings.js';
 import { parseLanguage } from './languages.js';
-import { refreshStorage, showStorage } from './storage.js';
+import { bytes, refreshStorage, showStorage } from './storage.js';
 import { audioTools, audioChanged } from './ui-audio-tools.js';
 import { bookLanguagePicker } from './book-languages.js';
 import { vocabularyLibrary, unfamiliarLabel, recommendationRows, bookCountLabel } from './ui-vocabulary.js';
@@ -483,6 +483,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, readingLangu
     $('#open-book-vocabulary').disabled = true;
     $('#similar-books').replaceChildren();
     $('#learning-title').textContent = book.title;
+    message('#learning-file-size', Number.isFinite(book.bytes) && book.bytes >= 0
+      ? `File size: ${bytes(book.bytes)} · ${bookFormatLabel(book)}` : '');
     $('#learning-stats').textContent = 'Loading analysis…';
     $('#learning-word-count').textContent = 'Counting words…';
     $('#learning-estimate').textContent = '';
