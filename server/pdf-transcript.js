@@ -1,9 +1,10 @@
+import { normalizePatterns, patternMatcher, withoutMatches } from '../shared/exclusion-patterns.js';
 import { randomUUID } from 'node:crypto';
 import { bookLanguages, languageSpans } from '../shared/language.js';
 import { validPdfBoxes } from '../shared/pdf-regions.js';
 import { RequestError } from './books.js';
 
-const empty = { excluded: [], edits: {}, boxes: {} };
+const empty = { excluded: [], edits: {}, boxes: {}, patterns: [] };
 const contentRevision = (book) => book.contentRevision || '';
 const hasText = (text) => /[\p{L}\p{N}]/u.test(text);
 
@@ -37,7 +38,7 @@ export function pdfTranscripts(db) {
     const total = pageCount.get(book.id).total, review = read(current(book));
     if (!Number.isSafeInteger(number) || number < 1 || number > total) throw new RequestError(422, `Choose a PDF page from 1 to ${total}.`);
     const { original } = pageText.get(book.id, `pdf:${number}`);
-    return { state: 'ready', revision: revision(book), sourceRevision: contentRevision(book), total, excluded: review.excluded,
+    return { state: 'ready', revision: revision(book), sourceRevision: contentRevision(book), total, excluded: review.excluded, patterns: review.patterns,
       page: { number, original, text: review.edits[number] ?? original, boxes: review.boxes[number] || [] } };
   }
 
@@ -50,7 +51,9 @@ export function pdfTranscripts(db) {
       || !Array.isArray(body.edits) || body.edits.length > total || !Array.isArray(boxEdits) || boxEdits.length > total) {
       throw new RequestError(422, 'Choose valid PDF page numbers.');
     }
-    const next = { excluded: [...new Set(body.excluded)].sort((a, b) => a - b), edits: { ...before.edits }, boxes: { ...before.boxes } };
+    const patterns = normalizePatterns(body.patterns === undefined ? before.patterns : body.patterns);
+    if (!patterns) throw new RequestError(422, 'Use up to 20 exclusion patterns of 100 characters each.');
+    const next = { excluded: [...new Set(body.excluded)].sort((a, b) => a - b), edits: { ...before.edits }, boxes: { ...before.boxes }, patterns };
     const changedPages = new Set();
     for (const edit of body.edits) {
       if (!validPage(edit?.page) || changedPages.has(edit.page) || typeof edit.text !== 'string') throw new RequestError(422, 'Provide one text edit per PDF page.');
@@ -71,13 +74,14 @@ export function pdfTranscripts(db) {
     }
     const draft = JSON.stringify(next);
     if (draft === JSON.stringify(before)) return false;
-    const textChanged = JSON.stringify([next.excluded, next.edits]) !== JSON.stringify([before.excluded, before.edits]);
+    const textChanged = JSON.stringify([next.excluded, next.edits, patterns]) !== JSON.stringify([before.excluded, before.edits, before.patterns]);
     if (textChanged) {
-      const excluded = new Set(next.excluded);
+      const excluded = new Set(next.excluded), match = patternMatcher(patterns);
       const readable = db.prepare('SELECT ordinal+1 AS page,COALESCE(pdfSourceText,text) AS original FROM chapters WHERE book=? ORDER BY ordinal').iterate(book.id);
       let hasIncludedText = false;
       for (const { page, original } of readable) {
-        if (!excluded.has(page) && hasText(next.edits[page] ?? original)) { hasIncludedText = true; break; }
+        const text = next.edits[page] ?? original;
+        if (!excluded.has(page) && hasText(withoutMatches(text, match(text)))) { hasIncludedText = true; break; }
       }
       if (!hasIncludedText) throw new RequestError(422, 'Keep at least one PDF page with readable text.');
     }
@@ -97,10 +101,11 @@ export function pdfTranscripts(db) {
   function apply(book, sections) {
     const saved = book.format === 'pdf' && current(book);
     if (!saved) return sections;
-    const { excluded, edits } = read(saved), skipped = new Set(excluded), languages = bookLanguages(book);
+    const { excluded, edits, patterns } = read(saved), match = patternMatcher(patterns), skipped = new Set(excluded), languages = bookLanguages(book);
     return sections.map((section) => {
       const page = Number(section.key.slice(4));
-      const text = skipped.has(page) ? '' : edits[page] ?? section.text;
+      const reviewed = edits[page] ?? section.text;
+      const text = skipped.has(page) ? '' : withoutMatches(reviewed, match(reviewed));
       if (text === section.text) return section;
       return { ...section, text, pdfSourceText: section.text, languages: text ? languageSpans({ text, runs: [{ start: 0, end: text.length, node: null }] }, book.language, languages) : [] };
     });

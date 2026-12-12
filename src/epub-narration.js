@@ -1,3 +1,4 @@
+import { exclusionPatterns } from './exclusion-patterns.js';
 import { $, api, element, message } from './ui.js';
 import { cleanText } from '../shared/text-cleanup.js';
 
@@ -9,6 +10,7 @@ export function epubNarrationEditor({ saved }) {
   const cleanupButtons = form.querySelectorAll('[data-epub-cleanup]');
   const preview = $('#epub-narration-preview'), previewText = $('.epub-narration-preview-text', preview);
   const previewEmpty = $('#epub-narration-preview-empty');
+  const patterns = exclusionPatterns(form, render);
   let session, poll;
 
   function controls() {
@@ -17,8 +19,10 @@ export function epubNarrationEditor({ saved }) {
     const entireBook = chosen === session?.sections.length;
     included.disabled = !ready;
     all.disabled = !ready || entireBook;
-    reset.disabled = !ready || entireBook && !session.exclusions.length && !cleanup.length;
-    save.disabled = section.disabled = !ready || !chosen;
+    reset.disabled = !ready || entireBook && !session.exclusions.length && !cleanup.length && !patterns.values.length;
+    section.disabled = !ready || !chosen;
+    patterns.enable(!section.disabled);
+    save.disabled = section.disabled || !patterns.valid;
     tools.hidden = !chosen;
     text.disabled = !ready || !chosen || !session.section || session.loading;
     exclude.disabled = text.disabled || text.selectionStart === text.selectionEnd;
@@ -45,9 +49,10 @@ export function epubNarrationEditor({ saved }) {
     }
     summary.replaceChildren(...rows);
     summary.hidden = !rows.length;
-    preview.hidden = !session.section || !cleanup.length;
+    const filtered = patterns.preview(text.value);
+    preview.hidden = !session.section || !cleanup.length && !patterns.values.length;
     if (!preview.hidden) {
-      const cleaned = cleanText(text.value, cleanup).replace(/\s+/gu, ' ').trim();
+      const cleaned = cleanText(filtered, cleanup).replace(/\s+/gu, ' ').trim();
       previewEmpty.hidden = /[\p{L}\p{N}]/u.test(cleaned);
       previewText.textContent = previewEmpty.hidden ? cleaned : '';
       previewText.hidden = !previewEmpty.hidden;
@@ -103,6 +108,7 @@ export function epubNarrationEditor({ saved }) {
       message('#epub-narration-status');
       if (!editor.revision) {
         const { sectionKeys, exclusions, cleanup = [] } = data.selection;
+        patterns.set(data.selection.patterns);
         editor.revision = data.revision; editor.sections = data.sections; editor.exclusions = exclusions; editor.cleanup = cleanup;
         included.replaceChildren(...data.sections.map(({ key, title }) => new Option(title, key)));
         message('#epub-narration-note', data.outdated ? 'The EPUB text changed. Choose sections and exclusions again.' : '');
@@ -140,7 +146,7 @@ export function epubNarrationEditor({ saved }) {
     });
   }
   reset.addEventListener('click', () => {
-    session.exclusions = []; session.cleanup = [];
+    session.exclusions = []; session.cleanup = []; patterns.set();
     chooseSections(session.sections.map(({ key }) => key));
     save.focus({ preventScroll: true });
   });
@@ -152,6 +158,7 @@ export function epubNarrationEditor({ saved }) {
     try {
       await api(editor.path, { method: 'PUT', signal: editor.controller.signal, body: {
         revision: editor.revision, sectionKeys: [...keys], cleanup,
+        ...(patterns.values.length ? { patterns: patterns.values } : {}),
         exclusions: exclusions.filter(({ key }) => keys.has(key)).map(({ key, from, to }) => ({ key, from, to })),
       } });
       if (editor === session && dialog.open) { dialog.close(); saved(editor.book); }
@@ -167,7 +174,7 @@ export function epubNarrationEditor({ saved }) {
     session = { book, path: `/api/books/${encodeURIComponent(book.id)}/epub-narration`, controller: new AbortController(),
       request: 0, keys: new Set(), sections: [], exclusions: [], cleanup: [] };
     included.replaceChildren(); section.replaceChildren(); text.value = ''; summary.replaceChildren(); summary.hidden = true;
-    preview.open = false; preview.hidden = true; previewText.textContent = '';
+    patterns.set(); preview.open = false; preview.hidden = true; previewText.textContent = '';
     message('#epub-narration-note'); controls(); dialog.showModal(); void load();
   } };
 }

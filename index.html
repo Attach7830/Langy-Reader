@@ -917,6 +917,17 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     </form>
   </dialog>
   <script type="module" src="/src/entry.js"></script>
+  <template id="exclusion-pattern-tools">
+    <label class="field">Exclude patterns<textarea rows="2" maxlength="2020" placeholder="[number]" spellcheck="false" autocapitalize="off" data-user-content></textarea></label>
+    <div class="epub-narration-actions" data-user-content>
+      <button type="button" class="button secondary small" aria-pressed="false">[number]</button>
+      <button type="button" class="button secondary small" aria-pressed="false">(number)</button>
+      <button type="button" class="button secondary small" aria-pressed="false">【number】</button>
+    </div>
+    <p class="field-note">Use one pattern per line. In [number], the brackets are literal. It skips [12] and keeps 12.</p>
+    <p class="field-note pattern-count" role="status" hidden>Matches in this preview · <span></span></p>
+    <p class="form-error" role="alert" hidden>Use up to 20 exclusion patterns of 100 characters each.</p>
+  </template>
   <dialog class="modal epub-narration-dialog" id="epub-narration-dialog" aria-labelledby="epub-narration-title">
     <form id="epub-narration-form">
       <header class="modal-header"><h2 id="epub-narration-title">Choose audiobook text</h2><button class="icon-button" type="button" data-close aria-label="Close audiobook text editor">×</button></header>
@@ -937,6 +948,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
               <button class="button secondary small" type="button" data-epub-cleanup="latin" aria-pressed="false" disabled>Remove Latin characters</button>
               <button class="button secondary small" type="button" data-epub-cleanup="symbols" aria-pressed="false" title="Remove parentheses, brackets and symbols. Keep basic punctuation." disabled>Remove symbols</button>
             </div>
+            <div class="exclusion-patterns"></div>
             <details id="epub-narration-preview" hidden>
               <summary>Preview cleaned section</summary>
               <p class="epub-narration-preview-text" dir="auto" data-user-content></p>
@@ -1000,6 +1012,12 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
             </div>
             <label class="field">Text for EPUB, audio and vocabulary <textarea name="text" rows="14" dir="auto" spellcheck="false"></textarea></label>
             <p class="field-note">Press R outside the text fields to run all three cleanup actions.</p>
+            <div class="exclusion-patterns"></div>
+            <p class="field-note">Patterns apply to all included pages for audio, vocabulary and the simplified EPUB. Clear the patterns to restore the text.</p>
+            <details id="pdf-pattern-preview" hidden>
+              <summary>Preview cleaned page</summary>
+              <p class="epub-narration-preview-text" dir="auto" data-user-content></p>
+            </details>
           </div>
         </div>
         <p id="pdf-review-error" class="form-error" role="alert" hidden></p>

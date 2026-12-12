@@ -1,3 +1,4 @@
+import { normalizePatterns, patternMatcher, maskMatches } from '../shared/exclusion-patterns.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { textWords } from '../shared/reading-text.js';
 import { cleanupPatterns, cleanText } from '../shared/text-cleanup.js';
@@ -70,6 +71,7 @@ export function epubNarration(db) {
       selection: {
         sectionKeys: included,
         exclusions: cuts.map((range) => ({ ...range, preview: read(range.key).slice(range.from, Math.min(range.to, range.from + 140)).trim() })),
+        ...(saved.patterns?.length ? { patterns: saved.patterns } : {}),
         ...(saved.cleanup?.length ? { cleanup: saved.cleanup } : {}),
       },
       sections: sections.map(({ key, title }) => ({ key, title })),
@@ -80,19 +82,22 @@ export function epubNarration(db) {
   function plan(book, sections, selection) {
     const keys = selection.sectionKeys && new Set(selection.sectionKeys);
     const exclusions = Map.groupBy(selection.exclusions, ({ key }) => key);
-    const cleanup = selection.cleanup || [];
+    const cleanup = selection.cleanup || [], match = patternMatcher(selection.patterns);
     const included = new Map();
     for (const section of between(sections, selection.start, selection.end)) {
       if (!section.narratable || keys && !keys.has(section.key)) continue;
       const first = selection.start?.key === section.key ? selection.start.offset : 0;
       const last = selection.end?.key === section.key ? selection.end.offset : null;
       const cuts = exclusions.get(section.key) || [];
-      if (!first && last == null && !cuts.length && !cleanup.length) { included.set(section.key, {}); continue; }
-      const value = text.get(book.id, section.key).text;
+      if (!first && last == null && !cuts.length && !cleanup.length && !selection.patterns?.length) { included.set(section.key, {}); continue; }
+      const source = text.get(book.id, section.key).text;
+      const masks = match(source);
+      const value = maskMatches(source, masks);
       const ranges = keptRanges(value, first, last ?? value.length, cuts, cleanup);
       if (!ranges.length) continue;
       included.set(section.key, {
         ranges: ranges.length === 1 && ranges[0][0] === 0 && ranges[0][1] === value.length ? null : ranges,
+        ...(masks.length ? { masks } : {}),
         cleanup: cleanup.filter((kind) => ranges.some(([from, to]) => value.slice(from, to).search(cleanupPatterns[kind]) !== -1)),
       });
     }
@@ -101,6 +106,8 @@ export function epubNarration(db) {
 
   function normalize(book, sections, body) {
     if (!body || !Array.isArray(body.exclusions)) throw new RequestError(422, 'Choose valid audiobook boundaries and exclusions.');
+    const patterns = normalizePatterns(body.patterns ?? []);
+    if (!patterns) throw new RequestError(422, 'Use up to 20 exclusion patterns of 100 characters each.');
     const { cleanup: requested = [] } = body;
     if (!Array.isArray(requested) || requested.some((kind) => typeof kind !== 'string' || !Object.hasOwn(cleanupPatterns, kind))) {
       throw new RequestError(422, 'Choose valid audiobook cleanup options.');
@@ -149,7 +156,7 @@ export function epubNarration(db) {
       else exclusions.push(cut);
     }
     return { start, end, exclusions, ...(sectionKeys && sectionKeys.length !== sections.length ? { sectionKeys } : {}),
-      ...(cleanup.length ? { cleanup } : {}) };
+      ...(patterns.length ? { patterns } : {}), ...(cleanup.length ? { cleanup } : {}) };
   }
 
   return {
@@ -179,7 +186,7 @@ export function epubNarration(db) {
       if (!row) return null;
       const selection = JSON.parse(row.selection);
       const hasOffsets = hasLocations(selection);
-      if (!hasOffsets && !selection.cleanup?.length) return null;
+      if (!hasOffsets && !selection.cleanup?.length && !selection.patterns?.length) return null;
       sections ||= chapters(book);
       if (hasOffsets && row.source !== sourceOf(sections)) {
         const error = 'The EPUB text changed. Open Choose audiobook text to review and save the selection.';

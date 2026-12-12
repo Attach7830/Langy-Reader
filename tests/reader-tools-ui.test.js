@@ -63,6 +63,12 @@ test('EPUB section selection opens passage exclusions and saves cleanup for the 
   await until(() => !text.disabled);
   assert.deepEqual(Array.from(section.options, (option) => option.value), ['first', 'second']);
   assert.equal(preview.hidden, true);
+  const preset = form.querySelector('.exclusion-patterns button');
+  preset.click();
+  assert.equal(form.querySelector('.exclusion-patterns textarea').value, '[number]');
+  assert.equal(preview.hidden, false);
+  preset.click();
+  assert.equal(preview.hidden, true);
   text.setSelectionRange(0, 3);
   text.dispatchEvent(new dom.window.Event('select'));
   form.querySelector('#epub-narration-exclude').click();
@@ -175,7 +181,12 @@ test('PDF review preserves text and undo history while the arrow keys turn pages
   await until(() => !text.disabled && form.elements.page.value === '2');
   assert.equal(press(preview, 'ArrowRight'), true, 'the shortcut stops at the last page');
   assert.equal(undo.disabled, true);
-  input('第二頁。');
+  input('第二頁。★12 [12]');
+  form.querySelector('.exclusion-patterns button').click();
+  form.querySelector('#pdf-review-remove-symbols').click();
+  assert.equal(form.querySelector('#pdf-pattern-preview p').textContent, '第二頁。12');
+  assert.equal(form.querySelector('.exclusion-patterns .pattern-count span').textContent, '1');
+  assert.equal(text.value, '第二頁。12 [12]');
   assert.equal(press(preview, 'ArrowLeft'), false);
   await until(() => !text.disabled && form.elements.page.value === '1');
   shortcut(true);
@@ -198,7 +209,8 @@ test('PDF review preserves text and undo history while the arrow keys turn pages
   form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await until(() => !document.querySelector('#pdf-review-dialog').open);
   assert.equal(press(preview, 'ArrowRight'), true);
-  assert.deepEqual(saved.edits.sort((a, b) => a.page - b.page), [{ page: 1, text: cleaned + '們' }, { page: 2, text: '第二頁。' }]);
+  assert.deepEqual(saved.edits.sort((a, b) => a.page - b.page), [{ page: 1, text: cleaned + '們' }, { page: 2, text: '第二頁。12 [12]' }]);
+  assert.deepEqual(saved.patterns, ['[number]']);
 });
 
 test('Analysis & audio shows the saved summary and file size before details arrive', async (t) => {

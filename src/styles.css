@@ -469,7 +469,10 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 .epub-narration-dialog select[multiple] option { padding: 5px 6px; }
 .epub-narration-cleanup { min-width: 0; margin: 0; padding: 0; border: 0; }
 .epub-narration-cleanup legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 650; }
-.epub-narration-cleanup [aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); }
+.exclusion-patterns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 10px; min-width: 0; }
+.exclusion-patterns textarea { width: 100%; min-width: 0; resize: vertical; color: var(--ink); background: var(--raised); border: 1px solid var(--border); border-radius: 7px; padding: 7px 10px; font: 14px/1.4 monospace; }
+.exclusion-patterns .field-note { margin: 0; }
+.exclusion-patterns [aria-pressed="true"], .epub-narration-cleanup [aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); }
 .epub-narration-cleanup details { margin-top: 8px; }
 .epub-narration-cleanup summary { cursor: pointer; font-size: 13px; }
 .epub-narration-preview-text { max-height: 8rem; overflow: auto; overflow-wrap: anywhere; padding: 8px; margin-top: 4px; background: var(--well); border-radius: 8px; }

@@ -193,4 +193,22 @@ test('PDF review drives vocabulary and generated audio on the original pages, wi
 
   reopened.recordings.queue(book, uploaded.id);
   assert.equal((await synced()).segments[1].start, adjustedStart, 'resync preserves valid manual page starts');
+
+  const draft = reopened.pdfReview(book, 2);
+  const edits = [{ page: 2, text: 'Read 12 books [12] today.' }, { page: 4, text: 'More [23] stories.' }];
+  const changes = { revision: draft.revision, excluded: [1, 3], edits, patterns: ['[number]'] };
+  assert.throws(() => reopened.savePdfReview(book, { ...changes, patterns: [12] }), { status: 422 });
+  const filtered = reopened.savePdfReview(book, changes);
+  await waitFor(() => reopened.info(book).state === 'ready');
+  assert.deepEqual(reopened.epubText(book).pages.map(({ text }) => text), ['Read 12 books today.', 'More stories.']);
+  assert.equal(reopened.pdfReview(book, 2).page.text, edits[0].text, 'edits are retained before pattern exclusions');
+  assert.deepEqual(reopened.pdfReview(book, 4).patterns, ['[number]']);
+  spoken.length = 0;
+  const generated = reopened.queueBook(book);
+  await waitFor(() => reopened.narration(book, generated.id).audio.state === 'ready');
+  assert.deepEqual(spoken, ['Read 12 books today.', 'More stories.']);
+  reopened.savePdfReview(book, { ...changes, revision: filtered.revision, patterns: [], edits: [] });
+  await waitFor(() => reopened.info(book).state === 'ready');
+  assert.deepEqual(reopened.epubText(book).pages.map(({ text }) => text), edits.map(({ text }) => text));
+  assert.deepEqual(await readFile(library.filePath(book)), bytes);
 });

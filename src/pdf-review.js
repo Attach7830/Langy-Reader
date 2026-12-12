@@ -1,3 +1,4 @@
+import { exclusionPatterns } from './exclusion-patterns.js';
 import { $, api, message } from './ui.js';
 import { pdfBoxes, textInPdfBoxes } from './pdf-boxes.js';
 import { pdfTextHistory } from './pdf-text-history.js';
@@ -35,12 +36,18 @@ export function reviewPdfText({ saved }) {
   const extract = $('#pdf-review-extract-boxes'), forceOCR = $('#pdf-review-box-ocr');
   const undo = $('#pdf-review-undo'), redo = $('#pdf-review-redo');
   const removeLatin = $('#pdf-review-remove-latin'), removeNumerals = $('#pdf-review-remove-numerals'), removeSymbols = $('#pdf-review-remove-symbols');
+  const patternPreview = $('#pdf-pattern-preview');
+  const patterns = exclusionPatterns(form, () => { showPatternPreview(); controls(); });
+  function showPatternPreview() {
+    patternPreview.hidden = !patterns.values.length;
+    $('p', patternPreview).textContent = patterns.preview(text.value);
+  }
   let editor, poll;
   const history = pdfTextHistory(text, (value) => {
     const { number, text: savedText } = editor.page;
     if (value === savedText) editor.edits.delete(number);
     else editor.edits.set(number, value);
-    updateTextTools();
+    updateTextTools(); showPatternPreview();
   });
   const selectionBoxes = pdfBoxes({ preview, changed(boxes) {
     const { number, boxes: saved = [] } = editor.page;
@@ -72,7 +79,8 @@ export function reviewPdfText({ saved }) {
     updateTextTools();
     previous.disabled = !ready || editor.page.number === 1;
     next.disabled = !ready || editor.page.number === editor.total;
-    save.disabled = !ready || editor.stale;
+    patterns.enable(ready && !editor.stale);
+    save.disabled = !ready || editor.stale || !patterns.valid;
     copy.disabled = !previewReady || !selectedText();
     selectionBoxes.enable(Boolean(previewReady) && !editor.stale);
     forceOCR.disabled = !previewReady || editor.stale || !selectionBoxes.boxes.length;
@@ -134,6 +142,7 @@ export function reviewPdfText({ saved }) {
       if (session.revision === undefined) {
         session.revision = data.revision;
         excluded.value = formatPageRanges(data.excluded);
+        patterns.set(data.patterns);
       } else if (session.revision !== data.revision) {
         session.stale = true;
         throw new Error('The PDF text changed. Copy any unsaved edits, then reopen the editor.');
@@ -143,7 +152,7 @@ export function reviewPdfText({ saved }) {
       message('#pdf-review-box-status');
       number.value = String(data.page.number); number.max = String(data.total);
       $('#pdf-review-total').textContent = `of ${data.total}`;
-      history.open(data.page.number, data.page.text);
+      history.open(data.page.number, data.page.text); showPatternPreview();
       text.lang = session.book.language;
       message('#pdf-review-status'); controls();
       void showPreview(session, data);
@@ -153,8 +162,18 @@ export function reviewPdfText({ saved }) {
   }
 
   function removeCharacters(...cleanup) {
-    const filtered = (value) => cleanText(value, cleanup);
     const { value, selectionStart, selectionEnd, selectionDirection } = text;
+    // Keep matched references intact so stripping brackets can't expose their digits.
+    const matches = patterns.matches(value);
+    function filtered(prefix) {
+      let result = '', start = 0;
+      for (const [from, to] of matches) {
+        if (from >= prefix.length) break;
+        result += cleanText(prefix.slice(start, from), cleanup) + prefix.slice(from, to);
+        start = to;
+      }
+      return result + cleanText(prefix.slice(start), cleanup);
+    }
     history.replace(filtered(value), {
       start: filtered(value.slice(0, selectionStart)).length,
       end: filtered(value.slice(0, selectionEnd)).length,
@@ -259,7 +278,7 @@ export function reviewPdfText({ saved }) {
       const pages = [...parsePageRanges(excluded.value, session.total)];
       const edits = [...session.edits].map(([page, text]) => ({ page, text }));
       const boxes = [...session.boxes].map(([page, boxes]) => ({ page, boxes }));
-      await api(`/api/books/${encodeURIComponent(session.book.id)}/pdf-review`, { method: 'PUT', body: { revision: session.revision, excluded: pages, edits, boxes } });
+      await api(`/api/books/${encodeURIComponent(session.book.id)}/pdf-review`, { method: 'PUT', body: { revision: session.revision, excluded: pages, edits, boxes, patterns: patterns.values } });
       if (editor === session && dialog.open) { dialog.close(); saved(session.book); }
     } catch (error) { if (editor === session) message('#pdf-review-error', error.message); }
     finally { if (editor === session) { session.saving = false; controls(); } }
@@ -275,7 +294,7 @@ export function reviewPdfText({ saved }) {
     if (dialog.open) return;
     editor = { book, controller: new AbortController(), edits: new Map(), boxes: new Map() };
     history.reset();
-    form.reset(); controls(); message('#pdf-review-error'); message('#pdf-review-preview-status');
+    form.reset(); patterns.set(); patternPreview.open = false; patternPreview.hidden = true; controls(); message('#pdf-review-error'); message('#pdf-review-preview-status');
     $('#pdf-review-total').textContent = '';
     dialog.showModal(); void load(1);
   } };
