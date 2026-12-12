@@ -38,7 +38,7 @@ try {
       await context.addInitScript({ content: bridge + "\ndocument.addEventListener('DOMContentLoaded', () => { const channel = new MessageChannel(); window.postMessage('startup-test-native-channel', location.origin, [channel.port2]); }, { once: true });" });
     }
     const books = [];
-    for (const title of ['First reading book', 'Second reading book']) {
+    for (const title of ['First reading book', 'Second reading book', 'Third reading book']) {
       const response = await context.request.post(base + '/api/books', { multipart: { title, language: 'es',
         file: { name: `${mode}-${books.length}.epub`, mimeType: 'application/epub+zip', buffer: bytes } } });
       assert.equal(response.status(), 201, await response.text()); books.push(await response.json());
@@ -71,6 +71,17 @@ try {
     await page.unroute('**/api/library', syncedBooks);
     results.push({ name: `${mode} refreshes the library’s Audio synced label after an audio update`, pass: true });
     if (mode === 'desktop') {
+      const cards = page.locator('#books .book-card'), shiftClick = { modifiers: ['Shift'] };
+      await cards.nth(2).locator('.book-cover').click(shiftClick);
+      assert.equal(await page.locator('#bulk-toolbar').isVisible(), true);
+      assert.equal(await cards.nth(2).locator('.book-check').isChecked(), true);
+      await cards.first().locator('.book-title').click(shiftClick);
+      assert.equal(await page.locator('#books .book-check:checked').count(), 3);
+      assert.equal(context.pages().length, 1);
+      assert.equal(new URL(page.url()).hash, '#library');
+      await page.locator('#bulk-cancel').click();
+      assert.equal(await cards.first().locator('a').first().isVisible(), true);
+      results.push({ name: 'Shift-click on a cover and a title selects a library range without opening a book or a window', pass: true });
       const refreshing = gate(), refreshArrived = gate(), patching = gate(), patchArrived = gate();
       const holdRefresh = async (route) => { refreshArrived.release(); await refreshing.promise; await route.continue(); };
       await page.locator(`[data-book="${books[0].id}"] .book-edit`).click();

@@ -27,13 +27,26 @@ export function librarySelection({ render, refresh, safeMode }) {
     for (const input of $$('#books .book-check')) input.checked = selected.has(input.value);
     updateToolbar();
   }
-  function toggle(enabled) {
+  function toggle(enabled, firstId = null) {
     active = enabled;
     selected.clear();
-    anchor = null;
+    anchor = firstId;
+    if (firstId) selected.add(firstId);
     render();
-    (active ? all : start).focus({ preventScroll: true });
+    const first = firstId && $('#books .book-check:checked');
+    (first || (active ? all : start)).focus({ preventScroll: true });
   }
+  const shelf = $('#books');
+  function startRange(event) {
+    if (!event.shiftKey || event.button !== 0 || event.defaultPrevented || start.hidden || start.disabled) return;
+    const link = event.target.closest('.book-card > a');
+    if (!link) return;
+    // Stop both native text selection on mousedown and opening a new window on click.
+    event.preventDefault();
+    if (event.type === 'click') toggle(true, link.parentElement.dataset.book);
+  }
+  shelf.addEventListener('mousedown', startRange);
+  shelf.addEventListener('click', startRange);
   start.addEventListener('click', () => toggle(true));
   $('#bulk-cancel').addEventListener('click', () => toggle(false));
   $('#bulk-clear').addEventListener('click', () => { selected.clear(); anchor = null; syncChecks(); });
@@ -164,10 +177,18 @@ export function librarySelection({ render, refresh, safeMode }) {
       input.value = book.id;
       input.checked = selected.has(book.id);
       input.setAttribute('aria-label', book.title);
-      input.addEventListener('click', event => {
+      label.addEventListener('click', event => {
+        // Read Shift on the original cover/title click. Label activation can
+        // synthesize another click on the checkbox without the modifier.
+        if (event.target !== input) {
+          if (!event.shiftKey) return;
+          event.preventDefault();
+          input.focus({ preventScroll: true });
+        }
+        const check = event.target === input ? input.checked : !selected.has(book.id);
         const from = visible.findIndex(item => item.id === anchor), to = visible.indexOf(book);
         const range = event.shiftKey && from >= 0 ? visible.slice(Math.min(from, to), Math.max(from, to) + 1) : [book];
-        for (const { id } of range) input.checked ? selected.add(id) : selected.delete(id);
+        for (const { id } of range) check ? selected.add(id) : selected.delete(id);
         anchor = book.id;
         syncChecks();
       });
@@ -175,6 +196,11 @@ export function librarySelection({ render, refresh, safeMode }) {
       card.append(label);
       return card;
     },
-    dispose() { disposed = true; cancelUsers(); },
+    dispose() {
+      disposed = true;
+      shelf.removeEventListener('mousedown', startRange);
+      shelf.removeEventListener('click', startRange);
+      cancelUsers();
+    },
   };
 }

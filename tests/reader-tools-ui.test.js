@@ -761,6 +761,45 @@ test('Kavita settings clear secrets after testing and catalogue imports queue wi
   document.querySelector('#kavita-browse').click();await until(()=>document.querySelector('#kavita-entries button'));document.querySelector('#kavita-folder').value='folder';document.querySelector('#kavita-entries button').click();await until(()=>Boolean(queued));assert.deepEqual(queued,{item:'book-token',categoryId:'folder',language:''});assert.equal(document.querySelector('#kavita-dialog').open,true);assert.doesNotMatch(document.querySelector('#kavita-entries').textContent,/secret-key|secret-password/u);
 });
 
+test('Shift-click starts selection on the shelf and extends over visible books in either direction', async t => {
+  const { window } = await browser(t), get = selector => document.querySelector(selector);
+  const books = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'].map(title => ({
+    title, id: title, format: 'epub', language: 'en', author: title === 'Charlie' ? 'Other' : 'Group',
+  }));
+  let offline = false;
+  globalThis.fetch = async () => Response.json({ books, categories: [], offline, storage: { available: false } });
+  const ui = libraryScreen({ progress: {} });
+  t.after(() => ui.dispose());
+  await ui.refresh();
+  const click = (id, selector, modifiers = {}) => {
+    const event = new window.MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true, ...modifiers });
+    get(`[data-book="${id}"] ${selector}`).dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const selected = () => [...document.querySelectorAll('#books .book-check:checked')].map(input => input.value).sort();
+  assert.equal(click('Delta', '.book-cover'), true);
+  assert.deepEqual(selected(), ['Delta']);
+  assert.equal(get('#bulk-toolbar').hidden, false);
+  await ui.refresh();
+  click('Bravo', '.book-title');
+  assert.deepEqual(selected(), ['Bravo', 'Charlie', 'Delta']);
+  get('#bulk-cancel').click();
+  get('#search').value = 'Group';
+  get('#search').dispatchEvent(new window.Event('input'));
+  click('Alpha', '.book-title');
+  click('Echo', '.book-cover');
+  assert.deepEqual(selected(), ['Alpha', 'Bravo', 'Delta', 'Echo']);
+  get('#bulk-clear').click();
+  get('[data-book="Bravo"] .book-cover').click();
+  click('Echo', '.book-cover');
+  assert.deepEqual(selected(), ['Bravo', 'Delta', 'Echo']);
+  get('#bulk-cancel').click();
+  offline = true;
+  await ui.refresh();
+  assert.equal(click('Alpha', '.book-cover'), false);
+  assert.equal(get('#bulk-toolbar').hidden, true);
+});
+
 test('bulk selection follows filters, supports ranges, and shares owned titles with multiple users', async t => {
   const { window } = await browser(t), get = selector => document.querySelector(selector);
   const books = ['Alpha', 'Beta', 'Gamma', 'Received'].map(title => ({

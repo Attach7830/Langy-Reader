@@ -1,6 +1,7 @@
 // Interface text only. Book content, generated explanations and dictionary
 // meanings keep their independently selected languages.
 const phrases = [
+  ['Shift-click the first and last books to select a range.', 'Usa Mayús+clic en el primer y el último libro para seleccionar un intervalo.', 'Use Shift+clique no primeiro e no último livro para selecionar um intervalo.', '按住 Shift 键依次点击第一本和最后一本书，即可选中整个范围。'],
   ['Select books', 'Seleccionar libros', 'Selecionar livros', '选择图书'],
   ['Select all shown', 'Seleccionar visibles', 'Selecionar visíveis', '全选当前结果'],
   ['Selected', 'Seleccionados', 'Selecionados', '已选'],
