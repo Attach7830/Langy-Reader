@@ -349,7 +349,7 @@ Open **Settings → Narration** on your personal installation. Enter your Kokoro
 
 Select **Audio** (the headphone button) in the reader to show audio controls. **Generate book audio**, available in the player and under **Analysis & audio**, creates one complete MP3 for the entire book. The same recording plays continuously across displayed pages and source sections. Its scrub bar has chapter ticks and a chapter menu, and the MP3 contains chapter metadata. EPUB markers use the table of contents and headings; unlabelled text uses section breaks or clearly labelled reading markers. PDFs use bookmarks when available, with page markers as a fallback.
 
-The headphones button and **A** shortcut toggle the same audio toolbar while playback and page following continue. Space still plays and pauses; press the button or shortcut again to reveal the controls. Use full screen and **Appearance → Auto-hide docks in full screen** for a view with only the book text.
+The headphones button and **A** shortcut toggle the same audio toolbar while playback and page following continue. Space still plays and pauses; press the button or shortcut again to reveal the controls. Use full screen and **Appearance → Auto-hide docks in full screen** for a view with only the book text. The top and bottom toolbars hide after two seconds of inactivity. Tap either edge to show them again. Temporary audio controls use the same delay and stay open while you scrub.
 
 ## Upload your own audiobooks
 

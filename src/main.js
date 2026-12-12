@@ -150,7 +150,7 @@ const audio = narration({
     audio.apply();
   },
 });
-const audioPeek = temporaryControls({ changed(visible) { temporaryAudioVisible = visible; audio.apply(); syncFullscreen(); } });
+const audioPeek = temporaryControls({ changed(visible, idle) { temporaryAudioVisible = visible; audio.apply(); syncFullscreen(idle); } });
 const audioToolbarGestures = pageNavigation({ host: $('#narration-player'),
   enabled: () => Boolean(activeBook && renderer && !$('#narration-player').hidden && !document.querySelector('dialog[open]')),
   canSwipe: () => false, canDoubleTap: () => false, turn() {},
@@ -568,13 +568,13 @@ async function generateSummary() {
   }
 }
 
-function syncFullscreen() {
+function syncFullscreen(alreadyIdle = false) {
   const fullscreen = Boolean(document.fullscreenElement) || fallbackFullscreen;
   document.documentElement.classList.toggle('focus-mode', fallbackFullscreen);
   $('#fullscreen').setAttribute('aria-pressed', String(fullscreen));
   $('#fullscreen').setAttribute('aria-label', fullscreen ? 'Exit full screen' : 'Full screen');
   $('#fullscreen').title = fullscreen ? 'Exit full screen' : 'Full screen';
-  setDockAutoHide(Boolean(activeBook && fullscreen && settings.autoHideDocks && !hasReturnLocation && !temporaryAudioVisible));
+  setDockAutoHide(Boolean(activeBook && fullscreen && settings.autoHideDocks && !hasReturnLocation && !temporaryAudioVisible), alreadyIdle === true);
 }
 
 async function toggleFullscreen() {
