@@ -54,7 +54,7 @@ export function audiobookshelfSettings() {
         const next = await api('/api/settings/audiobookshelf'); if (version !== epoch) return;
         config = next; $('#abs-connection').hidden = !config.configurable; $('#abs-demo-note').hidden = config.configurable;
         if (config.managed) $('#abs-demo-note').textContent = 'The administrator manages their Audiobookshelf connection. Your private books and listening progress are not exported through their account.';
-        url.value = config.baseUrl; key.value = ''; removeKey.refresh(config); $('#abs-auto-export').checked = config.autoExport !== false; $('#abs-auto-link').checked = config.autoLink !== false;
+        url.value = config.baseUrl; key.value = ''; removeKey.refresh(config); $('#abs-auto-export').checked = config.autoExport === true; $('#abs-auto-link').checked = config.autoLink === true;
         key.placeholder = config.hasKey ? 'Saved key' : 'Audiobookshelf API key';
         if (config.connected) void loadLibraries(version).catch((error) => { if (version === epoch) message('#abs-settings-status', error.message); });
         else { library.replaceChildren(); folder.replaceChildren(); library.disabled = folder.disabled = true; }
@@ -81,7 +81,7 @@ export function audiobookshelfSettings() {
     const body = draft();
     const ordered = (value) => JSON.stringify(Object.entries(value || {}).sort(([a], [b]) => a.localeCompare(b)));
     const changed = body.baseUrl !== config.baseUrl || body.apiKey || body.libraryId !== config.libraryId
-      || body.folderId !== config.folderId || body.autoExport !== (config.autoExport !== false) || body.autoLink !== (config.autoLink !== false) || ordered(body.categoryDestinations) !== ordered(config.categoryDestinations);
+      || body.folderId !== config.folderId || body.autoExport !== (config.autoExport === true) || body.autoLink !== (config.autoLink === true) || ordered(body.categoryDestinations) !== ordered(config.categoryDestinations);
     if (!changed && !force) return;
     const version = ++epoch;
     const next = await api('/api/settings/audiobookshelf', { method: 'PUT', body });
@@ -106,6 +106,22 @@ export function audiobookshelfBook({ book, changed }) {
   const library = $('#abs-book-library'), items = $('#abs-book-item'), recording = $('#abs-book-recording');
   const exportLibrary = $('#abs-export-library'), exportFolder = $('#abs-export-folder');
   let exportChoices = [], mappedExport = false;
+  const upload = $('#abs-book-upload'), progress = $('#abs-book-progress'), saveBook = $('#abs-book-save');
+  function lockOptions(locked) { upload.disabled = progress.disabled = saveBook.disabled = locked; }
+  saveBook.addEventListener('click', async () => {
+    if (!book()) return;
+    const version = epoch;
+    lockOptions(true); message('#abs-options-status', 'Saving…');
+    try {
+      await api(`/api/books/${book().id}/audiobookshelf/options`, { method: 'PUT', body: { upload: upload.value, progress: progress.value } });
+      if (version !== epoch) return;
+      message('#abs-options-status', 'Options saved for this book.');
+      error(''); await status(version);
+    } catch (cause) { if (version === epoch) message('#abs-options-status', cause.message); }
+    finally { if (version === epoch) lockOptions(false); }
+  });
+  for (const choice of [upload, progress]) choice.addEventListener('change', () => message('#abs-options-status', 'Unsaved changes'));
+
   function updateExport() {
     const lib = exportChoices.find((item) => item.id === exportLibrary.value), folder = lib?.folders?.find((item) => item.id === exportFolder.value);
     $('#abs-export').disabled = !recording.options.length || !folder;
@@ -136,13 +152,18 @@ export function audiobookshelfBook({ book, changed }) {
       const job = result.jobs.at(-1);
       if (result.automaticExportNotice && (!job || !['queued', 'running', 'syncing', 'linking', 'awaiting_confirmation'].includes(job.state))) error(result.automaticExportNotice);
       else if (job) error(job.error || job.notice || ({ queued: 'Transfer queued…', running: 'Transferring files between your servers…', syncing: 'Preparing and aligning the imported audio…', linking: 'Waiting for Audiobookshelf to index and link the export…', awaiting_confirmation: 'Open Processes to approve replacing the current Langy audio.' })[job.state] || job.state);
+      else error('');
       if (job && ['queued', 'running', 'syncing', 'linking'].includes(job.state)) timer = setTimeout(() => void status(version), 2500);
       if (job?.state === 'ready' && current !== job.id) { current = job.id; await changed(); window.dispatchEvent(new CustomEvent('langy-audio-updated', { detail: { book: book().id } })); }
     } catch (cause) { if (version === epoch) error(cause.message); }
   }
   async function show() {
     const version = ++epoch; clearTimeout(timer); current = null; $('#abs-book-tools').hidden = true; error('');
-    if (!book()) return;
+    if (!book() || book().canEdit === false) return;
+    lockOptions(true); message('#abs-options-status');
+    $('#abs-same-recording').checked = false;
+    for (const select of [items, library, recording, exportLibrary, exportFolder]) select.replaceChildren();
+    $('#abs-more-items').hidden = true; $('#abs-export-destination').textContent = '';
     try {
       const config = await api('/api/settings/audiobookshelf');
       if (version !== epoch || !config.connected) return;
@@ -150,7 +171,15 @@ export function audiobookshelfBook({ book, changed }) {
       library.disabled = recording.disabled = exportLibrary.disabled = exportFolder.disabled = true;
       $('#abs-link').disabled = $('#abs-import').disabled = $('#abs-export').disabled = true;
       error('Loading Audiobookshelf choices…');
-      const [choices, audio, state] = await Promise.all([api('/api/audiobookshelf/libraries'), api(`/api/books/${book().id}/narration`), api(`/api/books/${book().id}/audiobookshelf`)]);
+      // Options live in Langy and remain editable when the remote catalog is offline.
+      const state = await api(`/api/books/${book().id}/audiobookshelf`);
+      if (version !== epoch) return;
+      for (const [select, name, fallback] of [[upload, 'upload', config.autoExport], [progress, 'progress', config.autoLink]]) {
+        select.options[0].textContent = fallback ? 'Default (on)' : 'Default (off)';
+        select.value = state.options?.[name] || 'default';
+      }
+      lockOptions(false);
+      const [choices, audio] = await Promise.all([api('/api/audiobookshelf/libraries'), api(`/api/books/${book().id}/narration`)]);
       if (version !== epoch) return;
       library.disabled = recording.disabled = exportLibrary.disabled = false; $('#abs-import').disabled = false;
       library.replaceChildren(...choices.libraries.map((item) => new Option(item.name, item.id)));
@@ -179,7 +208,7 @@ export function audiobookshelfBook({ book, changed }) {
       await api(`/api/books/${book().id}/audiobookshelf/${action}`, { method: 'POST', body: { recording: recording.value, item: items.value, sameRecording: $('#abs-same-recording').checked,
         ...(action === 'export' ? { destination: { libraryId: exportLibrary.value, folderId: exportFolder.value } } : {}) } });
       if (version !== epoch) return;
-      if (action === 'link') { toast('Recording linked to Audiobookshelf'); error('Listening positions will sync when you use this recording in Langy.'); }
+      if (action === 'link') { progress.value = 'on'; toast('Recording linked to Audiobookshelf'); error('Listening positions will sync when you use this recording in Langy.'); }
       else await status(version);
     } catch (cause) { if (version === epoch) error(cause.message); }
     finally { if (version === epoch) { event.target.disabled = false; if (action === 'export') updateExport(); } }
