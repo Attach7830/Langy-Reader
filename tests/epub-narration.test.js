@@ -268,4 +268,15 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   const restoredAudio = await ready(learning.queueBook(book).id);
   assert.notEqual(restoredAudio.id, recording.id);
   assert.deepEqual(spoken, [citation]);
+
+  const outside = { ...changes, revision: learning.epubAudioText(book, 'epub:0').revision, patterns: ['outside(number)'] };
+  learning.saveEpubAudioText(book, outside);
+  assert.equal((await analyzed()).counts.words, 6);
+  spoken.length = aligned.length = 0;
+  const ordinary = await ready(learning.queueBook(book).id);
+  assert.notEqual(ordinary.id, recording.id);
+  assert.deepEqual(spoken, ['Read books [12] this year[9].']);
+  assert.deepEqual(aligned[0].words, ['Read', 'books', '12', 'this', 'year', '9']);
+  const hidden = learning.unit(book, 'epub:0', ordinary.id).audio.timings.filter((word) => word.start === null);
+  assert.deepEqual(hidden.map((word) => word.from), [citation.indexOf('12')]);
 });

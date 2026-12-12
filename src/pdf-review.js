@@ -67,7 +67,7 @@ export function reviewPdfText({ saved }) {
     undo.disabled = text.disabled || !history.canUndo;
     redo.disabled = text.disabled || !history.canRedo;
     removeLatin.disabled = text.disabled || text.value.search(cleanupPatterns.latin) === -1;
-    removeNumerals.disabled = text.disabled || text.value.search(cleanupPatterns.numerals) === -1;
+    removeNumerals.disabled = text.disabled || patterns.selective || text.value.search(cleanupPatterns.numerals) === -1;
     removeSymbols.disabled = text.disabled || text.value.search(cleanupPatterns.symbols) === -1;
   }
 
@@ -164,7 +164,8 @@ export function reviewPdfText({ saved }) {
   function removeCharacters(...cleanup) {
     const { value, selectionStart, selectionEnd, selectionDirection } = text;
     // Keep matched references intact so stripping brackets can't expose their digits.
-    const matches = patterns.matches(value);
+    if (patterns.selective) cleanup = cleanup.filter((kind) => kind !== 'numerals');
+    const matches = patterns.cleanupRanges(value);
     function filtered(prefix) {
       let result = '', start = 0;
       for (const [from, to] of matches) {

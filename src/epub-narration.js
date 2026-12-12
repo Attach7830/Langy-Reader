@@ -10,7 +10,10 @@ export function epubNarrationEditor({ saved }) {
   const cleanupButtons = form.querySelectorAll('[data-epub-cleanup]');
   const preview = $('#epub-narration-preview'), previewText = $('.epub-narration-preview-text', preview);
   const previewEmpty = $('#epub-narration-preview-empty');
-  const patterns = exclusionPatterns(form, render);
+  const patterns = exclusionPatterns(form, () => {
+    if (patterns.selective) session.cleanup = session.cleanup.filter((kind) => kind !== 'numerals');
+    render();
+  });
   let session, poll;
 
   function controls() {
@@ -28,7 +31,8 @@ export function epubNarrationEditor({ saved }) {
     exclude.disabled = text.disabled || text.selectionStart === text.selectionEnd;
     for (const button of summary.querySelectorAll('button')) button.disabled = text.disabled;
     for (const button of cleanupButtons) {
-      button.disabled = !ready || !chosen;
+      const allNumbers = button.dataset.epubCleanup === 'numerals';
+      button.disabled = !ready || !chosen || (allNumbers && patterns.selective && !cleanup.includes('numerals'));
       button.setAttribute('aria-pressed', String(cleanup.includes(button.dataset.epubCleanup)));
     }
   }

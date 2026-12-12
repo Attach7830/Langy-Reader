@@ -210,5 +210,15 @@ test('PDF review drives vocabulary and generated audio on the original pages, wi
   reopened.savePdfReview(book, { ...changes, revision: filtered.revision, patterns: [], edits: [] });
   await waitFor(() => reopened.info(book).state === 'ready');
   assert.deepEqual(reopened.epubText(book).pages.map(({ text }) => text), edits.map(({ text }) => text));
+  const rules = ['outside(number)', '(number)'];
+  reopened.savePdfReview(book, { ...changes, revision: reopened.pdfReview(book, 2).revision, patterns: rules,
+    edits: [{ page: 4, text: 'More (2) stories [7].' }] });
+  await waitFor(() => reopened.info(book).state === 'ready');
+  assert.deepEqual(reopened.epubText(book).pages.map(({ text }) => text), ['Read books [12] today.', 'More stories [7].']);
+  assert.deepEqual(reopened.pdfReview(book, 2).patterns, rules);
+  spoken.length = 0;
+  const plain = reopened.queueBook(book);
+  await waitFor(() => reopened.narration(book, plain.id).audio.state === 'ready');
+  assert.deepEqual(spoken, ['Read books [12] today.', 'More stories [7].']);
   assert.deepEqual(await readFile(library.filePath(book)), bytes);
 });

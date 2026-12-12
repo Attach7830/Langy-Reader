@@ -5,34 +5,46 @@ export function exclusionPatterns(form, changed) {
   const host = $('.exclusion-patterns', form);
   host.replaceChildren(document.importNode($('#exclusion-pattern-tools').content, true));
   const field = $('textarea', host), count = $('.pattern-count', host), error = $('.form-error', host);
-  const presets = host.querySelectorAll('button');
+  const samples = $('.pattern-samples', host), choices = [...host.querySelectorAll('input')];
   let patterns = [], match = patternMatcher([]);
   function read() {
     const values = normalizePatterns(field.value.split('\n').filter((line) => line.trim()));
     error.hidden = Boolean(values);
     patterns = values || [];
     match = patternMatcher(patterns);
-    for (const button of presets) button.setAttribute('aria-pressed', String(patterns.includes(button.textContent)));
+    for (const choice of choices) choice.checked = patterns.some((line) => line.toLowerCase() === choice.value);
   }
   field.addEventListener('input', () => { read(); changed(); });
-  for (const button of presets) button.addEventListener('click', () => {
-    const choice = button.textContent;
-    field.value = (patterns.includes(choice) ? patterns.filter((value) => value !== choice) : [...patterns, choice]).join('\n');
+  for (const choice of choices) choice.addEventListener('change', () => {
+    const lines = patterns.filter((line) => line.toLowerCase() !== choice.value);
+    if (choice.checked) lines.push(choice.value);
+    field.value = lines.join('\n');
     read(); changed();
   });
   return {
-    set(values = []) { field.value = values.join('\n'); read(); count.hidden = true; },
+    set(values = []) { field.value = values.join('\n'); read(); count.hidden = samples.hidden = true; },
     enable(ready) {
       field.disabled = !ready;
-      for (const button of presets) button.disabled = !ready || !error.hidden;
+      for (const choice of choices) choice.disabled = !ready || !error.hidden || (!choice.checked && patterns.length >= 20);
     },
-    matches(text) { return match(text); },
+    get selective() { return choices.some((choice) => choice.checked); },
+    cleanupRanges(text) {
+      // PDF symbol cleanup edits the transcript. Keep reference delimiters so
+      // the outside-number rule still recognizes the unselected references.
+      return this.selective ? patternMatcher([...patterns, '(number)', '[number]'])(text) : match(text);
+    },
     get valid() { return error.hidden; },
     get values() { return patterns; },
     preview(text) {
       const matches = match(text);
       count.hidden = !patterns.length;
       $('span', count).textContent = String(matches.length);
+      samples.hidden = !matches.length;
+      samples.replaceChildren(...matches.slice(0, 5).map(([from, to]) => {
+        const sample = document.createElement('del');
+        sample.textContent = text.slice(from, to);
+        return sample;
+      }));
       return withoutMatches(text, matches);
     },
   };

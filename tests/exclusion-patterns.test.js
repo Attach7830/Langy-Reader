@@ -20,3 +20,23 @@ test('patterns are bounded, deduplicated and cleared without changing unfiltered
   for (const input of [null, ['x'.repeat(101)], ['a\nb'], [123], Array(21).fill('x')]) assert.equal(normalizePatterns(input), null);
   assert.equal(withoutMatches('  12 [12]  ', []), '  12 [12]  ');
 });
+
+test('all eight combinations of numeric references and ordinary numbers work independently', () => {
+  const rules = ['(number)', '[number]', 'outside(number)'];
+  const source = 'One (12) two [12] three 12.';
+  for (let flags = 0; flags < 8; flags++) {
+    const match = patternMatcher(rules.filter((_, i) => flags & (1 << i)));
+    const expected = ['One', !(flags & 1) && '(12)', 'two', !(flags & 2) && '[12]', 'three', !(flags & 4) && '12'].filter(Boolean).join(' ') + '.';
+    assert.equal(withoutMatches(source, match(source)), expected);
+  }
+});
+
+test('outside numbers respect nested citations, OCR spacing, Unicode and overlapping formulas', () => {
+  const source = 'Page 12 of 35 (see [4] and 8) [2–3] 【５】 （ ６ ） ［ ٤ ］ 14.5 and 20,000.';
+  const onlyOutside = patternMatcher(['outside(number)']);
+  assert.deepEqual(onlyOutside(source).map(([a,b]) => source.slice(a,b)), ['12','35','14.5','20,000']);
+  const mixed = patternMatcher(['outside(number)', 'Page number of number', '[number]', '(number)', '[number–number]']);
+  assert.equal(withoutMatches(source, mixed(source)), '(see and 8) and.');
+  assert.equal(withoutMatches('[orphan 12 (3) and 4', onlyOutside('[orphan 12 (3) and 4')), '[orphan (3) and');
+  assert.deepEqual(patternMatcher(['outside(number)'])('Read ٢ 【4】 and （5）.'), [[5,6]]);
+});

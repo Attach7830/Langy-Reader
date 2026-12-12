@@ -922,14 +922,16 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
   </dialog>
   <script type="module" src="/src/entry.js"></script>
   <template id="exclusion-pattern-tools">
-    <label class="field">Exclude patterns<textarea rows="2" maxlength="2020" placeholder="[number]" spellcheck="false" autocapitalize="off" data-user-content></textarea></label>
-    <div class="epub-narration-actions" data-user-content>
-      <button type="button" class="button secondary small" aria-pressed="false">[number]</button>
-      <button type="button" class="button secondary small" aria-pressed="false">(number)</button>
-      <button type="button" class="button secondary small" aria-pressed="false">【number】</button>
-    </div>
-    <p class="field-note">Use one pattern per line. In [number], the brackets are literal. It skips [12] and keeps 12.</p>
+    <fieldset class="number-rules">
+      <legend>Find and delete</legend>
+      <label class="checkbox-row"><input type="checkbox" value="(number)"> In parentheses <code>(12)</code></label>
+      <label class="checkbox-row"><input type="checkbox" value="[number]"> In brackets <code>[12]</code></label>
+      <label class="checkbox-row"><input type="checkbox" value="outside(number)"> Outside parentheses and brackets <code>12</code></label>
+    </fieldset>
+    <label class="field">Delete the following patterns<textarea rows="3" maxlength="2020" placeholder="Page number" spellcheck="false" autocapitalize="off" data-user-content></textarea></label>
+    <p class="field-note">Choose above or type one formula per line. Use number for digits. For example, [number–number] deletes [3–7].</p>
     <p class="field-note pattern-count" role="status" hidden>Matches in this preview · <span></span></p>
+    <div class="pattern-samples" data-user-content hidden></div>
     <p class="form-error" role="alert" hidden>Use up to 20 exclusion patterns of 100 characters each.</p>
   </template>
   <dialog class="modal epub-narration-dialog" id="epub-narration-dialog" aria-labelledby="epub-narration-title">
@@ -948,7 +950,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <fieldset class="epub-narration-cleanup">
             <legend>Clean up selected sections</legend>
             <div class="epub-narration-actions">
-              <button class="button secondary small" type="button" data-epub-cleanup="numerals" aria-pressed="false" disabled>Remove numerals</button>
+              <button class="button secondary small" type="button" data-epub-cleanup="numerals" aria-pressed="false" disabled>Remove all numerals</button>
               <button class="button secondary small" type="button" data-epub-cleanup="latin" aria-pressed="false" disabled>Remove Latin characters</button>
               <button class="button secondary small" type="button" data-epub-cleanup="symbols" aria-pressed="false" title="Remove parentheses, brackets and symbols. Keep basic punctuation." disabled>Remove symbols</button>
             </div>
@@ -1011,7 +1013,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
               <button class="button quiet small" id="pdf-review-redo" type="button" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" disabled>Redo</button>
               <button class="button quiet small" id="pdf-review-original" type="button">Use extracted text</button>
               <button class="button secondary small" id="pdf-review-remove-latin" type="button" disabled>Remove Latin characters</button>
-              <button class="button secondary small" id="pdf-review-remove-numerals" type="button" disabled>Remove numerals</button>
+              <button class="button secondary small" id="pdf-review-remove-numerals" type="button" disabled>Remove all numerals</button>
               <button class="button secondary small" id="pdf-review-remove-symbols" type="button" title="Remove parentheses, brackets and symbols from this page" disabled>Remove symbols</button>
             </div>
             <label class="field">Text for EPUB, audio and vocabulary <textarea name="text" rows="14" dir="auto" spellcheck="false"></textarea></label>
