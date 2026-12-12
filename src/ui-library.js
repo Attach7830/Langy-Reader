@@ -46,9 +46,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     rail.hidden = collapsed;
     railOption.checked = !collapsed;
     railToggle.setAttribute('aria-expanded', String(!collapsed));
-    railToggle.title = collapsed ? 'Show sidebar' : 'Hide sidebar';
-    railToggle.setAttribute('aria-label', railToggle.title);
-    railToggle.querySelector('span').textContent = railToggle.title;
+    railToggle.setAttribute('aria-label', collapsed ? 'Show sidebar' : 'Hide sidebar');
     if (save) {
       try { localStorage.setItem(railKey, String(collapsed)); } catch { /* Keep the in-memory choice. */ }
     }
