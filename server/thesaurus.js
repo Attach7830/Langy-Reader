@@ -64,17 +64,14 @@ export function openThesaurus() {
     const code = dictionaryLanguage(language);
     const key = wordKey(word, code);
     let rows = sensesFor(code, key);
-    const contextualLemma = typeof body.lemma === 'string' ? body.lemma.trim().slice(0, 100) : '';
-    if (contextualLemma && wordKey(contextualLemma, code) !== key) {
-      const contextualRows = sensesFor(code, wordKey(contextualLemma, code));
+    const contextualLemma = typeof body.lemma === 'string' ? wordKey(body.lemma.trim().slice(0, 100), code) : '';
+    // A note for the exact form can already have the right lemma and agreement.
+    if (contextualLemma && contextualLemma !== key && !rows.some(row => row.lemma === contextualLemma)) {
+      const contextualRows = sensesFor(code, contextualLemma);
       if (contextualRows.length) rows = contextualRows;
     }
     if (!rows.length && !db && !wiki) return missing('The local synonym dictionaries are unavailable.');
     if (!rows.length && !languages.has(code)) return missing('No local dictionary entries for this language.');
-    if (!rows.length) {
-      const detected = typeof body.lemma === 'string' ? body.lemma.trim().slice(0, 100) : '';
-      if (detected && wordKey(detected, code) !== key) rows = sensesFor(code, wordKey(detected, code));
-    }
     if (!rows.length) {
       const forms = wikiForms?.all(code, key) ?? [];
       rows = forms.flatMap(({ lemma, pos }) => sensesFor(code, lemma, pos));

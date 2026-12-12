@@ -136,9 +136,10 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
     const useContextHelp = dictionary && synonymContextHelp === true;
     const context = dictionary && !useContextHelp ? '' : getContext(item);
     const target = mode === 'translation' ? translationLanguage : language;
-    const key = JSON.stringify([mode, language, target, item.word, context, mandarin]);
-    const label = mode === 'translation' ? `${languageName(target)} translation` : modes[mode];
     const detected = lemmaAt(item.node, item.index);
+    const pos = detected?.pos;
+    const key = JSON.stringify([mode, language, target, item.word, context, mandarin, detected?.lemma, pos]);
+    const label = mode === 'translation' ? `${languageName(target)} translation` : modes[mode];
     lemmaLabel.textContent = detected?.lemmaUncertain && detected.lemmaCandidates?.length
       ? `Possible lemmas · ${detected.lemmaCandidates.join(' / ')}`
       : detected?.lemma ? `Lemma · ${detected.lemma}` : '';
@@ -159,7 +160,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
       const title = result.status === 'context' ? 'AI context explanation'
         : result.senses?.every((sense) => sense.readingNote) ? 'Reading note'
         : result.status === 'meaning' ? 'Dictionary meaning' : label;
-      hint.textContent = result.lemma ? `${title} · ${result.lemma}` : title;
+      hint.textContent = result.lemma && result.lemma !== detected?.lemma ? `${title} · ${result.lemma}` : title;
       if (result.senses?.length) {
         const senses = result.senses;
         const renderSense = (index) => {
@@ -196,7 +197,8 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
     controller = lookup;
     const askWord = (task, passage) => request('/api/ai/word', {
       method: 'POST', signal: lookup.signal,
-      body: { mode: task, language, translationLanguage, word: item.resolvedWord || item.word, context: passage, lemma: detected?.lemma },
+      body: { mode: task, language, translationLanguage, word: item.resolvedWord || item.word, context: passage,
+        lemma: detected?.lemma, pos: task === 'context' || task === 'definition' ? pos : undefined },
     });
     let checkingContext = false;
     try {
@@ -234,7 +236,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
     } catch (error) {
       if (active === item && error.name !== 'AbortError') {
         display({
-          text: checkingContext ? 'No dictionary entry. AI explanation unavailable.' : error.message,
+          text: checkingContext && !error.status ? 'No dictionary entry. AI explanation unavailable.' : error.message,
           language: 'en',
         });
       }

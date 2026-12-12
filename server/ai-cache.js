@@ -33,7 +33,9 @@ export function openAICache(dir, { policy, identity }) {
     const visitor = context.getStore(), scope = policy(visitor);
     if (!scope?.enabled || scope.expires != null && scope.expires <= Date.now()) return ai[name](...source, signal);
     const model = identity(), epoch = epochs.get(scope.owner) || 0;
-    const key = createHash('sha256').update(canonical([version, model, name, source])).digest('hex');
+    // Refresh the old circular explanations without discarding translations or other saved work.
+    const revision = name === 'word' && ['definition', 'context'].includes(source[0]?.mode) ? 'word-gloss-2' : version;
+    const key = createHash('sha256').update(canonical([revision, model, name, source])).digest('hex');
     prune();
     const row = db.prepare('SELECT json FROM responses WHERE owner=? AND key=?').get(scope.owner, key);
     if (row) { try { return JSON.parse(row.json); } catch { db.prepare('DELETE FROM responses WHERE owner=? AND key=?').run(scope.owner, key); } }

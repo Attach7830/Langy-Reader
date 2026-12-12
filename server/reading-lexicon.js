@@ -1,6 +1,14 @@
 // Short reading notes and regional equivalents written for Langy from the cited sources.
 const notes = [
   {
+    language: 'pt', lemma: 'inchado',
+    forms: { inchado: ['mais cheio'], inchada: ['mais cheia'], inchados: ['mais cheios'], inchadas: ['mais cheias'] },
+    label: 'Que ganhou volume. Uma fruta pode ficar assim antes de amadurecer.',
+    source: 'Nota de leitura · Priberam',
+    url: 'https://dicionario.priberam.org/inchado',
+    readingNote: true,
+  },
+  {
     lemma: 'tiliche',
     forms: { tiliche: ['trasto', 'cachivache'], tiliches: ['trastos', 'cachivaches'] },
     label: 'Pertenencias viejas o de poco valor.',
@@ -24,11 +32,11 @@ const notes = [
   },
 ];
 
-const spanishNotes = new Map(notes.flatMap(({ lemma, forms, ...note }) => Object.entries(forms).map(([word, terms]) => [
-  word, { ...note, lemma, terms, labelLanguage: 'es' },
+const byForm = new Map(notes.flatMap(({ language = 'es', lemma, forms, ...note }) => Object.entries(forms).map(([word, terms]) => [
+  language + ':' + word, { ...note, lemma, terms, labelLanguage: language },
 ])));
 
 export function readingNotes(language, word) {
-  const note = language === 'es' && spanishNotes.get(word);
+  const note = byForm.get(language + ':' + word);
   return note ? [note] : [];
 }
