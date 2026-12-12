@@ -909,6 +909,24 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       return result;
     },
     textProcesses: () => [...textJobs].map(([book, job]) => ({ book, state: job.state, error: job.error?.message || null })),
+    translationSections(book) {
+      if (!indexed(book)) {
+        ensure(book);
+        throw new RequestError(409, 'Wait for text indexing to finish. Scanned PDFs need OCR first.');
+      }
+      const selection = selectionForAnalysis(book);
+      if (selection?.error) throw new RequestError(409, selection.error);
+      const rows = db.prepare('SELECT key,text,languages,speechBlocks FROM chapters WHERE book=? ORDER BY ordinal').all(book.id);
+      return rows.filter(row => !selection || selection.included.has(row.key)).map(row => {
+        const parts = selectedTextParts(row, book.language, selection?.included.get(row.key));
+        return Array.from(parts, part => {
+          // The offsets refer to the original text. Edited ranges have their own boundaries.
+          if (part.sourceOffset) return part.text;
+          const breaks = JSON.parse(row.speechBlocks || '[]').map(block => block.from).filter(offset => offset > 0);
+          return [0, ...breaks].map((start, i) => part.text.slice(start, breaks[i]).trim()).join('\n\n');
+        }).join('\n\n').trim();
+      }).filter(Boolean);
+    },
     textSections(book, { original = false } = {}) {
       const rows = db.prepare('SELECT key,ordinal,title,text,digest,tokens,languages,pdfSourceText FROM chapters WHERE book=? ORDER BY ordinal').all(book.id);
       if (!rows.length) throw new RequestError(409, 'Wait for this book’s text to finish indexing.');

@@ -3,6 +3,7 @@ import { $, api, bookFormatLabel, drawIcons, element, icon, message, toast } fro
 import { languageName } from './settings.js';
 import { parseLanguage } from './languages.js';
 import { bytes, refreshStorage, showStorage } from './storage.js';
+import { translationPanel } from './ui-translation.js';
 import { audioTools, audioChanged } from './ui-audio-tools.js';
 import { bookLanguagePicker } from './book-languages.js';
 import { librarySelection } from './library-selection.js';
@@ -78,6 +79,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const folderABS = folderAudiobookshelf();
   $('#category-dialog').addEventListener('close', () => folderABS.cancel());
   const learningDialog = $('#learning-dialog');
+  const translation = translationPanel(learningDialog, refresh);
   const pdfReview = reviewPdfText({ saved(book) {
     toast('PDF review saved.');
     void showLearning(book, { textChanged: true });
@@ -590,6 +592,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     } };
     audioUI.reset();
     learningBook = book;
+    translation.show(book, !snapshot.demo && !safeMode && book.canEdit !== false);
     $('#review-pdf-text').hidden = !editablePdf(book);
     $('#edit-epub-narration').hidden = snapshot.demo || book.format !== 'epub' || book.canEdit === false;
     const timing = $('#adjust-audio-timing');

@@ -593,6 +593,12 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
 .pdf-jump { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
 .pdf-jump + .toc-list { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 12px; }
 .settings-fields { display: grid; gap: 14px; }
+#book-translation { border-block: 1px solid var(--border); margin: 1rem 0; padding: .8rem 0; }
+#book-translation summary { font-weight: 700; cursor: pointer; }
+#translation-options { margin-top: .8rem; }
+#translation-sample p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3rem 0 1rem; }
+#translation-sample h4 { margin: 0; }
+#translation-status:empty { display: none; }
 .book-learning { display: block; margin-top: 7px; }
 .book-learning .button { min-height: 28px; padding: 3px 5px; font-size: 12px; }
 .book-word-count { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }

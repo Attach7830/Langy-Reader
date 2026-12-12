@@ -1025,7 +1025,7 @@ try {
   startup.report({ label: location.hash.startsWith('#read/') ? 'Opening your book…' : 'Preparing your library…' });
   await route();
   startup.finish();
-  if (!snapshot.demo) yearReviews();
+  if (!snapshot.demo) yearReviews({ safeMode });
 } catch (error) {
   startup.fail(error);
   message('#library-error', error.message);

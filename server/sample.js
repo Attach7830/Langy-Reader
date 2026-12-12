@@ -34,7 +34,11 @@ const chapters = [
 
 const xml = (value) => value.replace(/[&<>"']/gu, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[character]);
 
-export async function sampleBook({ id = 'coffee', title = 'El café de la esquina', language = 'es', chapters: sections = chapters } = {}) {
+export function sampleBook({ id = 'coffee', title = 'El café de la esquina', language = 'es', chapters: sections = chapters } = {}) {
+  return textEpub({ id: 'sample:' + id, title, language, chapters: sections, sample: true });
+}
+
+export async function textEpub({ id, title, language, author, chapters: sections, sample = false }) {
   const zip = new JSZip();
   zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
   zip.file('META-INF/container.xml', `<?xml version="1.0" encoding="UTF-8"?>
@@ -44,9 +48,10 @@ export async function sampleBook({ id = 'coffee', title = 'El café de la esquin
   zip.file('book/package.opf', `<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="uid" version="3.0" xml:lang="${language}">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:identifier id="uid">urn:langy:sample:${id}</dc:identifier>
+    <dc:identifier id="uid">urn:langy:${xml(id)}</dc:identifier>
     <dc:title>${xml(title)}</dc:title><dc:language>${language}</dc:language>
-    <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
+    ${author ? `<dc:creator>${xml(author)}</dc:creator>` : ''}
+    <meta property="dcterms:modified">${sample ? '2026-01-01T00:00:00Z' : new Date().toISOString().split('.')[0] + 'Z'}</meta>
   </metadata>
   <manifest>
     <item id="toc" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
@@ -63,7 +68,7 @@ ${sections.map((chapter, i) => `<li><a href="c${i}.xhtml">${xml(chapter.title)}<
     zip.file(`book/c${i}.xhtml`, `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${language}" lang="${language}">
 <head><title>${xml(title)}</title></head><body>
-<p class="sample-chapter">${language.startsWith('zh') ? `第${i + 1}章` : `${language === 'es' ? 'Capítulo' : 'Chapter'} ${i + 1}`}</p><h1>${xml(title)}</h1>
+${sample ? `<p class="sample-chapter">${language.startsWith('zh') ? `第${i + 1}章` : `${language === 'es' ? 'Capítulo' : 'Chapter'} ${i + 1}`}</p><h1>${xml(title)}</h1>` : ''}
 ${paragraphs.map((text) => `<p>${xml(text)}</p>`).join('\n')}
 </body></html>`);
   });

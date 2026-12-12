@@ -18,6 +18,7 @@ import { openFonts, fontUploadLimit } from './fonts.js';
 import { openAIProfiles } from './ai-profiles.js';
 import { openAISettings } from './ai.js';
 import { openUsagePolicy } from './usage-policy.js';
+import { openTranslations } from './translations.js';
 import { openProcesses } from './processes.js';
 import { lookupArchiveTitle } from './archive-title.js';
 import { openProcessScheduler } from './process-scheduler.js';
@@ -117,7 +118,8 @@ const ocr = await openPDFOCR(dir, { library, demo, scheduler, onImport: (book) =
 const audiobookshelf = await openAudiobookshelf(dir, { library, learning, demo, scheduler });
 const kavita = await openKavita(dir, { demo });
 const webImports = await openBookImports(dir,{library,demo,scheduler,connector:kavita,reserveStorage,visitorForOwner:accounts.visitorForOwner,activeOwner:(owner)=>demo||accounts.policyForOwner(owner).active,onImport:(book,details)=>scheduler.outside(()=>{learning.ensure(library.getBook(book.id));learning.scheduleAudiobook(library.getBook(book.id),details);})});
-const processes = openProcesses(dir, { accounts, library, webImports, archive, discovery, learning, demo, account: readingAccount, scheduler });
+const translations = demo ? null : openTranslations(dir, { accounts, library, learning, scheduler });
+const processes = openProcesses(dir, { translations, accounts, library, webImports, archive, discovery, learning, demo, account: readingAccount, scheduler });
 scheduler.resume();
 const uploadLimit = limits?.upload ?? maxUpload;
 const upload = multer({ dest: library.uploads, limits: { fileSize: uploadLimit, files: 1, fields: 13, fieldSize: 4096 } });
@@ -279,6 +281,25 @@ app.patch('/api/settings/reader', (req, res) => {
   if (!result.conflict && result.preferences.cacheAI === false) aiCache.clear(req.visitor);
   res.status(result.conflict ? 409 : 200).json(result);
 });
+if (translations) {
+  app.get('/api/settings/translation', (req, res) => res.json(translations.settings(isAdministrator(req))));
+  app.put('/api/settings/translation', (req, res) => {
+    if (!isAdministrator(req)) throw new RequestError(403, 'Only the administrator can configure book translation.');
+    res.json(translations.save(req.body ?? {}));
+  });
+  const source = req => {
+    const book = library.getBook(req.params.id, req.visitor);
+    if (!book.canEdit) throw new RequestError(403, 'Only the owner can translate this book.');
+    return book;
+  };
+  app.get('/api/books/:id/translation', (req, res) => res.json(translations.status(source(req))));
+  app.post('/api/books/:id/translation', (req, res) => res.status(202).json(translations.queue(source(req), req.body ?? {})));
+  app.post('/api/books/:id/translation/preview', async (req, res) => {
+    const controller = new AbortController();
+    res.on('close', () => controller.abort());
+    res.json(await translations.preview(source(req), req.body ?? {}, controller.signal));
+  });
+}
 app.get('/api/settings/covers',(req,res)=>{const config=covers.settings();res.json(accounts.enabled&&!isAdministrator(req)?{configurable:false,hasGoogleKey:config.hasGoogleKey,amazonConnected:config.amazonConnected}:config);});
 app.put('/api/settings/covers',async(req,res)=>res.json(await covers.save(req.body ?? {})));
 app.post('/api/covers/search',async(req,res)=>res.json(await covers.search(req.body ?? {},req.visitor?.id||'')));
@@ -413,7 +434,10 @@ app.get('/api/storage', async (req, res) => res.json(await storageFor(req.visito
 app.get('/api/proficiency', (req,res)=>res.json(proficiency.summary(req.visitor, reviews.zoneFor(req.visitor))));
 app.put('/api/proficiency', (req,res)=>res.json(proficiency.save(req.body ?? {},req.visitor,reviews.zoneFor(req.visitor))));
 app.get('/api/proficiency/reviews', async (req,res) => {
-  res.set('Cache-Control','private, no-store').json(await reviews.archive(req.visitor,req.query.zone));
+  res.set('Cache-Control','private, no-store').json(await reviews.catalogue(req.visitor,req.query.zone));
+});
+if (!demo) app.post('/api/proficiency/reviews/preview', async (req,res) => {
+  res.json(await reviews.catalogue(req.visitor, req.body?.zone, true));
 });
 app.get('/api/proficiency/reviews/:year/languages', (req,res) => {
   const { year } = req.params;
@@ -486,6 +510,7 @@ app.delete('/api/processes/:id', async (req,res) => {
   if (['web-import','conversion','kavita-import'].includes(job.kind)) webImports.cancel(id,req.visitor);
   else if (job.kind === 'archive') archive.cancel(id,req.visitor);
   else if (job.kind === 'discovery') discovery.cancel(req.visitor);
+  else if (job.kind === 'translation') translations.cancel(book, id);
   else if (job.kind === 'ocr') ocr.cancel(book,id);
   else if (job.kind === 'audiobookshelf') { if (!usesOwnerAudiobookshelf(req)) throw new RequestError(403,'This Audiobookshelf connection belongs to the instance owner.'); audiobookshelf.cancel(book,id); }
   else if (job.kind === 'ivoox') learning.ivoox.cancel(book);
@@ -622,6 +647,7 @@ app.get('/api/archive/search', (req, res) => {
 });
 app.delete('/api/books/:id', async (req, res) => {
   await library.removeBook(req.params.id, req.visitor);
+  translations?.forget(req.params.id);
   await learning.remove(req.params.id);
   bookPinyin.forget(req.params.id);
   if (!demo) progressSync.forgetBook(req.params.id);

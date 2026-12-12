@@ -8,7 +8,7 @@ const state = (value) => ['error', 'failed', 'needs_review'].includes(value) ? '
 
 // A small read-only projection: no NLP, filesystem scans, remote connections or
 // provider calls belong on this polling endpoint.
-export function openProcesses(dir, { library, archive, webImports, discovery, learning, demo = false, account, scheduler, accounts }) {
+export function openProcesses(dir, { library, translations, archive, webImports, discovery, learning, demo = false, account, scheduler, accounts }) {
   const databases = new Map();
   function rows(file, sql) {
     let db = databases.get(file);
@@ -47,7 +47,7 @@ export function openProcesses(dir, { library, archive, webImports, discovery, le
           phase: activity.phase, complete: activity.complete, total: activity.total, unit: activity.unit, detail: activity.detail,
         } } : {}), ...(counter ? { counter } : {}),
         detail: row.error || detail, nextAttempt: row.nextAttempt || row.retryAt || null,
-        cancellable: !foreign && pending.has(row.state) && owned?.canEdit !== false && !(['ocr','web-import','conversion','kavita-import'].includes(kind) && row.state === 'importing'),
+        cancellable: !foreign && pending.has(row.state) && owned?.canEdit !== false && !(['translation','ocr','web-import','conversion','kavita-import'].includes(kind) && row.state === 'importing'),
         ...(!foreign && ['web-import','kavita-import'].includes(kind) && row.retryable !== false && row.state === 'error' ? {retry:row.id} : {}),
         ...(!foreign && kind === 'ocr' && row.state === 'error' && owned?.canEdit !== false ? { retryOcr: row.id } : {}),
         ...(!foreign && kind === 'audiobookshelf' && row.kind === 'export' && row.state === 'needs_review' && row.uploadFilename ? { checkUpload: row.id } : {}),
@@ -56,6 +56,12 @@ export function openProcesses(dir, { library, archive, webImports, discovery, le
     function read(file, sql, visit) { try { for (const row of rows(file, sql)) visit(row); } catch { unavailable = true; } }
     read('learning.sqlite', "SELECT book,state,error FROM analyses WHERE state!='ready'", (row) => add('analysis', row, 'Vocabulary analysis'));
     read('learning.sqlite', "SELECT book,state,error,queuedAt FROM estimates WHERE state!='ready'", (row) => add('estimate', row, 'Reading demand estimate'));
+    for (const row of translations?.list() || []) {
+      if (admin || row.owner === (visitor?.id || '')) add('translation', row, 'Translate book', {
+        progress: row.complete / row.total * 100, detail: row.target,
+        counter: { complete: row.complete, total: row.total, unit: 'passages' },
+      });
+    }
     const parentAudio = new Set();
     // Retain the latest completion for suppressing stale failures without
     // traversing every finished recording's chapter list on every poll.

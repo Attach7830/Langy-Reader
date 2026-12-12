@@ -41,7 +41,7 @@ test('annual PNG covers January through December and deduplicates dates and book
   assert.notDeepEqual(await yearPoster(preview),png);
 });
 
-test('local December previews refresh on access, then freeze after the last day and survive downtime',async t=>{
+test('local December previews refresh only on request, then freeze after the last day and survive downtime',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'langy-year-'));
   let now=Date.parse('2026-12-01T07:59:59Z'), draws=0, reads=0;
   const history=structuredClone(languages);
@@ -59,8 +59,15 @@ test('local December previews refresh on access, then freeze after the last day 
   await store.tick();
   assert.equal(reads,1,'periodic sweeps reuse the daily preview');
   assert.deepEqual(await png(),[1,3,2,1]);
+  const savedVersion = (await store.catalogue('a')).version;
   history[0].activity[3].books.push(7);
-  assert.deepEqual(await png(),[2,3,3,1],'same-day changes are visible');
+  assert.equal((await store.catalogue('a')).version, savedVersion);
+  assert.deepEqual(await png(),[1,3,2,1],'a new book does not change the saved preview');
+  assert.equal(reads,1,'opening or downloading does not query reading history');
+  const updated = await store.catalogue('a',undefined,true);
+  assert.ok(updated.version);
+  assert.notEqual(updated.version, savedVersion);
+  assert.deepEqual(await png(),[2,3,3,1],'an explicit update includes new books');
   assert.deepEqual(await png(),[2,3,3,1],'identical previews reuse the PNG');
   assert.deepEqual(store.languages('a',2026),reviewStats(2026,history,'2026-12-01').ranks);
   assert.equal(store.languages('b',2026),undefined);
@@ -68,6 +75,8 @@ test('local December previews refresh on access, then freeze after the last day 
   assert.deepEqual(store.languages('b',2026),[]);
   now=Date.parse('2027-01-01T07:59:59Z');
   assert.deepEqual(await store.archive('a'),{featured:2026,years:[2026]});
+  assert.equal((await store.image('a',2026)).previewDate,'2026-12-01','opening on a different day keeps the same preview');
+  await store.archive('a',undefined,true);
   assert.equal((await store.image('a',2026)).previewDate,'2026-12-31');
   history[0].activity.push(row('2026-12-31'),row('2027-01-01',12));
   store.close();store=openReviews(dir,options);
@@ -133,7 +142,7 @@ test('language rows combine regional variants, split tracked time and count mult
   assert.equal(safeModeAllows('POST','/api/proficiency/reviews/2026/languages'),false);
 });
 
-test('existing final posters remain intact while time-only changes update preview breakdowns',async t=>{
+test('existing posters remain intact until an explicit preview update, including time-only changes',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'langy-language-year-'));
   const db=new DatabaseSync(join(dir,'year-reviews.sqlite'));
   db.exec(`CREATE TABLE calendars(owner TEXT PRIMARY KEY, zone TEXT NOT NULL, firstYear INTEGER NOT NULL) STRICT;
@@ -148,10 +157,15 @@ test('existing final posters remain intact while time-only changes update previe
   t.after(async()=>{store.close();db.close();await rm(dir,{recursive:true,force:true});});
   assert.deepEqual([...(await store.image('a',2025)).png],[170]);
   assert.equal(store.languages('a',2025),null);
-  await store.image('a',2026);
+  assert.deepEqual([...(await store.image('a',2026)).png],[187]);
+  assert.equal(draws,0);
+  await store.archive('a',undefined,true);
   assert.equal(store.languages('a',2026)[1].milliseconds,1200);
   history[1].activity[0].ms=90000;
   await store.image('a',2026);
+  assert.equal(store.languages('a',2026)[1].milliseconds,1200);
+  await store.archive('a',undefined,true);
+  await store.archive('a',undefined,true);
   assert.equal(store.languages('a',2026)[1].milliseconds,90000);
   assert.equal(draws,2);
 });

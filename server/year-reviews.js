@@ -64,7 +64,7 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
     if (last?.zone!==zone) db.prepare('INSERT INTO calendars VALUES (?,?,?) ON CONFLICT(owner) DO UPDATE SET zone=excluded.zone').run(owner,zone,firstYear);
     return {dateOf,firstYear,year,today,december:today.slice(5,7)==='12'};
   }
-  async function archive(visitor,zone,requestedYear) {
+  async function archive(visitor,zone,updatePreview=false) {
     if (demo) return {years:[],featured:null};
     const owner=account(visitor).id;
     const {dateOf,firstYear,year,today,december}=calendar(owner,zone);
@@ -78,7 +78,8 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
       // recalculate that edition, even after a book or its progress is deleted.
       if (existing?.previewDate===null) continue;
       const previewDate=y===year ? today : null;
-      if (existing?.previewDate===previewDate && requestedYear!==y) continue;
+      // The saved December edition changes only on explicit request or rollover.
+      if (existing && previewDate && !updatePreview) continue;
       const key=owner+'/'+y+'/'+(previewDate || 'final');
       if (!pending.has(key)) {
         const create=async()=>{
@@ -98,9 +99,8 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
   }
   async function image(visitor,year) {
     if (demo) return;
-    // Recheck activity when the reader actually opens or downloads a preview.
-    // Ordinary library loads and periodic sweeps reuse the day's saved image.
-    const {years}=await archive(visitor,undefined,year);
+    // Catch a missed January rollover without refreshing a saved preview.
+    const {years}=await archive(visitor);
     if (!years.includes(year)) return;
     return read.get(account(visitor).id,year);
   }
@@ -119,5 +119,13 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
   // Catch up after downtime, including a missed January 1 rollover.
   const timer=automatic && !demo ? setInterval(tick,15*60000).unref() : null;
   if (timer) setImmediate(tick);
-  return {archive,image,languages,tick,zoneFor,close() { clearInterval(timer); db.close(); }};
+  // A stable version lets the browser reuse the image until this account
+  // explicitly updates the snapshot or the calendar rolls over.
+  async function catalogue(visitor, zone, updatePreview = false) {
+    const result = await archive(visitor, zone, updatePreview);
+    if (!result.featured) return result;
+    const saved = list.all(account(visitor).id).find(row => row.year === result.featured);
+    return { ...result, version: saved?.fingerprint || 'preview' };
+  }
+  return {archive,catalogue,image,languages,tick,zoneFor,close() { clearInterval(timer); db.close(); }};
 }

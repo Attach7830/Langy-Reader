@@ -76,6 +76,7 @@ services:
     build:
       context: ./ollama
       args:
+        TRANSLATION_MODEL: ${TRANSLATION_MODEL:-}
         READER_MODEL: ${READER_MODEL:-qwen3:4b-instruct-2507-q4_K_M}
     init: true
     restart: unless-stopped

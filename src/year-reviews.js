@@ -2,13 +2,14 @@ import { $, $$, api, element } from './ui.js';
 import { readingDuration } from '../shared/profile-calendar.js';
 import { languageLabel } from './languages.js';
 
-export function yearReviews() {
+export function yearReviews({ safeMode = false } = {}) {
+  const update = $('#review-update');
   const banner = $('#review-feature'), dialog = $('#review-dialog'), select = $('#review-year');
   const preview = $('#review-preview'), download = $('#review-download'), note = $('#review-note');
   const archive = $$('[data-year-archive]');
   const early = $('#review-early');
   const breakdown = $('#review-languages'), rows = $('#review-rows');
-  let lastCheck, loading, previewYear, request;
+  let lastCheck, loading, previewYear, version, request;
 
   function resetBreakdown() {
     request?.abort();
@@ -18,7 +19,7 @@ export function yearReviews() {
   }
   dialog.addEventListener('close', resetBreakdown);
   async function loadBreakdown() {
-    // Wait for the PNG so the server has refreshed this December's snapshot.
+    // The text and image come from the same saved edition.
     const controller = request = new AbortController();
     try {
       const { languages } = await api('/api/proficiency/reviews/'+select.value+'/languages',
@@ -40,13 +41,13 @@ export function yearReviews() {
     resetBreakdown();
     const year = select.value, isPreview = Number(year) === previewYear;
     early.hidden = !isPreview;
+    update.hidden = !isPreview || safeMode;
     preview.hidden = download.hidden = true;
     note.textContent = year ? 'Loading your review…' : 'Your first review will appear here on December 1.';
     if (!year) return;
     preview.alt = 'Your ' + year + ' reading year in review';
     download.href = '/api/proficiency/reviews/'+year+'.png';
-    // Browsers may reuse the previously displayed image while the dialog is closed.
-    preview.src = download.href + (isPreview ? '?preview='+Date.now() : '');
+    preview.src = download.href + (isPreview && version ? '?v=' + encodeURIComponent(version) : '');
     download.download = 'Langy-'+year+'-Year-in-Review'+(isPreview ? '-Preview' : '')+'.png';
   }
   preview.onload=()=>{
@@ -57,10 +58,25 @@ export function yearReviews() {
   };
   preview.onerror=()=>{ note.textContent='Connect to Langy to load your review.'; };
   select.onchange=showImage;
+  update.addEventListener('click', async () => {
+    if (update.disabled || Number(select.value) !== previewYear) return;
+    update.disabled = true;
+    note.textContent = 'Updating preview…';
+    try {
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const result = await api('/api/proficiency/reviews/preview', { method:'POST', body:{ zone }, process:false });
+      previewYear = result.featured;
+      version = result.version;
+      banner.hidden = !previewYear;
+      if (dialog.open) showImage();
+    } catch (error) { note.textContent = error.message; }
+    finally { update.disabled = false; }
+  });
   async function refresh() {
     if (loading) return loading;
     const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-    loading=api('/api/proficiency/reviews?zone='+encodeURIComponent(zone),{process:false}).then(({years,featured})=>{
+    loading=api('/api/proficiency/reviews?zone='+encodeURIComponent(zone),{process:false}).then(({years,featured,version: savedVersion})=>{
+      version = savedVersion;
       lastCheck=new Date().toDateString();
       const previous=select.value;
       select.replaceChildren(...years.map(year=>new Option(String(year),year)));
@@ -76,7 +92,7 @@ export function yearReviews() {
   for (const button of [...archive,banner]) {
     if (button !== banner) button.hidden=false;
     button.addEventListener('click',async()=>{
-      early.hidden=preview.hidden=download.hidden=select.hidden=true;
+      update.hidden=early.hidden=preview.hidden=download.hidden=select.hidden=true;
       note.textContent='Loading your reviews…';
       dialog.showModal();
       if (!await refresh()) { note.textContent='Connect to Langy to see your reviews.'; return; }

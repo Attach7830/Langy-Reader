@@ -1,0 +1,10 @@
+# Optional NVIDIA acceleration for the bundled Ollama service.
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${READER_OLLAMA_GPU:-0}"]
+              capabilities: [gpu]

@@ -526,7 +526,8 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     <header class="modal-header"><h2 id="review-heading">Year in Review</h2><button type="button" class="icon-button" data-close aria-label="Close review"><i data-lucide="x"></i></button></header>
     <div class="modal-body form-stack">
       <div class="button-row"><select aria-label="Review year" id="review-year" hidden></select><a class="button primary" id="review-download" download hidden>Download PNG</a></div>
-      <p id="review-early" class="field-note" hidden>Early access includes reading since January 1. Reopen the preview for updated totals. Your final PNG is saved on January 1 of next year.</p>
+      <p id="review-early" class="field-note" hidden>This saved preview covers reading since January 1. Langy saves the final review on January 1 of next year.</p>
+      <button id="review-update" type="button" class="button secondary small" hidden>Update preview</button>
       <details id="review-languages" hidden>
         <summary>Reading by language</summary>
         <div id="review-rows" aria-live="polite"></div>
@@ -671,6 +672,17 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <p class="field-note">Open the headphones button in the reader to use narration. Show or hide the audio toolbar with that button or A. Podcast mode and playback speed are controlled on the toolbar.</p>
         <label class="checkbox-row"><input name="audioHighlight" type="checkbox"> Highlight spoken words</label>
         <p class="field-note">Pages always follow narration and scrubbing, including when word highlighting is off. Click a synchronized word or a chapter marker to seek while keeping the current play or pause state.</p>
+        <div class="settings-fields" id="translation-connection" hidden>
+          <h3>Book translation</h3>
+          <label class="checkbox-row"><input type="checkbox" id="translation-enabled"> Enable book translation</label>
+          <div class="form-grid">
+            <label class="field">Ollama URL <input type="url" id="translation-url" placeholder="http://ollama:11434"></label>
+            <label class="field">Model <input id="translation-model" maxlength="120" list="translation-models"></label>
+            <datalist id="translation-models"><option value="translategemma:4b"></option><option value="translategemma:12b"></option><option value="translategemma:27b"></option></datalist>
+          </div>
+          <label class="checkbox-row"><input type="checkbox" id="translation-members"> Allow other accounts to translate their own books</label>
+          <p class="field-note">Install the model in Ollama first. Preview and translation send book text to this server.</p>
+        </div>
         <p class="field-note" id="kokoro-managed" hidden>The demo owner manages the narration connection.</p>
         <div id="kokoro-settings" class="settings-fields" hidden>
           <h3>Kokoro connection</h3>
@@ -912,6 +924,25 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       <p id="learning-file-size" class="field-note" hidden></p>
       <p id="learning-stats"></p>
       <p id="learning-word-count" class="field-note"></p>
+      <details id="book-translation" hidden>
+        <summary>Translate book</summary>
+        <p id="translation-setup" class="field-note" hidden>Enable book translation in Settings → Narration or ask the administrator.</p>
+        <div id="translation-options" class="settings-fields" hidden>
+          <p class="field-note">Save the audiobook text as a separate EPUB. The original stays unchanged. Images and layout are omitted.</p>
+          <label class="field">Translation language <select id="translation-target"></select></label>
+          <label class="checkbox-row"><input type="checkbox" id="translation-audio"> Schedule audiobook after translation</label>
+          <div>
+            <button type="button" class="button secondary small" id="translation-preview">Preview passage</button>
+            <button type="button" class="button primary small" id="translation-start">Translate book</button>
+          </div>
+          <div id="translation-sample" hidden>
+            <h4>Original</h4><p id="translation-original" data-user-content dir="auto"></p>
+            <h4>Translation</h4><p id="translation-result" data-user-content dir="auto"></p>
+          </div>
+        </div>
+        <p class="field-note" role="status" id="translation-status"></p>
+        <a class="button secondary small" id="translation-open" hidden>Read translation</a>
+      </details>
       <button class="button secondary small" id="review-pdf-text" type="button" hidden>Review PDF text</button>
       <button class="button secondary small" id="adjust-audio-timing" type="button" hidden>Adjust audio sync</button>
       <a class="button secondary small" id="open-reviewed-epub" hidden>Read simplified EPUB</a>

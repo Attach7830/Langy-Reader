@@ -1,6 +1,22 @@
 // Interface text only. Book content, generated explanations and dictionary
 // meanings keep their independently selected languages.
 const phrases = [
+  ['Update preview', 'Actualizar vista previa', 'Atualizar prévia', '更新预览'],
+  ['Updating preview…', 'Actualizando vista previa…', 'Atualizando prévia…', '正在更新预览…'],
+  ['This saved preview covers reading since January 1. Langy saves the final review on January 1 of next year.', 'Esta vista previa guardada incluye las lecturas desde el 1 de enero. Langy guardará el resumen definitivo el 1 de enero del año que viene.', 'Esta prévia salva inclui as leituras desde 1º de janeiro. O Langy salvará a retrospectiva final em 1º de janeiro do próximo ano.', '此预览包含从1月1日开始的阅读情况。Langy 将于明年1月1日保存最终回顾。'],
+  ['Book translation', 'Traducción de libros', 'Tradução de livros', '图书翻译'],
+  ['Enable book translation', 'Activar la traducción de libros', 'Ativar a tradução de livros', '启用图书翻译'],
+  ['Allow other accounts to translate their own books', 'Permitir que otros usuarios traduzcan sus propios libros', 'Permitir que outros usuários traduzam seus próprios livros', '允许其他用户翻译自己的图书'],
+  ['Install the model in Ollama first. Preview and translation send book text to this server.', 'Primero instala el modelo en Ollama. La vista previa y la traducción envían texto del libro a este servidor.', 'Instale o modelo no Ollama primeiro. A prévia e a tradução enviam texto do livro a este servidor.', '请先在 Ollama 中安装模型。预览和翻译会将书籍文本发送到此服务器。'],
+  ['Translate book', 'Traducir libro', 'Traduzir livro', '翻译图书'],
+  ['Enable book translation in Settings → Narration or ask the administrator.', 'Activa la traducción de libros en Ajustes → Narración o pídeselo al administrador.', 'Ative a tradução em Configurações → Narração ou peça ao administrador.', '请在设置 → 朗读中启用图书翻译，或联系管理员。'],
+  ['Save the audiobook text as a separate EPUB. The original stays unchanged. Images and layout are omitted.', 'Guarda el texto del audiolibro en otro EPUB, sin imágenes ni formato original. El libro original se conserva.', 'Salve o texto do audiolivro em outro EPUB, sem imagens nem diagramação. O livro original permanece intacto.', '将有声书文本另存为 EPUB，不保留图片和排版。原书保持不变。'],
+  ['Schedule audiobook after translation', 'Programar el audiolibro después de traducir', 'Agendar o audiolivro após a tradução', '翻译后安排生成有声书'],
+  ['Preview passage', 'Vista previa de un fragmento', 'Prévia de um trecho', '预览片段'],
+  ['Read translation', 'Leer traducción', 'Ler tradução', '阅读译本'],
+  ['Original', 'Original', 'Original', '原文'],
+  ['Completed', 'Finalizado', 'Concluído', '已完成'],
+  ['Loading…', 'Cargando…', 'Carregando…', '加载中…'],
   ['Shift-click the first and last books to select a range.', 'Usa Mayús+clic en el primer y el último libro para seleccionar un intervalo.', 'Use Shift+clique no primeiro e no último livro para selecionar um intervalo.', '按住 Shift 键依次点击第一本和最后一本书，即可选中整个范围。'],
   ['Select books', 'Seleccionar libros', 'Selecionar livros', '选择图书'],
   ['Select all shown', 'Seleccionar visibles', 'Selecionar visíveis', '全选当前结果'],
