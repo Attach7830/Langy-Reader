@@ -129,7 +129,8 @@ export function audiobookshelfProgress({ audio, request, reading, notify = () =>
         try {
           const remote = await request(`${path}?recording=${encodeURIComponent(saved.recording)}`, { signal: AbortSignal.timeout(8000) });
           if (session?.key === key || localStorage.getItem(key) !== original) continue;
-          if (!remote.linked) { saved.absLinked = false; }
+          if (remote.disabled) { saved.absConnected = false; saved.absLinked = false; }
+          else if (!remote.linked) { saved.absLinked = false; }
           else if (remote.version !== saved.version && Math.abs(remote.currentTime - saved.time) >= tolerance(saved)) { saved.conflict = true; }
           else if (Math.abs(remote.currentTime - saved.time) < tolerance(saved)) { saved.dirty = false; saved.version = remote.version; }
           else {

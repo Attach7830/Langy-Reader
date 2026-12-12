@@ -618,9 +618,9 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <label class="field">Server URL <input id="abs-url" type="url" placeholder="http://192.168.1.20:13378" spellcheck="false"></label>
           <label class="field">API key <input id="abs-key" type="password" autocomplete="new-password" placeholder="Audiobookshelf API key"></label>
           <button class="button quiet small" id="abs-clear-key" type="button" hidden>Remove saved API key</button>
-          <label class="checkbox-row"><input id="abs-auto-link" type="checkbox" checked> Automatically link progress when title and author match</label><p class="field-note">Applies when opening existing or newly imported books. A linked folder narrows the match; duplicate editions need a specific choice. Imported/exported recordings keep precise timestamps. Other recordings and reading-only books sync by approximate book percentage.</p>
-          <label class="checkbox-row"><input id="abs-auto-export" type="checkbox" checked> Automatically export ready audiobooks</label>
-          <p class="field-note">Uses each book’s Langy folder link below. This includes existing ready audiobooks and future additions. Unmapped folders wait. Matching titles are checked in that destination only. Old ABS copies are kept when a folder link changes.</p>
+          <label class="checkbox-row"><input id="abs-auto-export" type="checkbox"> Automatically upload ready audiobooks by default</label>
+          <label class="checkbox-row"><input id="abs-auto-link" type="checkbox"> Sync reading and listening progress by default</label>
+          <p class="field-note">Leave both off to choose books individually in Analysis &amp; audio. Enabling a default includes existing and future books unless you override it. Automatic uploads require a mapped folder.</p>
           <label class="field" hidden>Legacy library <select id="abs-library"></select></label>
           <label class="field" hidden>Legacy folder <select id="abs-folder"></select></label>
           <section id="abs-category-destinations" class="form-stack" aria-labelledby="abs-category-title" hidden>
@@ -832,20 +832,31 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <p class="field-note" id="audio-upload-note">Upload one complete audiobook or up to 200 chapter files, totalling 1 GiB and at most 72 hours per recording. Preparation and sync run in the background.</p>
         <section id="abs-book-tools" class="form-stack" hidden>
           <h3>Audiobookshelf</h3>
+          <div class="form-grid">
+            <label class="field">Automatic uploads for this book
+              <select id="abs-book-upload" disabled><option value="default">Default (off)</option><option value="on">On</option><option value="off">Off</option></select>
+            </label>
+            <label class="field">Progress sync for this book
+              <select id="abs-book-progress" disabled><option value="default">Default (off)</option><option value="on">On</option><option value="off">Off</option></select>
+            </label>
+          </div>
+          <p class="field-note">Uploads send the recording, book and cover to the linked folder. Sync can use an existing Audiobookshelf title without uploading files.</p>
+          <button id="abs-book-save" class="button primary" type="button" disabled>Save options for this book</button>
+          <p id="abs-options-status" class="field-note" role="status" hidden></p>
           <label class="field">Langy recording <select id="abs-book-recording"></select></label>
           <div class="form-grid">
             <label class="field">Export library <select id="abs-export-library"></select></label>
             <label class="field">Export folder <select id="abs-export-folder"></select></label>
           </div>
           <p id="abs-export-destination" class="field-note"></p>
-          <button id="abs-export" class="button secondary" type="button">Export audio, book and cover to ABS</button>
+          <button id="abs-export" class="button secondary" type="button">Export audio, book and cover once</button>
           <label class="field">Browse library for importing or linking <select id="abs-book-library"></select></label>
           <label class="field">ABS title <select id="abs-book-item"></select></label>
           <button id="abs-more-items" class="button quiet" type="button" hidden>Load more titles</button>
-          <button id="abs-import" class="button secondary" type="button">Import audio and sync with this book</button>
+          <button id="abs-import" class="button secondary" type="button">Import audio and align with text</button>
           <p class="field-note">After export, let ABS scan the files and reopen this dialog to find the title. Link the exact same recording to sync listening positions.</p>
           <label class="checkbox-row"><input id="abs-same-recording" type="checkbox"> These are the same recording in both apps</label>
-          <button id="abs-link" class="button secondary" type="button">Link recording for progress sync</button>
+          <button id="abs-link" class="button secondary" type="button">Link recording and enable progress sync</button>
         </section><p id="abs-book-status" class="field-note" role="status" hidden></p>
         <form id="upload-audio-form" class="form-stack">
           <label class="field">Recording name <input name="name" maxlength="120" placeholder="Narrator or edition (optional)"></label>

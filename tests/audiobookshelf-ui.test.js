@@ -30,7 +30,10 @@ async function fixture(t) {
     if (path === '/api/books/book/narration') return Response.json({ audio: { state: 'ready', id: 'recording' }, recordings: [] });
     if (path.startsWith('/api/audiobookshelf/libraries/')) return Response.json({ results: [], total: 0 });
     if (path === '/api/books/book/audiobookshelf/export') { transfers.push(JSON.parse(options.body)); return Response.json({ state: 'queued' }); }
-    if (path === '/api/books/book/audiobookshelf') return Response.json({ jobs: [] });
+    if (path === '/api/books/book/audiobookshelf/options' && options.method === 'PUT') {
+      config.options = JSON.parse(options.body); return Response.json(config.options);
+    }
+    if (path === '/api/books/book/audiobookshelf') return Response.json({ jobs: [], options: config.options });
     assert.fail('Unexpected request: ' + path);
   };
   t.after(() => {
@@ -42,6 +45,7 @@ async function fixture(t) {
 
 test('the Settings page saves distinct category folders through its main Save settings button', async (t) => {
   const f = await fixture(t); let returned = 0;
+  f.config({ autoExport: true, autoLink: true });
   const page = settingsPage({ preferences: () => ({ ...defaults, keys: { ...defaults.keys } }), apply() {},
     navigate(tab) { page.open(tab); }, back() { returned++; page.leave(); } });
   page.setDemo(false); page.open('devices');
@@ -116,4 +120,21 @@ test('manual export sends the selected library and folder instead of the saved d
   const browse = document.querySelector('#abs-book-library'); browse.value = 'books'; browse.dispatchEvent(new f.dom.window.Event('change'));
   assert.equal(document.querySelector('#abs-export-library').value, 'chinese-library', 'browsing import titles cannot overwrite the explicit export destination');
   await delay(0);
+});
+
+test('book options are independent, remain available offline and do not send a manual export', async (t) => {
+  const f = await fixture(t);
+  document.querySelector('#learning-dialog').open = true;
+  const panel = audiobookshelfBook({ book: () => ({ id: 'book' }), changed() {} });
+  const upload = document.querySelector('#abs-book-upload'), progress = document.querySelector('#abs-book-progress');
+  f.failLibraries();
+  await panel.show();
+  assert.equal(upload.disabled, false); assert.equal(upload.selectedOptions[0].textContent, 'Default (off)');
+  assert.equal(progress.value, 'default');
+  upload.value = 'off'; progress.value = 'on';
+  document.querySelector('#abs-book-save').click();
+  await until(() => !upload.disabled);
+  await panel.show();
+  assert.equal(upload.value, 'off'); assert.equal(progress.value, 'on');
+  assert.equal(f.transfers.length, 0); assert.equal(f.writes.length, 0);
 });

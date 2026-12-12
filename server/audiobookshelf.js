@@ -27,12 +27,16 @@ const sameBook = (book, item) => Boolean(titleKey(book.title) && titleKey(book.a
 export async function openAudiobookshelf(dir, { library, learning, demo = false, request = fetch, autoStart = true, now = Date.now, scheduler }) {
   const settingsPath = join(dir, 'audiobookshelf-settings.json');
   const operation = new AsyncLocalStorage(), controllers = new Map();
-  let config = { baseUrl: '', apiKey: '', libraryId: '', folderId: '', categoryDestinations: {}, autoExport: true, autoLink: true }, writing = Promise.resolve(), running = false, closed = false;
+  let config = { baseUrl: '', apiKey: '', libraryId: '', folderId: '', categoryDestinations: {}, autoExport: false, autoLink: false }, writing = Promise.resolve(), running = false, closed = false;
   let catalogCache;
   if (!demo) { try { config = { ...config, ...JSON.parse(await readFile(settingsPath, 'utf8')) }; } catch (error) { if (error.code !== 'ENOENT') throw error; } }
+  // Legacy saves included both old default-on switches, even when the owner
+  // only saved a folder. Keep mappings and links but require fresh consent.
+  if (config.bookDefaultsVersion !== 1) config.autoExport = config.autoLink = false;
   const db = new DatabaseSync(join(dir, 'audiobookshelf.sqlite'));
   db.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS links(server TEXT NOT NULL,book TEXT NOT NULL,recording TEXT NOT NULL,item TEXT NOT NULL,PRIMARY KEY(server,book,recording)) STRICT;
+    CREATE TABLE IF NOT EXISTS book_options(server TEXT NOT NULL,book TEXT NOT NULL,upload TEXT NOT NULL,progress TEXT NOT NULL,PRIMARY KEY(server,book)) STRICT;
     CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,json TEXT NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS book_links(server TEXT NOT NULL,book TEXT NOT NULL,item TEXT NOT NULL,signature TEXT NOT NULL,automatic INTEGER NOT NULL,PRIMARY KEY(server,book)) STRICT;`);
   const linkColumns = new Set(db.prepare('PRAGMA table_info(links)').all().map((column) => column.name));
@@ -44,8 +48,33 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
   const persist = (job) => db.prepare('INSERT INTO jobs VALUES(?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json').run(job.id, JSON.stringify(job));
   for (const job of jobs.values()) if (job.state === 'running') { job.state = job.kind === 'export' ? job.phase === 'checking' ? 'queued' : 'needs_review' : 'error'; job.error = 'The server restarted during this transfer. Check the destination before retrying.'; persist(job); }
   const settings = () => ({ configurable: !demo, connected: !demo && Boolean(config.baseUrl && config.apiKey), baseUrl: config.baseUrl,
-    hasKey: Boolean(config.apiKey), libraryId: config.libraryId, folderId: config.folderId, autoExport: config.autoExport !== false, autoLink: config.autoLink !== false,
+    hasKey: Boolean(config.apiKey), libraryId: config.libraryId, folderId: config.folderId, autoExport: config.autoExport === true, autoLink: config.autoLink === true,
     categoryDestinations: structuredClone(config.categoryDestinations || {}) });
+  const readOptions = db.prepare('SELECT upload,progress FROM book_options WHERE server=? AND book=?');
+  const optionsFor = (id) => ({ upload: 'default', progress: 'default', ...readOptions.get(server(), id) });
+  const uploadOverrides = db.prepare("SELECT book,upload FROM book_options WHERE server=? AND upload!='default'");
+  const enabled = (choice, fallback) => choice === 'on' || (choice === 'default' && fallback === true);
+  const uploads = (id) => enabled(optionsFor(id).upload, config.autoExport);
+  const progressEnabled = (book) => !demo && !book.owner && book.canEdit !== false && Boolean(config.baseUrl && config.apiKey)
+    && enabled(optionsFor(book.id).progress, config.autoLink);
+  function cancelDisabled(job) {
+    if (!job.automatic || job.exportedAt || job.approved || job.server !== server() || uploads(job.book)) return false;
+    job.state = 'cancelled'; job.error = null; job.notice = 'Automatic uploads are off for this book.';
+    persist(job); return true;
+  }
+  function saveOptions(book, body) {
+    if (demo || book.owner || book.canEdit === false) throw new RequestError(403, 'Only the owner can change Audiobookshelf options for this book.');
+    originURL('/api/libraries');
+    const choices = ['default', 'on', 'off'];
+    if (!choices.includes(body?.upload) || !choices.includes(body?.progress)) throw new RequestError(422, 'Choose an upload and progress setting for this book.');
+    const { upload, progress } = body;
+    db.prepare('INSERT OR REPLACE INTO book_options(server,book,upload,progress) VALUES(?,?,?,?)').run(server(), book.id, upload, progress);
+    for (const job of jobs.values()) {
+      if (job.book === book.id && ['queued', 'awaiting_confirmation'].includes(job.state)) cancelDisabled(job);
+    }
+    if (autoStart) queueMicrotask(() => void pump());
+    return { upload, progress };
+  }
   function destinationFor(book) {
     const key = book.categoryId || 'uncategorized', mappings = config.categoryDestinations || {};
     const selected = Object.hasOwn(mappings, key) ? mappings[key] : null;
@@ -63,6 +92,7 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
     job.destination = destination; job.categoryId = book.categoryId || 'uncategorized'; job.explicitDestination = false; return true;
   }
   function automaticDestinationChanged(job) {
+    if (cancelDisabled(job)) return true;
     const current = library.getBook(job.book);
     if (job.explicitDestination && job.categoryId === (current.categoryId || 'uncategorized') && !validDestination(destinationFor(current))) return false;
     if (job.categoryId === (current.categoryId || 'uncategorized') && sameDestination(job.destination, destinationFor(current, true))) return false;
@@ -113,7 +143,7 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
         ? baseUrl === config.baseUrl ? config.categoryDestinations || {} : {} : body.categoryDestinations);
       if (body.autoExport !== undefined && typeof body.autoExport !== 'boolean') throw new RequestError(422, 'Choose whether to export audiobooks automatically.');
       if (body.autoLink !== undefined && typeof body.autoLink !== 'boolean') throw new RequestError(422, 'Choose whether to link matching books automatically.');
-      const next = { baseUrl, apiKey, libraryId: body.libraryId || '', folderId: body.folderId || '', categoryDestinations, autoExport: body.autoExport ?? config.autoExport, autoLink: body.autoLink ?? config.autoLink };
+      const next = { bookDefaultsVersion: 1, baseUrl, apiKey, libraryId: body.libraryId || '', folderId: body.folderId || '', categoryDestinations, autoExport: body.autoExport ?? config.autoExport, autoLink: body.autoLink ?? config.autoLink };
       if (apiKey) {
         const remote = await json('/api/libraries', {}, next);
         const destinations = Object.values(categoryDestinations); // Legacy defaults are retained only for migration, never used or required.
@@ -128,7 +158,8 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
       for (const job of jobs.values()) if ((job.kind === 'export' || job.matchedExport) && !job.exportedAt && ['queued', 'awaiting_confirmation'].includes(job.state)) {
         if (!job.automatic && job.kind === 'export' && job.server === server()) continue; // Re-resolve manual work in pump, too.
         let destination; try { destination = destinationFor(library.getBook(job.book), true); } catch {}
-        if (job.automatic && !config.autoExport || job.server !== server() || !job.explicitDestination && !sameDestination(job.destination, destination)) {
+        if (cancelDisabled(job)) continue;
+        if (job.server !== server() || !job.explicitDestination && !sameDestination(job.destination, destination)) {
           job.state = 'cancelled'; job.notice = 'Automatic export settings changed. The current destination will be used for pending audio.'; persist(job);
         }
       }
@@ -157,11 +188,15 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
   }
   async function attach(book, body) {
     if (!identifier(body.item)) throw new RequestError(422, 'Choose an Audiobookshelf title.');
+    const identity = server();
     const recording = recordingFor(book, body.recording), item = await json(`/api/items/${encode(body.item)}?expanded=1`);
     const duration = item.media?.duration;
     if (item.mediaType !== 'book' || !Number.isFinite(duration) || Math.abs(duration - recording.duration) > Math.max(2, duration * .001)) throw new RequestError(422, 'These recording durations differ. Import the matching Audiobookshelf audio and sync it with this book first.');
     if (body.sameRecording !== true) throw new RequestError(422, 'Confirm that both apps use the same recording before linking timestamps.');
-    link(book, recording.id, item.id, item); return { linked: true, item: item.id, recording: recording.id };
+    if (identity !== server()) throw new RequestError(409, 'The Audiobookshelf connection changed.');
+    // The manual link button explicitly asks to enable progress for this book.
+    const options = saveOptions(book, { ...optionsFor(book.id), progress: 'on' });
+    link(book, recording.id, item.id, item); return { linked: true, item: item.id, recording: recording.id, options };
   }
   async function progressCatalog() {
     const identity = server();
@@ -195,16 +230,15 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
     const signature = hash([titleKey(book.title), titleKey(book.author), book.categoryId, destination]);
     const unchanged = () => {
       const current = library.getBook(book.id);
-      return identity === server() && !current.owner && signature === hash([titleKey(current.title), titleKey(current.author), current.categoryId, destinationFor(current)]);
+      return identity === server() && progressEnabled(current) && signature === hash([titleKey(current.title), titleKey(current.author), current.categoryId, destinationFor(current)]);
     };
     const saved = db.prepare('SELECT * FROM book_links WHERE server=? AND book=?').get(identity, book.id);
-    if (saved && (!saved.automatic || config.autoLink !== false && saved.signature === signature)) {
+    if (saved && (!saved.automatic || saved.signature === signature)) {
       const details = await json(`/api/items/${encode(saved.item)}?expanded=1`, { allow404: true });
       if (identity !== server() || saved.automatic && !unchanged()) throw new RequestError(409, 'The book or Audiobookshelf connection changed.');
       if (details?.mediaType === 'book' && (!saved.automatic || sameBook(book, details) && (!validDestination(destination) || sameDestination(details, destination)))) return { item: details, automatic: Boolean(saved.automatic) };
       db.prepare('DELETE FROM book_links WHERE server=? AND book=?').run(identity, book.id);
     }
-    if (config.autoLink === false) return { notice: 'Automatic title and author linking is turned off.' };
     if (!titleKey(book.title) || !titleKey(book.author)) return { notice: 'Add both a title and author to link progress automatically.' };
     const candidates = (await progressCatalog()).filter((item) => titleKey(item.media?.metadata?.title) === titleKey(book.title)
       && (!validDestination(destination) || item.libraryId === destination.libraryId));
@@ -221,13 +255,17 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
     return { item, automatic: true };
   }
   async function remote(book, selected) {
+    const disabled = { linked: false, disabled: true, recording: selected, notice: '' };
+    if (!progressEnabled(book)) return disabled;
     const identity = server(), connection = { ...config };
     const reading = selected === 'reading', recording = reading ? { id: 'reading', duration: 1 } : recordingFor(book, selected);
     const exact = !reading && getLink(book, recording.id);
     const target = exact ? null : await bookProgressTarget(book), item = exact || target?.item?.id;
+    if (identity !== server() || !progressEnabled(book)) return disabled;
     if (!item) return { linked: false, recording: recording.id, notice: target?.notice || '' };
     const value = await json(`/api/me/progress/${encode(item)}`, { allow404: true }, connection);
     if (identity !== server()) throw new RequestError(409, 'The Audiobookshelf connection changed.');
+    if (!progressEnabled(book)) return disabled;
     const remoteDuration = exact ? recording.duration : Number(target.item.media?.duration) || 0;
     const percentage = Math.min(1, Math.max(0, exact ? (Number(value?.currentTime) || 0) / recording.duration
       : remoteDuration > 0 ? (Number(value?.currentTime) || 0) / remoteDuration : Number(value?.ebookProgress) || 0));
@@ -241,6 +279,7 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
     const operation = previous.catch(() => {}).then(async () => {
       const identity = server(), connection = { ...config };
       const state = await remote(book, body.recording);
+      if (state.disabled || !progressEnabled(book)) throw new RequestError(409, 'Progress sync is off for this book.');
       if (!state.linked) throw new RequestError(409, 'Link this recording to Audiobookshelf first.');
       if (typeof body.baseVersion !== 'string' || !Number.isFinite(body.currentTime) || body.currentTime < 0 || body.currentTime > state.duration + (state.mode === 'reading' ? .000001 : .5)) throw new RequestError(422, 'Choose a valid recording position.');
       if (body.baseVersion !== state.version) return { conflict: true, ...state };
@@ -327,7 +366,7 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
         const currentFolder = sameDestination(current, destination) || !validDestination(current) && job.explicitDestination && job.categoryId === (currentBook.categoryId || 'uncategorized');
         if (currentFolder) link(book, recording.id, item.id, destination);
         job.state = 'exported'; job.linked = true; job.item = item.id; job.retryAt = null; job.error = null;
-        job.notice = currentFolder ? 'Exported and linked automatically. Listening progress now syncs with Audiobookshelf.'
+        job.notice = currentFolder ? 'Export complete. Audiobookshelf indexed the recording.'
           : 'The existing upload was verified in its original folder. Progress keeps using this book’s current folder link.'; return;
       }
       if ((page + 1) * 500 >= result.total) break;
@@ -373,10 +412,13 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
     return fallback || null;
   }
   function enqueueAutomatic() {
-    if (demo || config.autoExport === false || !config.baseUrl || !config.apiKey) return;
+    if (demo || !config.baseUrl || !config.apiKey) return;
+    const overrides = new Map(uploadOverrides.all(server()).map(({ book, upload }) => [book, upload]));
+    if (!config.autoExport && ![...overrides.values()].includes('on')) return;
     for (const candidate of learning.readyAudiobooks?.() || []) {
       if ([...jobs.values()].filter((job) => ['queued', 'running'].includes(job.state)).length >= 5) break;
       try {
+        if (!enabled(overrides.get(candidate.book) || 'default', config.autoExport)) continue;
         const book = library.getBook(candidate.book);
         if (book.owner) continue; // Private member books never export through the administrator's connection.
         const destination = destinationFor(book, true);
@@ -470,7 +512,7 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
           if (job.server !== server()) { job.state = 'cancelled'; job.notice = 'The Audiobookshelf connection changed.'; return; }
           if (job.matchedExport && job.state === 'queued' && automaticDestinationChanged(job)) return;
           if (job.kind === 'export' && !job.exportedAt) {
-            if (job.automatic && config.autoExport === false) { job.state = 'cancelled'; job.notice = 'Automatic export disabled.'; return; }
+            if (cancelDisabled(job)) return;
             if (!refreshAutomaticDestination(job, library.getBook(job.book))) return;
           }
           if (job.retryAt > now()) return;
@@ -544,7 +586,7 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
   }
   const timer = autoStart && !demo ? setInterval(() => void pump(), 3000) : null; timer?.unref();
   if (autoStart) void pump();
-  return { settings, save, linkCategory, decide, cancel(book,id) {
+  return { settings, save, saveOptions, progressEnabled, linkCategory, decide, cancel(book,id) {
     const job=jobs.get(id); if (!job || job.book !== book.id || job.server !== server()) throw new RequestError(404,'Transfer not found.');
     if (['queued','running','syncing','linking','awaiting_confirmation'].includes(job.state)) {
       job.userCancelled=true; job.state=job.phase === 'uploading' || job.exportedAt ? 'needs_review' : 'cancelled'; job.error=null;
@@ -559,8 +601,8 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
     job.notice = 'Checking Audiobookshelf for the exact uploaded file. No files will be uploaded again or overwritten.';
     persist(job); if (autoStart) void pump(); return publicJob(job);
   }, removeKey: () => save(() => ({ ...settings(), clearKey: true })), libraries, items, attach, remote, push, queue, pump,
-    status: (book) => ({ ...settings(), destination: destinationFor(book),
-      automaticExportNotice: config.autoExport !== false && !validDestination(destinationFor(book, true)) ? 'Automatic export waiting: map this book’s category to an Audiobookshelf library and folder in Settings → Devices.' : '',
+    status: (book) => ({ ...settings(), options: optionsFor(book.id), destination: destinationFor(book),
+      automaticExportNotice: uploads(book.id) && !validDestination(destinationFor(book, true)) ? 'Automatic export waiting: map this book’s category to an Audiobookshelf library and folder in Settings → Devices.' : '',
       jobs: [...jobs.values()].filter((job) => job.book === book.id && job.server === server()).slice(-10).map(publicJob) }),
     close() { if (closed) return; closed = true; clearInterval(timer); if (!running) db.close(); } };
 }

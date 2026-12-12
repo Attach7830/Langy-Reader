@@ -61,7 +61,7 @@ async function fixture(t, options = {}) {
     addReady(id = 'recording', target = book) { localBooks.set(target.id, target); if (!recordings.has(id)) recordings.set(id, { ...recordings.get('recording'), id }); ready.push({ book: target.id, recording: id }); },
     setProgress(value) { progress = value; },
     async restart() { service.close(); service = await openAudiobookshelf(dir, { library, learning, autoStart: false, request, now: () => clock, ...options }); },
-    connectMapped: (updates = {}) => service.save({ baseUrl: 'http://192.168.1.20:13378/abs', apiKey: 'synthetic-test-token', libraryId: 'lib', folderId: 'folder', categoryDestinations: { spanish: { libraryId: 'lib', folderId: 'spanish-folder' } }, ...updates }),
+    connectMapped: (updates = {}) => service.save({ baseUrl: 'http://192.168.1.20:13378/abs', apiKey: 'synthetic-test-token', libraryId: 'lib', folderId: 'folder', autoExport: true, autoLink: true, categoryDestinations: { spanish: { libraryId: 'lib', folderId: 'spanish-folder' } }, ...updates }),
     connect: (updates = {}) => service.save({ baseUrl: 'http://192.168.1.20:13378/abs', apiKey: 'synthetic-test-token', libraryId: 'lib', folderId: 'folder', ...updates }) };
 }
 test('Audiobookshelf uses the configured remote host/subpath, stores credentials privately and exports book/audio metadata', async (t) => {
@@ -178,7 +178,7 @@ test('category mappings validate folder membership, support uncategorized books,
 test('ready generated and uploaded audiobooks export automatically to category folders once and survive restart', async (t) => {
   const f = await fixture(t);
   f.addReady(); f.addReady('uploaded', { ...f.book, id: 'second', title: '第二本书', categoryId: 'chinese' });
-  await f.connect({ categoryDestinations: { spanish: { libraryId: 'lib', folderId: 'spanish-folder' }, chinese: { libraryId: 'other-lib', folderId: 'other-folder' } } });
+  await f.connect({ autoExport: true, categoryDestinations: { spanish: { libraryId: 'lib', folderId: 'spanish-folder' }, chinese: { libraryId: 'other-lib', folderId: 'other-folder' } } });
   assert.equal(f.service.settings().autoExport, true);
   await f.service.pump();
   const uploads = () => f.calls.filter((call) => call.path === '/abs/api/upload');
@@ -210,7 +210,7 @@ test('successful upload receipts prevent duplicates from another book or regener
 });
 
 test('offline duplicate checks retry after a persisted delay without uploading or losing the selected category folder', async (t) => {
-  const f = await fixture(t); f.addReady(); await f.connect({ categoryDestinations: { spanish: { libraryId: 'lib', folderId: 'spanish-folder' } } });
+  const f = await fixture(t); f.addReady(); await f.connect({ autoExport: true, categoryDestinations: { spanish: { libraryId: 'lib', folderId: 'spanish-folder' } } });
   f.failCatalog(true); await f.service.pump();
   const waiting = f.service.status(f.book).jobs[0]; assert.equal(waiting.state, 'queued'); assert.equal(waiting.retryAt, 1015000);
   assert.equal(f.calls.some((call) => call.path === '/abs/api/upload'), false);
@@ -290,7 +290,7 @@ test('saving a new category destination replaces waiting automatic exports that 
 });
 
 test('an unavailable mapped folder blocks export and correcting its mapping retries in the intended library', async (t) => {
-  const f = await fixture(t); f.addReady(); await f.connect({ categoryDestinations: { spanish: { libraryId: 'lib', folderId: 'spanish-folder' } } });
+  const f = await fixture(t); f.addReady(); await f.connect({ autoExport: true, categoryDestinations: { spanish: { libraryId: 'lib', folderId: 'spanish-folder' } } });
   f.remoteLibraries[0].folders = f.remoteLibraries[0].folders.filter((folder) => folder.id !== 'spanish-folder');
   await f.service.pump(); assert.equal(f.service.status(f.book).jobs[0].state, 'error');
   assert.equal(f.calls.some((call) => call.path === '/abs/api/upload'), false);
@@ -300,7 +300,7 @@ test('an unavailable mapped folder blocks export and correcting its mapping retr
 });
 
 test('unmapped automatic exports wait instead of using an unrelated default folder', async (t) => {
-  const f = await fixture(t); f.addReady(); await f.connect(); await f.service.pump();
+  const f = await fixture(t); f.addReady(); await f.connect({ autoExport: true }); await f.service.pump();
   assert.equal(f.calls.some((call) => call.path === '/abs/api/upload'), false);
   assert.match(f.service.status(f.book).automaticExportNotice, /map this book’s category/);
   f.book.categoryId = null; await f.service.pump(); assert.equal(f.service.status(f.book).jobs.length, 0);
@@ -328,7 +328,7 @@ test('category changes during duplicate checking cancel the old upload and never
 });
 
 test('automatic exports never send another user’s private book to the owner’s Audiobookshelf account', async (t) => {
-  const f = await fixture(t); f.book.owner = 'another-reader'; await f.connect(); f.ready.push({ book: f.book.id, recording: 'recording' });
+  const f = await fixture(t); f.book.owner = 'another-reader'; await f.connect({ autoExport: true }); f.ready.push({ book: f.book.id, recording: 'recording' });
   await f.service.pump(); assert.equal(f.service.status(f.book).jobs.length, 0); assert.equal(f.calls.some((call) => call.url?.includes('/upload')), false);
 });
 
@@ -415,7 +415,7 @@ test('moving a book cancels an old folder’s replacement proposal before it can
 });
 
 test('matching title and author automatically link reading and different-duration audio without file transfers', async (t) => {
-  const f = await fixture(t); await f.connect({ autoExport: false });
+  const f = await fixture(t); await f.connect({ autoExport: false, autoLink: true });
   f.item.media.metadata = { title: '  A BOOK! ', authors: [{ id: 'author', name: 'AN AUTHOR' }] }; f.item.media.duration = 200;
   f.remoteBooks.set('lib', [f.item]); f.setProgress({ currentTime: 80, duration: 200, lastUpdate: 1000 });
   const initial = await f.service.remote(f.book, 'reading');
@@ -433,7 +433,7 @@ test('matching title and author automatically link reading and different-duratio
 });
 
 test('automatic progress links require an author and leave duplicate matches unlinked until folder mapping resolves them', async (t) => {
-  const f = await fixture(t); await f.connect({ autoExport: false });
+  const f = await fixture(t); await f.connect({ autoExport: false, autoLink: true });
   f.item.media.metadata.authorName = f.book.author;
   const copy = { ...structuredClone(f.item), id: 'other-copy', libraryId: 'other-lib', folderId: 'other-folder' };
   f.remoteBooks.set('lib', [f.item]); f.remoteBooks.set('other-lib', [copy]);
@@ -446,7 +446,7 @@ test('automatic progress links require an author and leave duplicate matches unl
 });
 
 test('automatic matching checks all catalog pages, shares catalog reads and rejects incomplete results', async (t) => {
-  const f = await fixture(t); await f.connect({ autoExport: false }); f.item.media.metadata.authorName = f.book.author;
+  const f = await fixture(t); await f.connect({ autoExport: false, autoLink: true }); f.item.media.metadata.authorName = f.book.author;
   f.remoteBooks.set('lib', [...Array.from({ length: 500 }, (_, i) => ({ id: `unrelated-${i}`, media: { metadata: { title: `Other ${i}` } } })), f.item]);
   f.calls.length = 0;
   const [first, second] = await Promise.all([f.service.remote(f.book, 'reading'), f.service.remote(f.book, 'recording')]);
@@ -471,7 +471,7 @@ test('automatic linking can be disabled independently of exports and never links
 });
 
 test('ebook-only metadata matches sync fractional progress and retain remote conflicts', async (t) => {
-  const f = await fixture(t); await f.connect({ autoExport: false }); f.recordings.clear();
+  const f = await fixture(t); await f.connect({ autoExport: false, autoLink: true }); f.recordings.clear();
   f.item.media.metadata.authorName = f.book.author; f.item.media.duration = 0; f.item.media.tracks = []; f.item.media.ebookFile = { ebookFormat: 'epub' };
   f.remoteBooks.set('lib', [f.item]); f.setProgress({ ebookProgress: .25, ebookLocation: 'epubcfi(old-location)', lastUpdate: 10 });
   const initial = await f.service.remote(f.book, 'reading'); assert.equal(initial.currentTime, .25);
@@ -496,4 +496,66 @@ test('checking an interrupted upload links the exact existing file without uploa
   assert.equal((await f.service.remote(f.book, 'recording')).item, 'interrupted-item');
   assert.equal(f.calls.filter((call) => call.path === '/abs/api/upload').length, 1);
   assert.equal(f.calls.some((call) => ['DELETE', 'PATCH', 'PUT'].includes(call.options.method)), false);
+});
+
+test('folder mapping is inert by default and each book can upload or sync independently across restarts', async (t) => {
+  const f = await fixture(t), other = { ...f.book, id: 'other', title: 'Second book' };
+  f.addReady(); f.addReady('another', other);
+  await f.connect({ categoryDestinations: { spanish: { libraryId: 'lib', folderId: 'spanish-folder' } } });
+  assert.equal(f.service.settings().autoExport, false);
+  assert.equal(f.service.settings().autoLink, false);
+  f.calls.length = 0;
+  await f.service.pump();
+  assert.equal((await f.service.remote(f.book, 'reading')).disabled, true);
+  assert.equal(f.calls.length, 0);
+  f.service.saveOptions(f.book, { upload: 'on', progress: 'off' });
+  f.service.saveOptions(other, { upload: 'off', progress: 'on' });
+  f.item.media.metadata = { title: other.title, authorName: other.author };
+  f.remoteBooks.set('lib', [f.item]);
+  await f.restart(); await f.service.pump();
+  assert.deepEqual(f.uploads.map((row) => row.media.metadata.title), [f.book.title]);
+  assert.equal((await f.service.remote(other, 'reading')).item, f.item.id);
+  assert.equal(f.service.status(other).jobs.length, 0);
+  f.calls.length = 0;
+  assert.equal((await f.service.remote(f.book, 'recording')).disabled, true);
+  await assert.rejects(f.service.push(f.book, { recording: 'recording', currentTime: 7, baseVersion: 'none' }), { status: 409 });
+  assert.equal(f.calls.length, 0, 'a stored exact link must not bypass a disabled progress setting');
+  f.service.saveOptions(f.book, { upload: 'off', progress: 'on' });
+  assert.equal((await f.service.remote(f.book, 'recording')).mode, 'recording');
+  await f.service.pump(); assert.equal(f.uploads.length, 1);
+  assert.throws(() => f.service.saveOptions(f.book, { upload: true, progress: 'off' }), { status: 422 });
+  assert.throws(() => f.service.saveOptions({ ...f.book, owner: 'member' }, { upload: 'on', progress: 'on' }), { status: 403 });
+});
+
+test('book opt-out cancels automatic retries and duplicate checks while one-time export remains available', async (t) => {
+  const f = await fixture(t); await f.connectMapped(); f.addReady();
+  f.failCatalog(true); await f.service.pump(); f.failCatalog(false);
+  const off = { upload: 'off', progress: 'off' };
+  f.service.saveOptions(f.book, off);
+  assert.equal(f.service.status(f.book).jobs.at(-1).state, 'cancelled');
+  await f.restart(); f.clock(2000000); await f.service.pump();
+  assert.equal(f.uploads.length, 0);
+  f.service.saveOptions(f.book, { upload: 'default', progress: 'default' });
+  f.duringCatalog(() => f.service.saveOptions(f.book, off)); await f.service.pump();
+  assert.equal(f.uploads.length, 0);
+  assert.equal(f.service.status(f.book).jobs.at(-1).state, 'cancelled');
+  f.service.queue(f.book, 'export', { recording: 'recording' }); await f.service.pump();
+  assert.equal(f.uploads.length, 1);
+  assert.deepEqual(f.service.status(f.book).options, off);
+  assert.equal(f.service.progressEnabled(f.book), false);
+});
+
+test('upgrading an older default-on connection keeps its mappings without sending queued uploads', async (t) => {
+  const f = await fixture(t); await f.connectMapped(); f.addReady();
+  f.failCatalog(true); await f.service.pump(); f.failCatalog(false);
+  const path = join(f.dir, 'audiobookshelf-settings.json'), legacy = JSON.parse(await readFile(path, 'utf8'));
+  delete legacy.bookDefaultsVersion; await writeFile(path, JSON.stringify(legacy));
+  await f.restart(); f.clock(2000000); await f.service.pump();
+  assert.equal(f.service.settings().connected, true);
+  assert.equal(f.service.status(f.book).destination.folderId, 'spanish-folder');
+  assert.equal(f.service.progressEnabled(f.book), false);
+  assert.equal(f.service.status(f.book).jobs.at(-1).state, 'cancelled');
+  assert.equal(f.uploads.length, 0);
+  f.service.saveOptions(f.book, { upload: 'on', progress: 'off' });
+  await f.restart(); await f.service.pump(); assert.equal(f.uploads.length, 1);
 });

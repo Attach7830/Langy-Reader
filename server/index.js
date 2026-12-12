@@ -283,6 +283,7 @@ if (!demo) app.delete('/api/settings/audiobookshelf/key', async (_req, res) => r
 app.get('/api/audiobookshelf/libraries', async (_req, res) => res.json(await audiobookshelf.libraries()));
 app.get('/api/audiobookshelf/libraries/:id/items', async (req, res) => res.json(await audiobookshelf.items(req.params.id, Number(req.query.page || 0))));
 app.get('/api/books/:id/audiobookshelf', (req, res) => res.json(usesOwnerAudiobookshelf(req) ? audiobookshelf.status(library.getBook(req.params.id, req.visitor)) : { configurable: false, connected: false, managed: true, jobs: [] }));
+app.put('/api/books/:id/audiobookshelf/options', (req, res) => res.json(audiobookshelf.saveOptions(library.getBook(req.params.id, req.visitor), req.body)));
 app.post('/api/books/:id/audiobookshelf/export', (req, res) => res.status(202).json(audiobookshelf.queue(library.getBook(req.params.id, req.visitor), 'export', req.body ?? {})));
 app.post('/api/books/:id/audiobookshelf/import', (req, res) => res.status(202).json(audiobookshelf.queue(library.getBook(req.params.id, req.visitor), 'import', req.body ?? {})));
 app.post('/api/books/:id/audiobookshelf/jobs/:job/decision', async (req, res) => res.json(await audiobookshelf.decide(library.getBook(req.params.id, req.visitor), req.params.job, req.body?.replace)));
@@ -353,8 +354,9 @@ app.get('/api/books/:id/search', (req, res) => {
   res.json(toolsForBook.search(book, req.query.q, { original: req.query.view !== 'epub' || book.format !== 'pdf' }));
 });
 app.get('/api/books/:id/offline', async (req, res) => {
-  const pack = await offlinePack(library.getBook(req.params.id, req.visitor), req.query.recording);
-  pack.narration.absConnected = (usesOwnerAudiobookshelf(req) && audiobookshelf.settings().connected); res.json(pack);
+  const book = library.getBook(req.params.id, req.visitor);
+  const pack = await offlinePack(book, req.query.recording);
+  pack.narration.absConnected = (usesOwnerAudiobookshelf(req) && audiobookshelf.progressEnabled(book)); res.json(pack);
 });
 app.post('/api/books/:id/bookmarks/remove', (req, res) => res.json(library.removeBookmarkTarget(req.params.id, req.body?.target, req.visitor)));
 app.post('/api/books/:id/character-guide', ...demoGenerations, async (req, res) => {
@@ -575,7 +577,7 @@ app.get('/api/books/:id/narration', (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
   const selected = typeof req.query.recording === 'string' ? req.query.recording : undefined;
   const textEdition = req.query.view === 'epub' && Boolean(learning.epubRevision(book));
-  res.json({ ...learning.narration(book, selected, { textEdition }), absConnected: usesOwnerAudiobookshelf(req) && audiobookshelf.settings().connected });
+  res.json({ ...learning.narration(book, selected, { textEdition }), absConnected: usesOwnerAudiobookshelf(req) && audiobookshelf.progressEnabled(book) });
 });
 app.get('/api/books/:id/recordings', (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
