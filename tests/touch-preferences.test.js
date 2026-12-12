@@ -43,3 +43,33 @@ test('fullscreen docks wait two seconds from the last interaction without a seco
   toggle(true, true); assert.equal(hidden(), true);
   toggle(false); t.mock.timers.tick(2000); assert.equal(hidden(), false);
 });
+
+test('page color follows the mobile reader theme and releases the viewport on exit or opt-out', async (t) => {
+  const { readerBackground } = await import('../src/reader-background.js');
+  const { window } = new JSDOM('<meta name="viewport" content="width=device-width"><meta name="theme-color" content="#f7f5ef"><main hidden></main>');
+  t.after(() => window.close());
+  const mobile = new window.EventTarget();
+  mobile.matches = true;
+  window.matchMedia = () => mobile;
+  const root = window.document.documentElement, screen = window.document.querySelector('main');
+  const [viewport, theme] = window.document.querySelectorAll('meta');
+  root.style.setProperty('--surface', '#f7ead1');
+  const apply = readerBackground(screen);
+  apply(defaults.fillScreenBackground);
+  assert.equal(root.dataset.readerEdge, undefined);
+  screen.hidden = false; apply(true);
+  assert.equal(root.dataset.readerEdge, '#f7ead1');
+  assert.equal(viewport.content, 'width=device-width, viewport-fit=cover');
+  root.style.setProperty('--surface', '#08090b'); apply(true);
+  assert.equal(theme.content, '#08090b');
+  assert.equal(root.dataset.readerEdge, '#08090b');
+  apply(false); assert.equal(root.dataset.readerEdge, undefined);
+  assert.equal(viewport.content, 'width=device-width');
+  assert.equal(theme.content, '#f7f5ef');
+  apply(true); mobile.matches = false; mobile.dispatchEvent(new window.Event('change'));
+  assert.equal(root.dataset.readerEdge, undefined);
+  mobile.matches = true; mobile.dispatchEvent(new window.Event('change'));
+  assert.equal(root.dataset.readerEdge, '#08090b');
+  screen.hidden = true; apply(true); assert.equal(theme.content, '#f7f5ef');
+  assert.deepEqual(validatePreferences({ fillScreenBackground: false }), { fillScreenBackground: false });
+});

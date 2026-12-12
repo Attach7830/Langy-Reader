@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -48,6 +49,8 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 public class MainActivity extends Activity {
+    private static final int DEFAULT_EDGE = Color.rgb(8, 10, 12);
+    private int edgeColor = DEFAULT_EDGE;
     private FrameLayout content;
     private WebView web;
     private SharedPreferences preferences;
@@ -67,7 +70,7 @@ public class MainActivity extends Activity {
         preferences = getSharedPreferences("langy", MODE_PRIVATE);
         restore();
         content = new FrameLayout(this);
-        content.setBackgroundColor(android.graphics.Color.rgb(8, 10, 12));
+        content.setBackgroundColor(edgeColor);
         web = new WebView(this);
         content.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(content);
@@ -98,7 +101,8 @@ public class MainActivity extends Activity {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 if (fullscreenPort != null) { fullscreenPort.close(); fullscreenPort = null; }
                 headphones.clear();
-                if (custom == null) setReaderFullscreen(false);
+                edgeColor = DEFAULT_EDGE;
+                setReaderFullscreen(custom != null);
             }
             @Override public void onPageFinished(WebView view, String url) {
                 if (sameServer(Uri.parse(url))) connectFullscreen();
@@ -154,11 +158,23 @@ public class MainActivity extends Activity {
     }
     private void setReaderFullscreen(boolean enabled) {
         readerFullscreen = enabled;
+        // The native padding protects the WebView. Paint it even when a cutout
+        // leaves part of the window visible in immersive mode.
+        content.setBackgroundColor(edgeColor);
+        boolean light = Color.luminance(edgeColor) > 0.18f;
+        int barColor = Build.VERSION.SDK_INT >= 30 ? Color.TRANSPARENT : edgeColor;
+        getWindow().setStatusBarColor(barColor);
+        getWindow().setNavigationBarColor(barColor);
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setNavigationBarContrastEnforced(false);
+            getWindow().setStatusBarContrastEnforced(false);
+        }
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController bars = getWindow().getInsetsController();
             if (bars != null) {
-                bars.setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                int icons = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                bars.setSystemBarsAppearance(light ? icons : 0, icons);
                 bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                 if (enabled) bars.hide(WindowInsets.Type.systemBars());
                 else bars.show(WindowInsets.Type.systemBars());
@@ -167,10 +183,12 @@ public class MainActivity extends Activity {
         } else {
             if (enabled) getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
             else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-            getWindow().getDecorView().setSystemUiVisibility(enabled
+            int flags = enabled
                 ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                     | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                : View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+                : View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+            if (light) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            getWindow().getDecorView().setSystemUiVisibility(flags);
         }
     }
     private void connectFullscreen() {
@@ -189,7 +207,10 @@ public class MainActivity extends Activity {
                     else if ("exit".equals(message.getData()) && custom == null) setReaderFullscreen(false);
                     else if ("connection".equals(message.getData())) connection();
                     else if ("reload".equals(message.getData())) web.reload();
-                    else headphones.update(message.getData());
+                    else if (message.getData() != null && message.getData().matches("edge:(default|#[0-9a-fA-F]{6})")) {
+                        edgeColor = "edge:default".equals(message.getData()) ? DEFAULT_EDGE : Color.parseColor(message.getData().substring(5));
+                        setReaderFullscreen(readerFullscreen);
+                    } else headphones.update(message.getData());
                 }
             });
             // Only the configured HTTPS origin receives this channel. Commands
