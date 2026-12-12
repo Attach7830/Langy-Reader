@@ -127,6 +127,13 @@ svg { width: 18px; height: 18px; flex: 0 0 auto; }
   margin-inline: auto;
   min-height: calc(100dvh - 70px);
 }
+.library-layout:has(> .library-rail[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.library-title-block { min-width: 0; }
+.library-title-row { display: flex; align-items: center; gap: 10px; }
+#library-rail-toggle { flex: none; color: var(--muted); border: 1px solid var(--border); }
+#library-rail-toggle:hover { color: var(--ink); background: var(--well); }
+#library-rail-toggle[aria-expanded="true"] [data-lucide="panel-left-open"],
+#library-rail-toggle[aria-expanded="false"] [data-lucide="panel-left-close"] { display: none; }
 .library-rail { padding: 52px 25px 36px clamp(16px, 4vw, 46px); border-right: 1px solid var(--border); }
 .library-nav { display: flex; flex-direction: column; gap: 4px; }
 .rail-item {
@@ -687,13 +694,14 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
 
 @media (max-width: 900px) {
   :root { --rail: 182px; }
+  .site-header { flex-wrap: wrap; height: auto; min-height: 59px; padding-block: 6px; row-gap: 4px; }
+  .header-actions { flex-wrap: wrap; gap: 4px; }
   .library-rail { padding-inline: 16px 12px; }
   .reader-top { padding-inline: 12px; }
   .reader-footer { padding-inline: 9px; }
   .footer-end .progress-track { display: none; }
 }
 @media (max-width: 660px) {
-  .site-header { height: 59px; }
   .brand { gap: 7px; font-size: 25px; }
   .brand-mark { width: 32px; height: 32px; }
   .header-actions { gap: 3px; }
@@ -771,7 +779,7 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
   .library-menu-panel { position: absolute; right: 0; top: 100%; display: grid; gap: 3px; width: 215px; padding: 7px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
   .library-menu-panel > .button { justify-content: flex-start; min-height: 44px; }
   .library-layout { display: block; }
-  .library-rail { display: none; }
+  .library-rail, #library-rail-toggle { display: none; }
   .library-main { padding: 18px 16px calc(96px + env(safe-area-inset-bottom)); }
   .library-heading { align-items: center; gap: 12px; }
   .library-heading h1 { font-size: 28px; line-height: 1.15; }

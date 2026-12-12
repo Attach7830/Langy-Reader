@@ -1,6 +1,6 @@
 import {
   createIcons, ChartNoAxesCombined, ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Coffee, Folder, Info, Languages,
-  LibraryBig, List, Maximize, Minus, Pencil, Plus, RotateCcw, Search, Settings2, SkipBack, SkipForward, Sparkles, Star, Upload, X, Headphones, Bookmark, Download,
+  LibraryBig, PanelLeftClose, PanelLeftOpen, List, Maximize, Minus, Pencil, Plus, RotateCcw, Search, Settings2, SkipBack, SkipForward, Sparkles, Star, Upload, X, Headphones, Bookmark, Download,
 } from 'lucide';
 import { offlineRequest } from './offline.js';
 import { processTasks, requestProcessLabel } from './process-tasks.js';
@@ -25,7 +25,7 @@ export function icon(name) {
 
 export function drawIcons() {
   createIcons({ icons: { ChartNoAxesCombined, ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Coffee, Folder, Info, Languages,
-    LibraryBig, List, Maximize, Minus, Pencil, Plus, RotateCcw, Search, Settings2, SkipBack, SkipForward, Sparkles, Star, Upload, X, Headphones, Bookmark, Download } });
+    LibraryBig, PanelLeftClose, PanelLeftOpen, List, Maximize, Minus, Pencil, Plus, RotateCcw, Search, Settings2, SkipBack, SkipForward, Sparkles, Star, Upload, X, Headphones, Bookmark, Download } });
 }
 
 export async function api(path, options = {}) {

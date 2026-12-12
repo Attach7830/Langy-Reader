@@ -594,6 +594,26 @@ test('the process panel refreshes active server tasks and removes completed task
   assert.equal(document.querySelector('#process-empty').hidden, false);
 });
 
+test('library sidebar restores a local preference and remains reachable when collapsed', async (t) => {
+  await browser(t);
+  const key = 'langy-library-sidebar-collapsed';
+  localStorage.setItem(key, 'true');
+  const ui = libraryScreen({ progress: {}, onRemove() {} });
+  t.after(() => ui.dispose());
+  const button = document.querySelector('#library-rail-toggle');
+  const sidebar = document.getElementById(button.getAttribute('aria-controls'));
+  assert.equal(sidebar.hidden, true);
+  assert.equal(button.closest('[hidden]'), null);
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  button.click();
+  assert.equal(sidebar.hidden, false);
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(localStorage.getItem(key), 'false');
+  button.click();
+  assert.equal(sidebar.hidden, true);
+  assert.equal(localStorage.getItem(key), 'true');
+});
+
 test('library format labels and every selected layout render independently of the covers-only preference', async (t) => {
   const dom = await browser(t); let prefs = { libraryLayout: 'auto', coversOnly: false, quietLibrary: true };
   globalThis.fetch = async (path) => {

@@ -36,6 +36,21 @@ const wordCountLabel = (analysis) => bookCountLabel(analysis?.counts)
 
 export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = false, readingLanguages = () => null, onSnapshot = () => {}, preferences = () => ({ quietLibrary: true }), changePreferences = () => {} }) {
   const surface = window;
+  const rail = $('#library-rail'), railToggle = $('#library-rail-toggle');
+  const railKey = 'langy-library-sidebar-collapsed';
+  function setRailCollapsed(collapsed) {
+    rail.hidden = collapsed;
+    railToggle.setAttribute('aria-expanded', String(!collapsed));
+    railToggle.title = collapsed ? 'Show sidebar' : 'Hide sidebar';
+    railToggle.setAttribute('aria-label', railToggle.title);
+  }
+  let collapsed = false;
+  try { collapsed = localStorage.getItem(railKey) === 'true'; } catch { /* Private browsing */ }
+  setRailCollapsed(collapsed);
+  railToggle.addEventListener('click', () => {
+    setRailCollapsed(!rail.hidden);
+    try { localStorage.setItem(railKey, String(rail.hidden)); } catch { /* Keep the in-memory choice. */ }
+  });
   const search = $('#search');
   const books = $('#books');
   const bookDialog = $('#book-dialog');
