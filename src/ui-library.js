@@ -37,21 +37,30 @@ const wordCountLabel = (analysis) => bookCountLabel(analysis?.counts)
 export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = false, readingLanguages = () => null, onSnapshot = () => {}, preferences = () => ({ quietLibrary: true }), changePreferences = () => {} }) {
   const surface = window;
   const rail = $('#library-rail'), railToggle = $('#library-rail-toggle');
+  const railOption = $('#library-show-sidebar'), titleRow = $('.library-title-row');
   const railKey = 'langy-library-sidebar-collapsed';
-  function setRailCollapsed(collapsed) {
+  function setRailCollapsed(collapsed, save = true) {
+    // Keep the control in normal document flow, outside the hidden sidebar when closed.
+    const slot = collapsed ? titleRow : rail;
+    if (railToggle.parentElement !== slot) slot.prepend(railToggle);
     rail.hidden = collapsed;
+    railOption.checked = !collapsed;
     railToggle.setAttribute('aria-expanded', String(!collapsed));
     railToggle.title = collapsed ? 'Show sidebar' : 'Hide sidebar';
     railToggle.setAttribute('aria-label', railToggle.title);
     railToggle.querySelector('span').textContent = railToggle.title;
+    if (save) {
+      try { localStorage.setItem(railKey, String(collapsed)); } catch { /* Keep the in-memory choice. */ }
+    }
   }
   let collapsed = false;
   try { collapsed = localStorage.getItem(railKey) === 'true'; } catch { /* Private browsing */ }
-  setRailCollapsed(collapsed);
+  setRailCollapsed(collapsed, false);
   railToggle.addEventListener('click', () => {
     setRailCollapsed(!rail.hidden);
-    try { localStorage.setItem(railKey, String(rail.hidden)); } catch { /* Keep the in-memory choice. */ }
+    railToggle.focus({ preventScroll: true });
   });
+  railOption.addEventListener('change', () => setRailCollapsed(!railOption.checked));
   const search = $('#search');
   const books = $('#books');
   const bookDialog = $('#book-dialog');

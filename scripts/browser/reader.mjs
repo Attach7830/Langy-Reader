@@ -893,7 +893,23 @@ try {
   await check('desktop library and project pages retain their full layout', async () => {
     await desktopPage.goto(base + '/#library'); await desktopPage.locator('#books a').first().waitFor();
     assert.equal(await desktopPage.locator('.library-rail').isVisible(), true); assert.equal(await desktopPage.locator('#mobile-navigation').isVisible(), false);
-    await desktopPage.locator('.library-view-options > summary').click(); await desktopPage.locator('#library-covers-only').check();
+    const rail = desktopPage.locator('#library-rail'), main = desktopPage.locator('.library-main');
+    const before = (await main.boundingBox()).width;
+    await rail.locator('#library-rail-toggle').click();
+    assert.equal(await rail.isVisible(), false);
+    assert.ok((await main.boundingBox()).width > before);
+    await desktopPage.reload();
+    const restore = desktopPage.locator('.library-title-row #library-rail-toggle');
+    await restore.waitFor({ state: 'visible' });
+    await restore.press('Enter');
+    await rail.waitFor({ state: 'visible' });
+    await desktopPage.locator('.library-view-options > summary').click();
+    const showSidebar = desktopPage.locator('#library-show-sidebar');
+    await showSidebar.uncheck();
+    assert.equal(await rail.isVisible(), false);
+    await showSidebar.check();
+    assert.equal(await rail.isVisible(), true);
+    await desktopPage.locator('#library-covers-only').check();
     await desktopPage.locator('.library-view-options > summary').click();
     await desktopPage.locator('[data-book="' + book.id + '"] .book-mobile-menu').click();
     await desktopPage.locator('#book-actions-dialog').waitFor({ state: 'visible' });

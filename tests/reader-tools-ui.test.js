@@ -602,6 +602,8 @@ test('library sidebar restores a local preference and remains reachable when col
   t.after(() => ui.dispose());
   const button = document.querySelector('#library-rail-toggle');
   const sidebar = document.getElementById(button.getAttribute('aria-controls'));
+  const option = document.querySelector('#library-show-sidebar');
+  assert.equal(option.checked, false);
   assert.equal(sidebar.hidden, true);
   assert.equal(button.closest('[hidden]'), null);
   assert.equal(button.getAttribute('aria-expanded'), 'false');
@@ -609,8 +611,21 @@ test('library sidebar restores a local preference and remains reachable when col
   assert.equal(sidebar.hidden, false);
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   assert.equal(localStorage.getItem(key), 'false');
+  assert.equal(sidebar.firstElementChild, button);
+  assert.equal(option.checked, true);
   button.click();
   assert.equal(sidebar.hidden, true);
+  assert.equal(button.closest('.library-title-row')?.firstElementChild, button);
+  assert.equal(option.checked, false);
+  assert.equal(localStorage.getItem(key), 'true');
+  option.click();
+  assert.equal(sidebar.firstElementChild, button);
+  assert.equal(sidebar.hidden, false);
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(localStorage.getItem(key), 'false');
+  option.click();
+  assert.equal(sidebar.hidden, true);
+  assert.equal(button.closest('[hidden]'), null);
   assert.equal(localStorage.getItem(key), 'true');
 });
 

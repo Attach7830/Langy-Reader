@@ -237,6 +237,7 @@ const phrases = [
   ['Total words read', 'Total de palabras leídas', 'Total de palavras lidas', '已读总词数'], ['Total reading time', 'Tiempo total de lectura', 'Tempo total de leitura', '总阅读时间'],
   ['Mandarin characters read', 'Caracteres chinos leídos', 'Caracteres chineses lidos', '已读汉字数'],
   ['Bookmark saved offline; sync pending.', 'Marcador guardado sin conexión; pendiente de sincronización.', 'Marcador salvo offline; sincronização pendente.', '书签已离线保存，等待同步。'],
+  ['View', 'Vista', 'Visualização', '视图'],
   ['Hide sidebar', 'Ocultar barra lateral', 'Ocultar barra lateral', '隐藏侧边栏'],
   ['Show sidebar', 'Mostrar barra lateral', 'Mostrar barra lateral', '显示侧边栏'],
   ['Your library', 'Tu biblioteca', 'Sua biblioteca', '你的书库'],
