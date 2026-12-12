@@ -527,6 +527,9 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
 }
 .file-field input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .file-field:focus-within, .file-field.dragging { outline: 2px solid var(--focus); outline-offset: 2px; }
+#image-book, #image-review { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+#image-preview { width: 100%; max-height: 30dvh; object-fit: contain; background: var(--well); border-radius: 8px; }
+#image-text { resize: vertical; width: 100%; min-height: 8em; padding: 10px; border: 1px solid var(--border); border-radius: 7px; color: var(--ink); background: var(--raised); font: 400 16px/1.5 var(--ui-font, sans-serif); }
 .file-field strong { overflow-wrap: anywhere; }
 .file-field small { color: var(--muted); }
 .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }

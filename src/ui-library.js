@@ -2,7 +2,7 @@ import { importExtensions, importAccept, fileExtension, convertsToEPUB, conversi
 import { $, api, bookFormatLabel, drawIcons, element, icon, message, toast } from './ui.js';
 import { languageName } from './settings.js';
 import { parseLanguage } from './languages.js';
-import { refreshStorage, showStorage } from './storage.js';
+import { bytes, refreshStorage, showStorage } from './storage.js';
 import { audioTools, audioChanged } from './ui-audio-tools.js';
 import { bookLanguagePicker } from './book-languages.js';
 import { bookSharing } from './book-sharing.js';
@@ -13,6 +13,7 @@ import { compareLibraryBooks } from '../shared/library-order.js';
 import { bookCover, bookCoverPicker } from './book-covers.js';
 import { archiveBulk } from './archive-bulk.js';
 import { archiveTitleActions } from './archive-title-controls.js';
+import { imageBook } from './image-book.js';
 import { pdfOCR } from './pdf-ocr.js';
 import { reviewPdfText } from './pdf-review.js';
 import { adjustPdfTiming } from './pdf-timing.js';
@@ -43,6 +44,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const coverPicker = bookCoverPicker(bookForm, $('#book-cover-options'));
   const bulkImport = archiveBulk(bookForm);
   const ocr = pdfOCR({ changed: refresh, readingLanguages });
+  const images = imageBook(bookForm, readingLanguages);
   const languagePicker = bookLanguagePicker(bookForm);
   const sharing = bookSharing(bookForm);
   const vocabularyUI = vocabularyLibrary({ changed: refresh });
@@ -54,7 +56,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const learningDialog = $('#learning-dialog');
   const pdfReview = reviewPdfText({ saved(book) {
     toast('PDF review saved.');
-    void showLearning(book);
+    void showLearning(book, { textChanged: true });
   } });
   function timingSaved(book) {
     audioChanged(book.id); toast('Audio sync saved.');
@@ -64,7 +66,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const epubTiming = adjustEpubTiming({ saved: timingSaved });
   const epubNarration = epubNarrationEditor({ saved(book) {
     toast('Audiobook text selection saved.');
-    void showLearning(book);
+    void showLearning(book, { textChanged: true });
   } });
   let learningBook, learningTimer, libraryTimer, learningVisit = 0, libraryVisit = 0, learningParts = {}, learningPending = {};
   let snapshot = { categories: [], books: [], maxUpload: 120 * 1024 ** 2, demo: false };
@@ -373,7 +375,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   }
 
   function renderLearning(id) {
-    const result = learningParts.result || { analysis: { state: 'loading' }, chapters: [], narration: { audio: { state: 'loading' } } };
+    const result = learningParts.result;
     const epub = $('#open-reviewed-epub');
     epub.hidden = !result.epubRevision;
     if (result.epubRevision) epub.href = `#read/${encodeURIComponent(id)}/epub`;
@@ -485,17 +487,11 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       download.hidden = audio.state !== 'ready';
       if (audio.state === 'ready') { download.href = audio.url; download.download = learningBook.title + '.mp3'; }
       message('#learning-error', analysis.error || audio.error || analysis.reading?.error);
-      const rows = result.chapters.map((chapter) => {
-        const row = element('div', 'learning-chapter');
-        const metadata = element('div');
-        const availability = chapter.narratable ? '' : chapter.characters ? 'Above demo narration limit' : 'No selectable text';
-        const value = chapter.nativeExcluded ? null : chapter.vocabulary?.count ?? chapter.lemmaCount;
-        const count = value == null ? '' : `${availability ? ' · ' : ''}${vocabularyLabel(chapter.vocabulary) || `${value} ${chapter.vocabulary?.unit || 'lemmas'}`}`;
-        metadata.append(element('strong', '', chapter.title), element('span', 'book-meta', availability + count));
-        row.append(metadata);
-        return row;
-      });
-      $('#learning-chapters').replaceChildren(...rows);
+      // Recordings and iVoox updates do not change the chapter list.
+      if (learningParts.renderedChapters !== result.chapters) {
+        learningParts.renderedChapters = result.chapters;
+        renderChapters(result.chapters);
+      }
       const toolsWorking = audioUI.update(result, uploaded, imported);
       clearTimeout(learningTimer);
       if (['queued', 'running'].includes(analysis.state) || ['queued', 'running'].includes(analysis.reading?.state)
@@ -505,6 +501,21 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       }
     message('#learning-partial-error', Object.values(learningParts.errors || {}).join(' · '));
   }
+
+  function renderChapters(chapters) {
+    const rows = chapters.map((chapter) => {
+      const row = element('div', 'learning-chapter');
+      const metadata = element('div');
+      const availability = chapter.narratable ? '' : chapter.characters ? 'Above demo narration limit' : 'No selectable text';
+      const value = chapter.nativeExcluded ? null : chapter.vocabulary?.count ?? chapter.lemmaCount;
+      const count = value == null ? '' : `${availability ? ' · ' : ''}${vocabularyLabel(chapter.vocabulary) || `${value} ${chapter.vocabulary?.unit || 'lemmas'}`}`;
+      metadata.append(element('strong', '', chapter.title), element('span', 'book-meta', availability + count));
+      row.append(metadata);
+      return row;
+    });
+    $('#learning-chapters').replaceChildren(...rows);
+  }
+
   async function learningStatus() {
     if (!learningDialog.open || !learningBook) return;
     clearTimeout(learningTimer);
@@ -525,13 +536,19 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     }));
   }
 
-  async function showLearning(book) {
-    learningVisit++; learningParts = {}; learningPending = {};
+  async function showLearning(book, { textChanged = false } = {}) {
+    // Keep the library summary visible while the chapter and audio requests finish.
+    learningVisit++; learningPending = {};
+    learningParts = { result: {
+      analysis: !textChanged && book.learning || { state: 'loading' },
+      familiarity: textChanged ? null : book.familiarity,
+      epubRevision: textChanged ? undefined : book.epubRevision,
+      chapters: [], narration: { audio: { state: 'loading' } },
+    } };
     audioUI.reset();
     learningBook = book;
     $('#review-pdf-text').hidden = !editablePdf(book);
     $('#edit-epub-narration').hidden = snapshot.demo || book.format !== 'epub' || book.canEdit === false;
-    $('#open-reviewed-epub').hidden = true;
     const timing = $('#adjust-audio-timing');
     timing.hidden = !editableTiming(book);
     if (!timing.hidden) {
@@ -539,18 +556,12 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       timing.setAttribute('aria-controls', `${book.format}-timing-dialog`);
     }
     $('#edit-book-languages').hidden = book.canEdit === false || snapshot.demo && book.id === 'sample';
-    $('#find-similar-books').disabled = true;
-    $('#open-book-vocabulary').disabled = true;
     $('#similar-books').replaceChildren();
     $('#learning-title').textContent = book.title;
-    $('#learning-stats').textContent = 'Loading analysis…';
-    $('#learning-word-count').textContent = 'Counting words…';
-    $('#learning-estimate').textContent = '';
-    $('#retry-reading-estimate').disabled = true;
-    $('#learning-reason').textContent = '';
-    $('#learning-chapters').replaceChildren();
+    message('#learning-file-size', Number.isFinite(book.bytes) && book.bytes >= 0
+      ? `File size: ${bytes(book.bytes)} · ${bookFormatLabel(book)}` : '');
     $('#replace-book-audio').checked = false;
-    message('#learning-error');
+    renderLearning(book.id);
     learningDialog.showModal();
     void absBook.show();
     await learningStatus();
@@ -681,6 +692,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     $('#archive-slow-download').hidden = true;
     bookForm.elements.archiveReference.readOnly = false;
     bookForm.reset();
+    images.reset();
+    $('#book-source option[value=images]').disabled = snapshot.demo || snapshot.offline || safeMode;
     sharing.set(book, snapshot.sharingAvailable);
     bulkImport.reset();
     stageFile();
@@ -818,12 +831,16 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   $('#book-source').addEventListener('change', () => {
     const archive = $('#book-source').value === 'anna', web = $('#book-source').value === 'web';
     metadataFields.cancel();
-    $('#file-field').hidden = archive || web; $('#web-book-fields').hidden = !web; $('#book-web-url').disabled=!web;
+    const imageImport = $('#book-source').value === 'images';
+    void images.show(imageImport);
+    $('#kavita-import-source').hidden = imageImport;
+    $('#book-language-note').hidden = imageImport;
+    $('#file-field').hidden = archive || web || imageImport; $('#web-book-fields').hidden = !web; $('#book-web-url').disabled=!web;
     $('#archive-book-fields').hidden = !archive;
     slowImport = null; $('#archive-slow-download').hidden = true; bookForm.elements.archiveSlowURL.value = '';
     bookForm.elements.archiveReference.readOnly = false;
     message('#book-error');
-    if (!archive && !web && selectedFile) metadataFields.start(selectedFile);
+    if (!archive && !web && !imageImport && selectedFile) metadataFields.start(selectedFile);
     if (!archive) bulkImport.reset();
   });
   let cataloguePage=1, catalogueQuery='', catalogueEpoch=0;
@@ -922,7 +939,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     data.delete('archiveQueueUnavailable');
     if (archiveImport && !bulkImport.enabled() && !reference) return message('#book-error', 'Paste an Anna’s Archive book link or MD5.');
     if (webImport && !webURL) return message('#book-error','Paste a direct EPUB or PDF download link first.');
-    if (!editingBook && !archiveImport && !webImport && !selectedFile) return message('#book-error', 'Choose a supported book or document within the upload limit.');
+    const imageImport = !editingBook && submittedSource === 'images';
+    if (!editingBook && !archiveImport && !webImport && !imageImport && !selectedFile) return message('#book-error', 'Choose a supported book or document within the upload limit.');
     bookPending = true;
     $('#book-submit').disabled = true;
     $('#book-submit').textContent = editingBook ? 'Saving…' : 'Importing…';
@@ -952,9 +970,11 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
         if (job.state === 'error') throw new Error(job.error || 'The book could not be imported.');
         bookDialog.close(); toast(job.state === 'ready' ? 'Book imported' : 'Book download queued'); await refreshAfterBookChange(); return;
       } else {
-        data.set('file', selectedFile);
+        const file = imageImport ? await images.epub() : selectedFile;
+        if (imageImport && (!bookDialog.open || submittedVisit !== bookVisit || submittedSource !== $('#book-source').value)) return;
+        data.set('file', file);
         const coverUrl = data.get('coverUrl'); data.delete('coverUrl');
-        if(convertsToEPUB(selectedFile.name)){
+        if(convertsToEPUB(file.name)){
           if(coverUrl)data.set('coverUrl',coverUrl);
           await api('/api/imports/convert',{method:'POST',body:data});bookDialog.close();toast('EPUB conversion queued');await refreshAfterBookChange();return;
         }
@@ -1024,9 +1044,9 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
 
   bookDialog.addEventListener('close',()=>coverSearchUI.reset());
   bookDialog.addEventListener('cancel', (event) => { if (bookPending && $('#book-source').value !== 'anna') event.preventDefault(); });
-  bookDialog.addEventListener('close', () => metadataFields.cancel());
+  bookDialog.addEventListener('close', () => { metadataFields.cancel(); if (!bookDialog.open) images.reset(); });
   bookDialog.addEventListener('close', () => { if (!bookDialog.open) sharing.cancel(); });
   categoryDialog.addEventListener('cancel', (event) => { if (categoryPending) event.preventDefault(); });
 
-  return { refresh, render, editableTiming, showAudioTiming, dispose() { disposed = true; sharing.cancel(); for (const controller of pendingCovers.values()) controller.abort(); pendingCovers.clear(); learningVisit++; unwatchApp(); surface.removeEventListener('langy-library-changed', libraryChanged); surface.removeEventListener('langy-audio-updated', libraryChanged); surface.removeEventListener('langy-open-process', openProcess); surface.removeEventListener('langy-packs-changed', refreshDownloaded); surface.removeEventListener('langy-offline-account', refreshDownloaded); offline.dispose(); ocr.dispose(); clearTimeout(downloadExpiry); clearTimeout(libraryTimer); clearTimeout(learningTimer); clearInterval(storageTimer); }, get state() { return snapshot; } };
+  return { refresh, render, editableTiming, showAudioTiming, dispose() { disposed = true; images.dispose(); sharing.cancel(); for (const controller of pendingCovers.values()) controller.abort(); pendingCovers.clear(); learningVisit++; unwatchApp(); surface.removeEventListener('langy-library-changed', libraryChanged); surface.removeEventListener('langy-audio-updated', libraryChanged); surface.removeEventListener('langy-open-process', openProcess); surface.removeEventListener('langy-packs-changed', refreshDownloaded); surface.removeEventListener('langy-offline-account', refreshDownloaded); offline.dispose(); ocr.dispose(); clearTimeout(downloadExpiry); clearTimeout(libraryTimer); clearTimeout(learningTimer); clearInterval(storageTimer); }, get state() { return snapshot; } };
 }

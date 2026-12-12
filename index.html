@@ -664,7 +664,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       <header class="modal-header"><h2 id="book-dialog-title">Import book</h2><button class="icon-button" type="button" aria-label="Close book details" data-close><i data-lucide="x"></i></button></header>
       <div class="modal-body">
         <label class="field" id="import-source-field">Import from
-          <select name="source" id="book-source" aria-label="Import from"><option value="file">Upload file</option><option value="anna">Anna’s Archive</option><option value="web">Web link / free book catalogues</option></select>
+          <select name="source" id="book-source" aria-label="Import from"><option value="file">Upload file</option><option value="images">Images to EPUB (OCR)</option><option value="anna">Anna’s Archive</option><option value="web">Web link / free book catalogues</option></select>
         </label>
         <button id="kavita-import-source" class="button secondary small" type="button" disabled>Browse Kavita</button><section id="web-book-fields" class="form-stack" hidden><label class="field">Direct EPUB or PDF URL<input id="book-web-url" type="url" disabled maxlength="4096" placeholder="https://…/book.epub"></label><p class="field-note">Paste a public HTTPS download link. Downloads continue in Processes after you close this prompt.</p><details><summary>Find a free book</summary><label class="field">Gutenberg title or author<input id="gutenberg-query" maxlength="160" placeholder="Title or author"></label><button id="gutenberg-search" class="button secondary small" type="button">Search Gutenberg</button><div id="gutenberg-results" class="form-stack"></div><button id="gutenberg-more" class="button quiet small" type="button" hidden>More results</button><p id="gutenberg-status" class="field-note" role="status" hidden></p><p class="field-note">Catalogue metadata comes from Gutendex; books download from Project Gutenberg. You can also browse <a href="https://standardebooks.org/ebooks" target="_blank" rel="noopener noreferrer">Standard Ebooks</a>, <a href="https://www.gutenberg.org/" target="_blank" rel="noopener noreferrer">Project Gutenberg</a> or <a href="https://library.oapen.org/" target="_blank" rel="noopener noreferrer">OAPEN</a> and paste a direct EPUB/PDF link here, or upload the downloaded file.</p></details></section>
         <div class="form-stack" id="archive-book-fields" hidden>
@@ -693,9 +693,31 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <small id="file-limit"></small><small>EPUB and PDF open directly. TXT, Markdown, HTML, DOCX, ODT, RTF and FB2 convert to EPUB in the background. External linked images are omitted.</small>
           <input id="book-file" name="file" type="file" accept=".epub,.pdf,.txt,.md,.markdown,.html,.htm,.xhtml,.docx,.odt,.rtf,.fb2">
         </label>
+        <section id="image-book" class="form-stack" hidden>
+          <label class="field">OCR language<select id="image-language"></select></label>
+          <label class="file-field">
+            <strong>Add a page image</strong><small>JPEG · PNG · WebP</small>
+            <input id="image-file" type="file" accept="image/jpeg,image/png,image/webp">
+          </label>
+          <p class="field-note">Add one image at a time. Review the text before importing or downloading your EPUB. Closing this dialog discards the draft.</p>
+          <p id="image-status" role="status" class="field-note" hidden></p>
+          <p id="image-error" role="alert" class="form-error" hidden></p>
+          <div id="image-review" class="form-stack" hidden>
+            <label class="field">Page order<select id="image-pages" data-user-content></select></label>
+            <div class="pdf-text-actions">
+              <button type="button" id="image-earlier" class="button secondary small">Move earlier</button>
+              <button type="button" id="image-later" class="button secondary small">Move later</button>
+              <button type="button" id="image-rescan" class="button secondary small">Scan again</button>
+              <button type="button" id="image-remove" class="button quiet small">Remove page</button>
+            </div>
+            <img id="image-preview" alt="">
+            <label class="field">Recognized text<textarea id="image-text" rows="6" dir="auto" data-user-content></textarea></label>
+          </div>
+        </section>
         <p class="field-note" id="book-metadata-status" role="status" aria-live="polite" hidden></p>
         <label class="field">Title <input name="title" maxlength="250" placeholder="From the book or filename"></label>
         <label class="field">Author <input name="author" maxlength="200" placeholder="Optional"></label>
+        <button id="image-download" type="button" class="button secondary small" hidden>Download EPUB</button>
         <div class="form-grid"><label class="field">Series<input name="series" list="book-series-options" maxlength="200" placeholder="Optional series name" autocomplete="off"><datalist id="book-series-options"></datalist></label><label class="field">Book number<input name="seriesIndex" type="number" min="0" max="1000000" step="any" placeholder="Optional · e.g. 1 or 2.5" disabled></label></div>
         <fieldset class="book-cover-picker"><legend>Book cover</legend><div id="book-cover-options" class="book-cover-options"></div><p class="field-note">Choose a design, or keep Original / automatic to use the stored cover image.</p><label class="field">Cover image URL<input name="coverUrl" type="url" maxlength="4096" placeholder="https://example.org/cover.jpg" autocomplete="off"></label><p class="field-note">Optional direct public HTTPS image URL. Langy saves a local copy, up to 4 MiB. JPEG, PNG, WebP, GIF and AVIF are supported. Leave blank to keep the current or embedded cover.</p><div class="form-grid"><label class="field">Cover search source<select id="book-cover-provider"><option value="auto">Automatic · no key required</option><option value="openlibrary">Open Library</option><option value="google">Google Books</option><option value="amazon">Amazon</option></select></label><button id="find-book-covers" class="button secondary small" type="button">Find covers automatically</button></div><div id="book-cover-search-results" class="cover-search-results"></div><button id="book-import-cover" class="button secondary small" type="button" hidden>Import cover from URL</button><p id="book-cover-error" class="form-error" role="status" hidden></p></fieldset>
         <div class="form-grid">
@@ -773,6 +795,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
   <dialog class="modal" id="learning-dialog" aria-labelledby="learning-title">
     <header class="modal-header"><h2 id="learning-title">Book analysis</h2><button class="icon-button" type="button" data-close aria-label="Close book analysis"><i data-lucide="x"></i></button></header>
     <div class="modal-body">
+      <p id="learning-file-size" class="field-note" hidden></p>
       <p id="learning-stats"></p>
       <p id="learning-word-count" class="field-note"></p>
       <button class="button secondary small" id="review-pdf-text" type="button" hidden>Review PDF text</button>

@@ -319,6 +319,17 @@ if (!demo) {
   };
   app.get('/api/books/:id/pdf-review', (req, res) => res.json(learning.pdfReview(editablePDF(req), Number(req.query.page ?? 1))));
   app.put('/api/books/:id/pdf-review', (req, res) => res.json(learning.savePdfReview(editablePDF(req), req.body ?? {})));
+  app.get('/api/imports/image-ocr', async (_req, res) => res.json({ languages: await ocr.languages() }));
+  const uploadPage = multer({ limits: { files: 1, fields: 1, fileSize: maxPdfBoxImageBytes, fieldSize: 64 } }).single('image');
+  app.post('/api/imports/image-ocr', (req, res, next) => {
+    req.imagePageUpload = true;
+    uploadPage(req, res, next);
+  }, async (req, res) => {
+    const controller = new AbortController();
+    res.once('close', () => controller.abort());
+    const text = await ocr.extractPage(req.file?.buffer, req.body?.language, controller.signal);
+    res.json({ text });
+  });
   const uploadBoxes = multer({ limits: { files: maxPdfBoxes, fields: 2, fileSize: maxPdfBoxImageBytes, fieldSize: 1024 } }).array('image', maxPdfBoxes);
   app.post('/api/books/:id/pdf-review/ocr', (req, res, next) => {
     editablePDF(req);
@@ -662,6 +673,9 @@ app.use((err, _req, res, next) => {
   if (res.headersSent) return next(err);
   if (res.destroyed) return;
   if (err instanceof multer.MulterError) {
+    if (_req.imagePageUpload) return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
+      error: err.code === 'LIMIT_FILE_SIZE' ? 'The page image is too large. Try a smaller image.' : 'Upload one page image at a time.',
+    });
     if (_req.pdfBoxUpload) return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
       error: err.code === 'LIMIT_FILE_SIZE' ? 'A box image is too large. Draw a smaller box.' : 'The selected box images could not be uploaded.',
     });

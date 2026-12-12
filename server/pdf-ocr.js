@@ -42,6 +42,17 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
 
   async function extractBoxes(book, images, signal) {
     if (demo || book.format !== 'pdf') throw new RequestError(403, 'Box OCR is available for PDFs on self-hosted installations.');
+    return extractImages(images, signal, { book });
+  }
+
+  async function extractPage(image, language, signal) {
+    if (demo) throw new RequestError(403, 'Image OCR is available on self-hosted installations.');
+    if (!Buffer.isBuffer(image) || typeof language !== 'string' || !language) throw new RequestError(422, 'Choose a page image and OCR language.');
+    const [text] = await extractImages([image], signal, { language });
+    return text;
+  }
+
+  async function extractImages(images, signal, { book, language }) {
     if (running || boxScan) throw new RequestError(409, 'An OCR scan is already running. Try again after it finishes.');
     const pdf = pdfBoxImages(images), controller = new AbortController();
     boxScan = controller;
@@ -50,22 +61,23 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
     try {
       const selected = connection.connection();
       const available = await connection.languages(selected, scanSignal);
-      const previous = (jobs.get(book.contentRevision)?.languages || []).filter((language) => available.includes(language));
+      if (!book && !available.includes(language)) throw new RequestError(422, 'Choose an installed OCR language.');
+      const previous = book ? (jobs.get(book.contentRevision)?.languages || []).filter((code) => available.includes(code)) : [language];
       const codes = previous.length ? previous : preferredOCRLanguages(available, [book.language, ...(book.languages || [])]);
       if (!codes.length) throw new RequestError(422, 'No installed OCR model matches this book’s languages. Check its language in Book details.');
-      const result = await requestScan(selected, { pdf, languages: codes, mode: 'skip', rotate: false, signal: scanSignal });
+      const result = await requestScan(selected, { pdf, languages: codes, mode: 'skip', rotate: !book, signal: scanSignal });
       if (!result.ok) {
         const { detail } = await result.json().catch(() => ({}));
-        if (result.status === 409) throw new RequestError(409, 'The OCR service is busy. Try these boxes again after its current scan.');
+        if (result.status === 409) throw new RequestError(409, 'The OCR service is busy. Try again after its current scan.');
         if (result.status === 422 && /^OCR found no (?:selectable|readable) text/u.test(detail || '')) return images.map(() => '');
         throw new RequestError(502, [401, 403].includes(result.status) ? 'The OCR service rejected its API key.'
-          : typeof detail === 'string' ? detail.slice(0, 300) : 'The OCR service could not read these boxes.');
+          : typeof detail === 'string' ? detail.slice(0, 300) : 'The OCR service could not read the image.');
       }
       let size = 0;
       const parts = [];
       for await (const chunk of result.body) {
         size += chunk.length;
-        if (size > 2 * maxPdfBoxUpload) throw new RequestError(413, 'The scanned boxes are too large. Try using smaller boxes.');
+        if (size > 2 * maxPdfBoxUpload) throw new RequestError(413, 'The scan is too large. Try a smaller image.');
         parts.push(chunk);
       }
       const extracted = await request(new URL('/pdf', workerURL), { method: 'POST', redirect: 'error',
@@ -73,13 +85,13 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
       const body = extracted.ok ? await extracted.json() : null;
       if (!Array.isArray(body?.chapters) || body.chapters.length !== images.length || body.chapters.some((chapter) => typeof chapter?.text !== 'string')) {
         await extracted.body?.cancel?.().catch(() => {});
-        throw new RequestError(502, 'The text from these boxes could not be read. Check your language service and try again.');
+        throw new RequestError(502, 'The scanned text could not be read. Check your language service and try again.');
       }
       return body.chapters.map(({ text }) => text.trim());
     } catch (error) {
       signal?.throwIfAborted();
       if (error instanceof RequestError) throw error;
-      if (timeout.aborted) throw new RequestError(504, 'Box OCR took more than five minutes. Try smaller boxes.');
+      if (timeout.aborted) throw new RequestError(504, 'OCR took more than five minutes. Try a smaller image.');
       throw new RequestError(503, 'Could not reach the OCR or language service. Check its connection and try again.');
     } finally {
       boxScan = null;
@@ -182,7 +194,7 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
     jobs.set(job.id, job); persist(job); void pump(); return publicJob(job);
   }
   if (!demo) void pump();
-  return { status, languages, queue, pump, extractBoxes, settings: connection.settings, save: connection.save, removeKey: connection.removeKey,
+  return { status, languages, queue, pump, extractBoxes, extractPage, settings: connection.settings, save: connection.save, removeKey: connection.removeKey,
     retry(book, id) {
       const job = jobs.get(id); if (!job || job.source !== book.id) throw new RequestError(404, 'Scan not found.');
       if (job.state !== 'error') throw new RequestError(409, 'Only a failed scan needs retrying.');

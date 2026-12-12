@@ -201,8 +201,40 @@ test('PDF review preserves text and undo history while the arrow keys turn pages
   assert.deepEqual(saved.edits.sort((a, b) => a.page - b.page), [{ page: 1, text: cleaned + '們' }, { page: 2, text: '第二頁。' }]);
 });
 
+test('Analysis & audio shows the saved summary and file size before details arrive', async (t) => {
+  await browser(t);
+  const details = Promise.withResolvers();
+  const learning = { state: 'ready', counts: { words: 48 }, lemmaCount: 12, wordCount: 48, reading: { band: 'Intermediate' } };
+  const book = { id: 'one', title: 'Story', author: '', language: 'es', format: 'epub', bytes: 1572864, learning };
+  globalThis.fetch = async (path) => {
+    if (path === '/api/library') return Response.json({ books: [book], categories: [], demo: false });
+    if (path === '/api/books/one/learning') {
+      await details.promise;
+      return Response.json({ analysis: { ...learning, counts: { words: 51 } }, chapters: [], narration: { audio: { state: 'missing' } } });
+    }
+    if (path.endsWith('/recordings')) return Response.json({ available: true, recordings: [] });
+    if (path.endsWith('/ivoox')) return Response.json({ job: null });
+    if (path.endsWith('/audiobookshelf')) return Response.json({ connected: false });
+    throw new Error('Unexpected path ' + path);
+  };
+  const ui = libraryScreen({ progress: {}, onRemove() {} });
+  t.after(() => { details.resolve(); ui.dispose(); });
+  await ui.refresh();
+  document.querySelector('[aria-label="Analysis and audio for Story"]').click();
+  assert.equal(document.querySelector('#learning-file-size').hidden, false);
+  assert.equal(document.querySelector('#learning-file-size').textContent, 'File size: 1.5 MiB · EPUB');
+  assert.equal(document.querySelector('#learning-word-count').textContent, '48 words');
+  assert.match(document.querySelector('#learning-estimate').textContent, /Intermediate/u);
+  await until(() => !document.querySelector('#upload-audio-form').hidden);
+  assert.match(document.querySelector('#learning-stats').textContent, /12 unique lemmas/u);
+  details.resolve();
+  await until(() => document.querySelector('#learning-word-count').textContent === '51 words');
+  document.querySelector('#learning-dialog').close();
+  await ui.refresh();
+});
+
 test('Analysis & audio reveals ready controls while an unrelated iVoox request remains pending; empty Uncategorized is hidden', async (t) => {
-  const dom = await browser(t); let release, books = [{ id: 'book', title: 'My book', author: '', language: 'es', format: 'epub', categoryId: 'folder', addedAt: 1 }], ocrJob = { state: 'queued', notice: 'Waiting for the OCR worker' };
+  const dom = await browser(t); let release, books = [{ id: 'book', title: 'My book', author: '', language: 'es', format: 'epub', bytes: 2 * 1024 ** 2, categoryId: 'folder', addedAt: 1 }], ocrJob = { state: 'queued', notice: 'Waiting for the OCR worker' };
   const held = new Promise((resolve) => { release = resolve; });
   globalThis.fetch = async (path) => {
     if (path === '/api/library') return Response.json({ books, categories: [{ id: 'folder', name: 'Spanish' }], maxUpload: 1000000, demo: false, storage: { available: false }, vocabulary: { byLanguage: [] } });
@@ -217,10 +249,16 @@ test('Analysis & audio reveals ready controls while an unrelated iVoox request r
   assert.equal([...document.querySelectorAll('#categories button')].some((item) => item.textContent.includes('Uncategorized')), false);
   assert.equal([...document.querySelectorAll('#mobile-category option')].some((item) => item.value === 'uncategorized'), false);
   document.querySelector('[aria-label="Analysis and audio for My book"]').click();
+  const size = document.querySelector('#learning-file-size');
+  assert.equal(size.hidden, false);
+  assert.equal(size.textContent, 'File size: 2 MiB · EPUB');
   await until(() => !document.querySelector('#upload-audio-form').hidden && document.querySelector('#learning-stats').textContent.includes('5 unique lemmas'));
   assert.equal(document.querySelector('#find-similar-books').disabled, false, 'slow import status must not block vocabulary tools');
   release(); await delay(20); document.querySelector('#learning-dialog').close();
-  books[0].categoryId = ''; books[0].format = 'pdf'; await ui.refresh();
+  books[0].categoryId = ''; books[0].format = 'pdf'; delete books[0].bytes; await ui.refresh();
+  document.querySelector('[aria-label="Analysis and audio for My book"]').click();
+  assert.equal(size.hidden, true, 'older offline snapshots must not show the previous file size');
+  document.querySelector('#learning-dialog').close();
   assert.equal([...document.querySelectorAll('#categories button')].some((item) => item.textContent.includes('Uncategorized')), true);
   window.dispatchEvent(new dom.window.CustomEvent('langy-open-process', { detail: { kind: 'ocr', bookId: 'book' } }));
   await until(() => document.querySelector('#ocr-dialog').open && document.querySelector('#ocr-progress').textContent.includes('Waiting for the OCR worker'));

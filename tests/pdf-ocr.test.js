@@ -18,19 +18,20 @@ test('box OCR sends one page per selected image to the configured engine and pre
   await writeFile(path, source);
   const book = await library.importBook('box-scan', { path, originalname: 'boxes.pdf', size: source.length }, { language: 'zh-Hant' });
   const image = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAoAFADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AL+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//Z', 'base64');
-  let scan, empty = false;
+  let scan, empty = false, single = false;
   const service = await openPDFOCR(dir, { library, workerURL: 'http://language:8000', request: async (url, options) => {
     if (url.pathname === '/pdf') {
       assert.equal(url.origin, 'http://language:8000');
       assert.equal(Object.hasOwn(options.headers, 'Authorization'), false);
       assert.equal(options.body.toString(), 'searchable boxes');
-      return Response.json({ chapters: [{ text: '第一段' }, { text: '第二段' }] });
+      return Response.json({ chapters: single ? [{ text: ' 第一頁 ' }] : [{ text: '第一段' }, { text: '第二段' }] });
     }
     assert.equal(url.origin, 'http://paddle.test:8093');
     assert.equal(options.headers.Authorization, 'Bearer synthetic-box-key');
     if (url.pathname === '/ocr/languages') return Response.json({ engine: 'paddleocr', protocol: 1, languages: ['chi_sim', 'chi_tra'] });
     scan = options.body;
-    assert.equal(url.searchParams.get('languages'), 'chi_tra');
+    assert.equal(url.searchParams.get('languages'), single ? 'chi_sim' : 'chi_tra');
+    assert.equal(url.searchParams.get('rotate'), single ? '1' : '0');
     assert.equal(url.searchParams.get('mode'), 'skip');
     return empty ? Response.json({ detail: 'OCR found no readable text. Check the scan and selected languages.' }, { status: 422 })
       : new Response('searchable boxes');
@@ -44,6 +45,15 @@ test('box OCR sends one page per selected image to the configured engine and pre
   assert.equal(library.getBook(book.id).contentRevision, '');
   empty = true;
   assert.deepEqual(await service.extractBoxes(book, [image, image]), ['', '']);
+  single = true;
+  await assert.rejects(service.extractPage(image, 'missing'), { status: 422 });
+  await assert.rejects(service.extractPage(Buffer.from('invalid'), 'chi_sim'), { status: 422 });
+  assert.equal(await service.extractPage(image, 'chi_sim'), '');
+  empty = false;
+  const before = library.snapshot().books.length;
+  assert.equal(await service.extractPage(image, 'chi_sim'), '第一頁');
+  assert.match(scan.toString('latin1'), /\/Type \/Pages \/Count 1/u);
+  assert.equal(library.snapshot().books.length, before, 'scanning a single page creates no temporary book');
 });
 
 test('the real OCR HTTP transport saves the complete PDF and keeps language probes responsive during processing', async (t) => {
@@ -150,6 +160,7 @@ test('PDF replacement validates output, rejects stale revisions and retains only
   const dir = await mkdtemp(join(tmpdir(), 'langy-pdf-replace-')); t.after(() => rm(dir, { recursive: true, force: true }));
   const library = await openLibrary(dir), original = Buffer.from('%PDF-1.4\noriginal\n%%EOF'), upload = join(library.uploads, 'original.pdf'); await writeFile(upload, original);
   const book = await library.importBook('scan', { path: upload, originalname: 'scan.pdf', size: original.length }, { title: 'My scan' });
+  assert.equal(book.bytes, original.length);
   const output = join(library.uploads, 'ocr.pdf'); await writeFile(output, 'not a PDF');
   await assert.rejects(library.replacePDF(book.id, { path: output }, { revision: 'ocr-1', expectedRevision: '' }));
   assert.deepEqual(await readFile(library.filePath(library.getBook(book.id))), original);
@@ -158,6 +169,7 @@ test('PDF replacement validates output, rejects stale revisions and retains only
   await assert.rejects(library.replacePDF(book.id, { path: output }, { revision: 'ocr-2', expectedRevision: '' }), { status: 409 });
   const latest = await library.replacePDF(book.id, { path: output }, { revision: 'ocr-2', expectedRevision: first.contentRevision });
   assert.equal(latest.id, book.id); assert.equal(await readFile(library.filePath(latest), 'utf8'), '%PDF-1.4\nsecond text\n%%EOF');
+  assert.equal(library.snapshot().books.find((item) => item.id === book.id).bytes, Buffer.byteLength('%PDF-1.4\nsecond text\n%%EOF'));
   await assert.rejects(readFile(library.filePath(first)), { code: 'ENOENT' }); assert.deepEqual(await readFile(library.filePath(book)), original);
   await library.removeBook(book.id); await assert.rejects(readFile(library.filePath(book)), { code: 'ENOENT' }); await assert.rejects(readFile(library.filePath(latest)), { code: 'ENOENT' });
 });

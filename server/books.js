@@ -256,7 +256,7 @@ export async function openLibrary(dir, limits = null, {
   const hasOCR = (book) => book.format === 'pdf' && Boolean(book.ocrComplete || book.contentRevision);
   const sharedWithMe = (book, visitor) => Boolean(!limits && visitor && book.owner !== editable(visitor));
   const sharingRecipients = db.prepare('SELECT recipient FROM book_shares WHERE book=? ORDER BY recipient');
-  function publicBook({ owner, expires, bytes, ...book }, visitor) {
+  function publicBook({ owner, expires, ...book }, visitor) {
     const received = sharedWithMe({ owner }, visitor);
     return { ...book, shared: Boolean(book.shared), ocrComplete: hasOCR(book), l1Folder: l1Folder({ ...book, owner }, visitor),
       canEdit: !visitor || owner === editable(visitor), sharedWithMe: received, categoryId: received ? null : book.categoryId,

@@ -27,7 +27,7 @@ export function pdfBoxImages(images) {
     throw new RequestError(413, 'These boxes are too large to scan together. Use smaller boxes.');
   }
   const sizes = images.map(jpegDimensions);
-  if (sizes.some((size) => !size)) throw new RequestError(422, 'The PDF box images could not be read. Reopen the page and try again.');
+  if (sizes.some((size) => !size)) throw new RequestError(422, 'The image could not be read. Check its format and dimensions.');
   const chunks = [Buffer.from('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n', 'latin1')], offsets = [0];
   let position = chunks[0].length;
   function append(value) {

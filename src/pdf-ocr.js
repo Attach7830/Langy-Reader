@@ -3,7 +3,7 @@ import { selectedOCRLanguages, preferredOCRLanguages } from '../shared/ocr-langu
 import { defaults } from './settings.js';
 import { androidApp } from './platform.js';
 
-function name(code) {
+export function ocrLanguageName(code) {
   if (code === 'chi_sim') return 'Mandarin · simplified';
   if (code === 'chi_tra') return 'Mandarin · traditional';
   if (code === 'chi_sim_vert') return 'Mandarin · simplified, vertical text';
@@ -34,7 +34,7 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
       if (initial) {
         const choices = selectedOCRLanguages(result.languages, readingLanguages() || defaults.readingLanguages);
         const preferred = new Set(preferredOCRLanguages(choices, [book.language, ...(book.languages || [])]));
-        languages.replaceChildren(...choices.map((code) => { const option = new Option(`${name(code)} (${code})`, code); option.selected = preferred.has(code); return option; }));
+        languages.replaceChildren(...choices.map((code) => { const option = new Option(`${ocrLanguageName(code)} (${code})`, code); option.selected = preferred.has(code); return option; }));
         if (!languages.selectedOptions.length && languages.options.length) languages.options[0].selected = true;
         loaded = result.available && choices.length > 0;
       }
