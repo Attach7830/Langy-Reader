@@ -244,6 +244,53 @@ try {
   const anonymous = await browser.newContext(), signIn = await anonymous.newPage();
   await signIn.goto(base); await signIn.locator('#login-screen').waitFor(); assert.equal(await signIn.locator('#startup-loading').isVisible(), false);
   results.push({ name: 'startup overlay does not block sign-in', pass: true });
+  const memberPassword = 'second-reader-test-password';
+  const created = await anonymous.request.post(base + '/api/admin/users', { headers, data: { username: 'second', password: memberPassword } });
+  assert.equal(created.status(), 201);
+  signIn.setDefaultTimeout(10000);
+  signIn.on('pageerror', (error) => errors.push(error.message));
+  const fillLogin = async (form, username, secret) => {
+    await form.locator('[name=username]').fill(username);
+    await form.locator('[name=password]').fill(secret);
+    await form.locator('[name=rememberMe]').check();
+    await form.locator('[type=submit]').click();
+  };
+  const active = (page, name) => page.waitForFunction((username) => document.querySelector('#account-name')?.textContent === username &&
+    document.body.dataset.auth === 'ready' && document.body.dataset.startup !== 'loading', name, { timeout: 10000 });
+  const openSwitcher = async () => {
+    await signIn.goto(base + '/#settings/account');
+    await signIn.locator('#account-panel [data-switch-user]').click();
+    await signIn.locator('#sign-out-dialog').waitFor();
+  };
+  await fillLogin(signIn.locator('#login-form'), 'reader', password);
+  await active(signIn, 'reader');
+  const secondTab = await anonymous.newPage(); await secondTab.goto(base); await active(secondTab, 'reader');
+  await openSwitcher(); await signIn.locator('#add-account summary').click();
+  await fillLogin(signIn.locator('#add-account-form'), 'second', 'incorrect');
+  await signIn.locator('#sign-out-error').waitFor();
+  assert.equal((await (await anonymous.request.get(base + '/api/account')).json()).user.username, 'reader');
+  await fillLogin(signIn.locator('#add-account-form'), 'second', memberPassword);
+  await Promise.all([active(signIn, 'second'), active(secondTab, 'second')]);
+  await secondTab.close();
+  const sessions = (await anonymous.cookies()).filter(cookie => /^langy_(session|saved_)/u.test(cookie.name));
+  assert.equal(sessions.length, 2);
+  assert.ok(sessions.every(cookie => cookie.httpOnly && cookie.expires > Date.now() / 1000));
+  assert.equal(await signIn.evaluate((secret) => JSON.stringify(localStorage).includes(secret), memberPassword), false);
+  await signIn.reload(); await active(signIn, 'second');
+  await signIn.setViewportSize({ width: 390, height: 840 });
+  await openSwitcher(); await signIn.locator('#switch-users button').filter({ hasText: /^reader$/u }).click();
+  await active(signIn, 'reader');
+  await openSwitcher(); await signIn.locator('#sign-out-confirm').click();
+  await signIn.locator('#login-users button').filter({ hasText: /^second$/u }).click();
+  await active(signIn, 'second');
+  await openSwitcher(); await signIn.locator('#add-account summary').click();
+  await fillLogin(signIn.locator('#add-account-form'), 'reader', password);
+  await active(signIn, 'reader');
+  await openSwitcher(); await signIn.locator('#sign-out-all').click();
+  await signIn.locator('#login-form').waitFor();
+  assert.equal(await signIn.locator('#login-accounts').isVisible(), false);
+  assert.equal((await anonymous.cookies()).some(cookie => /^langy_(session|saved_)/u.test(cookie.name)), false);
+  results.push({ name: 'account switching survives refresh, updates other tabs and supports individual or device-wide logout', pass: true });
   assert.deepEqual(errors, []);
   for (const result of results) console.log('PASS', result.name);
 } catch (error) {

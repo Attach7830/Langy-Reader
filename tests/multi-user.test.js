@@ -410,3 +410,52 @@ test('guest requests stay in the named admin queue with independent priority and
   const item=await f.api('/api/imports/anna',reader,{body:{reference:'d'.repeat(32),title:'Limited'},status:202});
   assert.match(item.hold,/Daily download limit/);
 });
+
+test('one browser can switch libraries and sign out one or all readers independently', async (t) => {
+  const f = await fixture(t), jar = new Map();
+  const headers = () => ({ Cookie: [...jar].map(([name, value]) => name + '=' + value).join('; ') });
+  async function post(action, body, status = 200) {
+    const response = await fetch(f.base() + '/api/account/' + action, { method: 'POST',
+      headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    assert.equal(response.status, status, await response.clone().text());
+    for (const cookie of response.headers.getSetCookie()) {
+      const [name, value] = cookie.split(';')[0].split('=');
+      if (value) jar.set(name, value); else jar.delete(name);
+    }
+    return response.json();
+  }
+  const account = () => f.api('/api/account', headers());
+  const admin = await post('login', { username: 'reader', password: pass });
+  const member = await f.api('/api/admin/users', headers(), { body: { username: 'member', password: memberPass }, status: 201 });
+  const third = await f.api('/api/admin/users', headers(), { body: { username: 'third', password: memberPass }, status: 201 });
+  const otherDevice = await f.login('member', memberPass);
+  await post('login', { username: 'reader', password: pass, keepCurrent: true }, 409);
+  await post('login', { username: 'member', password: 'incorrect', keepCurrent: true }, 401);
+  assert.equal((await account()).user.id, admin.user.id);
+  await post('login', { username: 'member', password: memberPass, keepCurrent: true });
+  assert.deepEqual((await account()).savedUsers, [{ id: admin.user.id, username: 'reader' }]);
+  assert.equal((await f.api('/api/library', headers())).books.length, 0);
+  await f.api('/api/admin/users', headers(), { status: 403 });
+  await f.api('/api/account/switch', otherDevice, { body: { id: admin.user.id }, status: 401 });
+  await f.api('/api/account/switch', { ...headers(), Origin: 'https://elsewhere.test' }, { body: { id: admin.user.id }, status: 403 });
+  await post('switch', { id: admin.user.id });
+  assert.equal((await f.api('/api/library', headers())).books[0].title, 'Legacy private book');
+  await f.api('/api/settings/reader', { ...headers(), 'X-Langy-Account': member.id }, { method: 'PATCH', body: {}, status: 409 });
+  await post('logout', {});
+  assert.equal((await account()).authenticated, false);
+  assert.deepEqual((await account()).savedUsers, [{ id: member.id, username: 'member' }]);
+  await post('switch', { id: member.id });
+  assert.equal((await account()).user.id, member.id);
+  await post('login', { username: 'reader', password: pass, keepCurrent: true });
+  await post('login', { username: 'third', password: memberPass, keepCurrent: true });
+  assert.equal((await account()).user.id, third.id);
+  assert.deepEqual((await account()).savedUsers.map(user => user.username).sort(), ['member', 'reader']);
+  await post('switch', { id: member.id });
+  assert.deepEqual((await account()).savedUsers.map(user => user.username).sort(), ['reader', 'third']);
+  const before = headers();
+  await post('logout', { all: true });
+  assert.deepEqual([...jar.keys()], ['langy_no_basic']);
+  assert.equal((await f.api('/api/account', before)).authenticated, false);
+  assert.deepEqual((await f.api('/api/account', before)).savedUsers, []);
+  assert.equal((await f.api('/api/account', otherDevice)).user.id, member.id);
+});

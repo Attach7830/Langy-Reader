@@ -163,20 +163,34 @@ app.use('/api', (req, res, next) => {
 
 const isAdministrator = (req) => !accounts.enabled || req.visitor?.role === 'admin';
 const usesOwnerAudiobookshelf = (req) => !accounts.enabled || req.visitor?.id === '';
-const accountInfo = (visitor) => ({ ...accounts.describe(visitor), legacyAccount: visitor?.id === '', readerAccountId: visitor ? readerSettings.get(visitor).accountId : null });
-app.get('/api/account', async (req, res) => { req.visitor = await accounts.identify(req); res.json(accountInfo(req.visitor)); });
+const accountInfo = (req, visitor) => ({ ...accounts.describe(visitor), savedUsers: accounts.savedUsers(req, visitor?.userId), legacyAccount: visitor?.id === '', readerAccountId: visitor ? readerSettings.get(visitor).accountId : null });
+app.get('/api/account', async (req, res) => { req.visitor = await accounts.identify(req); res.json(accountInfo(req, req.visitor)); });
 app.post('/api/account/login', parseApiBody, async (req, res) => {
   if (!accounts.enabled) throw new RequestError(403, 'Accounts are not enabled on this installation.');
   if (req.body?.rememberMe !== undefined && typeof req.body.rememberMe !== 'boolean') throw new RequestError(422, 'Choose whether to remember this sign-in.');
+  if (req.body?.keepCurrent !== undefined && typeof req.body.keepCurrent !== 'boolean') throw new RequestError(422, 'Choose whether to keep the current sign-in.');
   const visitor = await accounts.authenticate(req.body?.username, req.body?.password, { source: `login:${req.ip}` });
   if (!visitor) return res.status(401).json({ error: 'Incorrect username or password.' });
-  accounts.issue(req, res, visitor, { rememberMe: req.body?.rememberMe === true }); res.json(accountInfo(visitor));
+  const keepCurrent = req.body?.keepCurrent === true;
+  accounts.issue(req, res, visitor, { rememberMe: req.body?.rememberMe === true, keepCurrent });
+  res.json(keepCurrent ? { signedIn: true } : accountInfo(req, visitor));
 });
-app.post('/api/account/logout', (req, res) => { accounts.logout(req, res); res.json({ signedOut: true }); });
+app.post('/api/account/switch', parseApiBody, (req, res) => {
+  if (!accounts.enabled || typeof req.body?.id !== 'string') throw new RequestError(422, 'Choose a signed-in account.');
+  accounts.switchUser(req, res, req.body.id);
+  res.json({ switched: true });
+});
+app.post('/api/account/logout', parseApiBody, (req, res) => {
+  accounts.logout(req, res, req.body?.all === true); res.json({ signedOut: true });
+});
 app.use(async (req, res, next) => {
   if (demo || !accounts.enabled || !/^\/(?:api|opds)(?:\/|$)/iu.test(req.path)) return next();
   req.visitor = await accounts.identify(req);
   if (req.visitor) {
+    // A background tab may still be flushing progress while another tab changes the cookie.
+    if (req.get('X-Langy-Account') && req.get('X-Langy-Account') !== req.visitor.userId) {
+      return res.status(409).json({ error: 'The active account changed.', authenticationRequired: true });
+    }
     if (req.visitor.safeMode && !safeModeAllows(req.method, req.path)) {
       throw new RequestError(403, 'This action is unavailable in Safe mode.');
     }

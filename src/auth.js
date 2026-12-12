@@ -3,6 +3,7 @@ import { closeOfflineDatabase, offlineDownloadJobs, packPrefix } from './offline
 let current, leaving = false, preparation;
 export const beforeSignOut = (callback) => { preparation = callback; };
 export const accountSession = () => current;
+export const accountHeaders = () => current?.user?.id ? { 'X-Langy-Account': current.user.id } : {};
 async function request(path, body) {
   const response = await fetch(path, { signal: AbortSignal.timeout(12000), method: body ? 'POST' : 'GET', cache: 'no-store',
     headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -45,14 +46,29 @@ async function accept(session) {
   for (const tab of document.querySelectorAll('[data-account-control]')) tab.hidden = !session.enabled;
   return session;
 }
-export async function signOut({ removeDownloads = false } = {}) {
-  // Confirm revocation with the server before deleting offline work on this device.
+function credentials(form) {
+  return { username: form.elements.username.value.trim(), password: form.elements.password.value, rememberMe: form.elements.rememberMe.checked };
+}
+export function accountButtons(container, users, select) {
+  container.replaceChildren();
+  for (const { id, username } of users || []) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'button quiet'; button.dataset.userContent = '';
+    button.textContent = username; button.addEventListener('click', () => select(id));
+    container.append(button);
+  }
+}
+async function changeAccount(action, body, { removeDownloads = false } = {}) {
   await preparation?.();
-  await request('/api/account/logout', {});
+  await request('/api/account/' + action, body);
   leaving = true; document.body.dataset.auth = 'loading';
   window.dispatchEvent(new Event('langy-signing-out'));
-  await clearAccountData({ removeDownloads }); location.hash = '#library'; location.reload();
+  try { await clearAccountData({ removeDownloads }); }
+  finally { location.hash = '#library'; location.reload(); }
 }
+export const signOut = ({ all = false, ...options } = {}) => changeAccount('logout', { all }, options);
+export const addAccount = (form, options) => changeAccount('login', { ...credentials(form), keepCurrent: true }, options);
+export const switchAccount = (id, options) => changeAccount('switch', { id }, options);
 export async function authenticationGate() {
   let session;
   try { session = await request('/api/account'); }
@@ -67,19 +83,33 @@ export async function authenticationGate() {
   document.body.dataset.auth = 'signed-out'; document.querySelector('#login-screen').hidden = false;
   const form = document.querySelector('#login-form'), status = document.querySelector('#login-status');
   return new Promise((resolve) => {
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault(); const button = form.querySelector('button[type="submit"]'); if (button.disabled) return;
+    const button = form.querySelector('button[type="submit"]');
+    async function submit(action) {
+      if (button.disabled) return;
       button.disabled = true; status.textContent = 'Signing in…';
-      try {
-        const value = await request('/api/account/login', { username: form.elements.username.value.trim(), password: form.elements.password.value, rememberMe: form.elements.rememberMe.checked });
+      try { await action(); }
+      catch (error) {
+        status.textContent = error instanceof TypeError ? 'Connect to your Langy server to sign in.' : error.message;
+        button.disabled = false;
+      }
+    }
+    if (session?.savedUsers?.length) {
+      document.querySelector('#login-accounts').hidden = false;
+      accountButtons(document.querySelector('#login-users'), session.savedUsers, (id) => submit(() => switchAccount(id)));
+      document.querySelector('#login-logout-all').addEventListener('click', () => submit(() => signOut({ all: true })));
+    }
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void submit(async () => {
+        const value = await request('/api/account/login', credentials(form));
         form.elements.password.value = ''; resolve(await accept(value));
-      } catch (error) { status.textContent = error instanceof TypeError ? 'Connect to your Langy server to sign in.' : error.message; }
-      finally { button.disabled = false; }
+      });
     });
   });
 }
 if (typeof window !== 'undefined') window.addEventListener('langy-auth-expired', () => { if (leaving) return; for (const audio of document.querySelectorAll('audio')) audio.pause(); location.reload(); }, { once: true });
 if (typeof window !== 'undefined') window.addEventListener('storage', (event) => {
+  if (!current && document.body.dataset.auth === 'signed-out' && event.key === 'langy-auth-account' && event.newValue) return location.reload();
   if (leaving || !current?.enabled || !current.user || event.key !== 'langy-auth-account' || event.newValue === current.user.id) return;
   leaving = true; document.body.dataset.auth = 'loading';
   for (const audio of document.querySelectorAll('audio')) audio.pause();

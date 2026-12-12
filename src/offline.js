@@ -2,7 +2,7 @@ import { offlineChanges, offlineOwner, packCaches, cachedResponse, cacheJSON, sa
 import { offlineLookup } from './offline-data.js';
 import { learningLanguages } from '../shared/learning-languages.js';
 import { bookmarkTargetKey } from '../shared/bookmark-targets.js';
-import { accountSession } from './auth.js';
+import { accountHeaders, accountSession } from './auth.js';
 
 let activeBook, flushing, notifiedOwner;
 function statusChange(book, operation, body, created) {
@@ -146,7 +146,7 @@ export async function flushOfflineChanges() {
     for (const change of changes.sort((a, b) => a.created - b.created)) {
       if (change.owner !== offlineOwner()) continue;
       let response;
-      try { response = await fetch(change.path, { method: change.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change.body) }); } catch { break; }
+      try { response = await fetch(change.path, { method: change.method, headers: { ...accountHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(change.body) }); } catch { break; }
       if (!response.ok) {
         let detail; try { detail = await response.json(); } catch {}
         if ([404, 410].includes(response.status) || change.kind === 'reading-statistic' && (response.status === 422 || response.status === 409 && /text changed/iu.test(detail?.error || ''))) {

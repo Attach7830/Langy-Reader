@@ -96,3 +96,43 @@ test('administrator policies enforce expiry, remembered login, device access and
   assert.equal(await accounts.authenticate(member.username, replacement), null); assert.equal(accounts.canUseArchiveKey(visitor), false);
   for (const policy of [{storageLimit:-1}, {expiresAt:'tomorrow'}, {maxSessions:0}, {allowRemember:1}, {sessionHours:169}]) assert.throws(() => accounts.update(member.id, policy), {status:422});
 });
+
+test('switching preserves independent cookie lifetimes and never restores revoked sessions', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'langy-switch-')); let time = Date.now();
+  const accounts = await openAccounts(dir, { password: original, now: () => time });
+  t.after(async () => { accounts.close(); await rm(dir, { recursive: true, force: true }); });
+  const admin = await accounts.authenticate('reader', original);
+  const member = await accounts.create({ username: 'second', password: replacement, allowRemember: false });
+  const reader = await accounts.authenticate(member.username, replacement);
+  const jar = new Map(), request = () => {
+    const cookie = Array.from(jar, ([name, item]) => name + '=' + item.value).join('; ');
+    return { secure: true, get: (name) => name === 'Cookie' ? cookie : '' };
+  };
+  const response = {
+    cookie(name, value, options) { jar.set(name, { value, options }); },
+    clearCookie(name, options) { assert.equal(options.path, jar.get(name).options.path); jar.delete(name); },
+  };
+  accounts.issue(request(), response, admin, { rememberMe: true });
+  const originalSession = request();
+  time += 86400000;
+  accounts.issue(request(), response, reader, { keepCurrent: true, rememberMe: true });
+  const saved = jar.get('langy_saved_' + admin.userId);
+  assert.equal(saved.options.maxAge, 29 * 86400000);
+  assert.equal(saved.options.path, '/api/account'); assert.ok(saved.options.httpOnly && saved.options.secure);
+  assert.equal(jar.get('langy_session').options.maxAge, undefined);
+  assert.deepEqual(accounts.savedUsers(request()), [{ id: admin.userId, username: admin.username }]);
+  assert.throws(() => accounts.switchUser(originalSession, response, member.id), /expired/u);
+  time += 3600000;
+  accounts.switchUser(request(), response, admin.userId);
+  assert.equal(jar.get('langy_session').options.maxAge, 29 * 86400000 - 3600000);
+  assert.equal(jar.get('langy_saved_' + member.id).options.maxAge, undefined);
+  assert.equal((await accounts.identify(request())).userId, admin.userId);
+  time += 24 * 3600000;
+  assert.deepEqual(accounts.savedUsers(request()), []);
+  assert.throws(() => accounts.switchUser(request(), response, member.id), /expired/u);
+  accounts.issue(request(), response, reader, { keepCurrent: true });
+  accounts.revokeSessions(admin.userId);
+  assert.deepEqual(accounts.savedUsers(request()), []);
+  assert.throws(() => accounts.switchUser(request(), response, admin.userId), /expired/u);
+  assert.equal((await accounts.identify(request())).userId, member.id);
+});

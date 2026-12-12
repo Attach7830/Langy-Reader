@@ -2,6 +2,7 @@ import {
   createIcons, ChartNoAxesCombined, ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Coffee, Folder, Info, Languages,
   LibraryBig, PanelLeftClose, PanelLeftOpen, List, Maximize, Minus, Pencil, Plus, RotateCcw, Search, Settings2, SkipBack, SkipForward, Sparkles, Star, Upload, X, Headphones, Bookmark, Download,
 } from 'lucide';
+import { accountHeaders } from './auth.js';
 import { offlineRequest } from './offline.js';
 import { processTasks, requestProcessLabel } from './process-tasks.js';
 
@@ -45,7 +46,7 @@ async function requestAPI(path, { body, method, signal, keepalive, onProgress } 
   let response;
   try { response = await fetch(path, {
     method, signal, keepalive,
-    headers: body && !form ? { 'Content-Type': 'application/json' } : undefined,
+    headers: { ...accountHeaders(), ...(body && !form ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? form ? body : JSON.stringify(body) : undefined,
   }); if (response.headers.get('X-Langy-Offline') === '1') throw new TypeError('Offline'); }
   catch (error) {

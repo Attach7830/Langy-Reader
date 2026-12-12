@@ -126,23 +126,60 @@ export async function openAccounts(dir, { demo = false, username = 'reader', pas
   function cookieOptions(req) {
     return { httpOnly: true, sameSite: 'lax', secure: req.secure || req.get('X-Forwarded-Proto')?.split(',')[0].trim() === 'https', path: '/' };
   }
-  function session(req) {
-    const token = cookies(req)[sessionName];
+  // Only the active cookie identifies requests. Other sign-ins travel solely to account routes.
+  const savedPrefix = 'langy_saved_';
+  const savedOptions = (req) => ({ ...cookieOptions(req), path: '/api/account' });
+  function readSession(token) {
     if (!token || !/^[A-Za-z0-9_-]{43}$/u.test(token)) return null;
-    const row = db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user WHERE s.token=? AND s.expires>? AND u.disabled=0').get(digest(token), now());
-    return active(row) ? visitorForUser(row) : null;
+    const row = db.prepare('SELECT u.*,s.expires AS sessionExpires,s.remembered FROM sessions s JOIN users u ON u.id=s.user WHERE s.token=? AND s.expires>?').get(digest(token), now());
+    return active(row) ? row : null;
   }
-  function remembered(req) {
-    const token = cookies(req)[sessionName];
-    const row = token && db.prepare('SELECT remembered FROM sessions WHERE token=? AND expires>?').get(digest(token), now());
-    return Boolean(row?.remembered);
+  function session(req) {
+    const row = readSession(cookies(req)[sessionName]);
+    return row && visitorForUser(row);
   }
-  function issue(req, res, visitor, { rememberMe = false } = {}) {
+  function remembered(req) { return Boolean(readSession(cookies(req)[sessionName])?.remembered); }
+  function savedUsers(req, except) {
+    const users = [];
+    for (const [name, token] of Object.entries(cookies(req))) {
+      if (!name.startsWith(savedPrefix)) continue;
+      const user = readSession(token);
+      if (user && name === savedPrefix + user.id && user.id !== except) users.push({ id: user.id, username: user.username });
+    }
+    return users;
+  }
+  function revoke(token) {
+    if (token) db.prepare('DELETE FROM sessions WHERE token=?').run(digest(token));
+  }
+  function remaining(row) {
+    return row.remembered ? { maxAge: Math.max(0, row.sessionExpires - now()) } : {};
+  }
+  function saveCurrent(req, res, nextId) {
+    const token = cookies(req)[sessionName], row = readSession(token);
+    if (!row || row.id === nextId) return false;
+    res.cookie(savedPrefix + row.id, token, { ...savedOptions(req), ...remaining(row) });
+    return true;
+  }
+  function switchUser(req, res, id) {
+    const name = savedPrefix + id, token = cookies(req)[name], row = readSession(token);
+    if (!row || row.id !== id) throw new RequestError(401, 'This sign-in has expired. Sign in again.');
+    saveCurrent(req, res, id);
+    res.clearCookie(name, savedOptions(req));
+    res.cookie(sessionName, token, { ...cookieOptions(req), ...remaining(row) });
+  }
+  function issue(req, res, visitor, { rememberMe = false, keepCurrent = false } = {}) {
     const user = userById(visitor.userId);
     if (!active(user)) throw new RequestError(401, 'This account is no longer active.');
     rememberMe = Boolean(rememberMe && user.allowRemember);
     const token = randomBytes(32).toString('base64url'), duration = Math.min((rememberMe ? user.rememberDays * 24 : user.sessionHours) * 3600000, user.expiresAt === null ? Infinity : user.expiresAt - now());
-    const previous = cookies(req)[sessionName]; if (previous) db.prepare('DELETE FROM sessions WHERE token=?').run(digest(previous));
+    const jar = cookies(req), savedName = savedPrefix + user.id;
+    if (keepCurrent) {
+      if (!saveCurrent(req, res, user.id)) throw new RequestError(409, 'Sign in through Langy and choose a different account to add.');
+    } else revoke(jar[sessionName]);
+    if (jar[savedName]) {
+      revoke(jar[savedName]);
+      res.clearCookie(savedName, savedOptions(req));
+    }
     db.prepare('DELETE FROM sessions WHERE expires<=?').run(now());
     db.prepare('INSERT INTO sessions(token,user,created,expires,remembered) VALUES(?,?,?,?,?)').run(digest(token), visitor.userId, now(), now() + duration, Number(rememberMe));
     db.prepare('DELETE FROM sessions WHERE user=? AND token NOT IN (SELECT token FROM sessions WHERE user=? ORDER BY created DESC,rowid DESC LIMIT ?)').run(visitor.userId, visitor.userId, user.maxSessions);
@@ -150,8 +187,14 @@ export async function openAccounts(dir, { demo = false, username = 'reader', pas
     // Keep stale browser/native Basic credentials from taking over after this session expires.
     res.cookie('langy_no_basic', '1', { ...cookieOptions(req), maxAge: 400 * 86400000 });
   }
-  function logout(req, res) {
-    const token = cookies(req)[sessionName]; if (token) db.prepare('DELETE FROM sessions WHERE token=?').run(digest(token));
+  function logout(req, res, all = false) {
+    const jar = cookies(req);
+    revoke(jar[sessionName]);
+    if (all) for (const [name, token] of Object.entries(jar)) {
+      if (!/^langy_saved_[a-f0-9-]{36}$/u.test(name)) continue;
+      revoke(token);
+      res.clearCookie(name, savedOptions(req));
+    }
     res.clearCookie(sessionName, cookieOptions(req));
     // A legacy browser Basic-auth cache must not silently sign back in.
     res.cookie('langy_no_basic', '1', { ...cookieOptions(req), maxAge: 400 * 86400000 });
@@ -209,7 +252,7 @@ export async function openAccounts(dir, { demo = false, username = 'reader', pas
     db.prepare('UPDATE users SET password=?,sync=?,version=version+1 WHERE id=?').run(...hashes, id);
     db.prepare('DELETE FROM sessions WHERE user=?').run(id); return publicUser(userById(id));
   }
-  return { enabled, demo, identify, authenticate, issue, remembered, logout, requireAdmin, create, update, resetPassword, visitorForOwner,
+  return { enabled, demo, identify, authenticate, issue, remembered, savedUsers, switchUser, logout, requireAdmin, create, update, resetPassword, visitorForOwner,
     ownerForUser(id) { return userById(id)?.owner; },
     sharingUsers(visitor) {
       return db.prepare('SELECT id,username,disabled,expiresAt FROM users WHERE id<>? ORDER BY username COLLATE NOCASE')

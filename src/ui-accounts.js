@@ -1,5 +1,5 @@
-import { $, api, element, message, toast } from './ui.js';
-import { signOut } from './auth.js';
+import { $, api, element, message } from './ui.js';
+import { accountButtons, addAccount, signOut, switchAccount } from './auth.js';
 import { accountPolicyFields } from './account-policy.js';
 import { androidApp } from './platform.js';
 
@@ -142,15 +142,38 @@ export function accountPanel(session) {
     catch (failure) { message('#account-reset-error', failure.message); }
     finally { button.disabled = false; }
   });
+  const dialog = $('#sign-out-dialog'), addForm = $('#add-account-form');
+  let changing = false;
+  async function change(action) {
+    if (changing) return;
+    changing = true; message('#sign-out-error');
+    const buttons = dialog.querySelectorAll('button');
+    for (const button of buttons) button.disabled = true;
+    try { await action({ removeDownloads: androidApp() && $('#sign-out-remove-downloads').checked }); }
+    catch (error) {
+      changing = false;
+      for (const button of buttons) button.disabled = false;
+      message('#sign-out-error', error instanceof TypeError || error.name === 'TimeoutError'
+        ? 'Reconnect to your server to log out or switch users. Your offline books have been kept.' : error.message);
+    }
+  }
+  $('#switch-current').textContent = user.username;
+  accountButtons($('#switch-users'), session.savedUsers, (id) => change((options) => switchAccount(id, options)));
+  $('#sign-out-all').hidden = !session.savedUsers?.length;
   for (const button of document.querySelectorAll('[data-sign-out]')) button.addEventListener('click', () => {
-    const action = button.hasAttribute('data-switch-user') ? 'Switch user' : 'Log out';
-    $('#sign-out-form').reset(); $('#sign-out-title').textContent = action; $('#sign-out-confirm').textContent = action;
-    message('#sign-out-error'); $('#sign-out-dialog').showModal();
+    const switching = button.hasAttribute('data-switch-user');
+    $('#sign-out-form').reset(); addForm.reset(); $('#add-account').open = false;
+    $('#sign-out-title').textContent = switching ? 'Switch user' : 'Log out';
+    $('#switch-options').hidden = !switching;
+    message('#sign-out-error'); dialog.showModal();
   });
-  $('#sign-out-form').addEventListener('submit', async (event) => {
-    event.preventDefault(); const button = $('#sign-out-confirm'); if (button.disabled) return; button.disabled = true;
-    try { await signOut({ removeDownloads: androidApp() && $('#sign-out-remove-downloads').checked }); }
-    catch { const text = 'Reconnect to your server to log out or switch users. Your offline books have been kept.'; message('#sign-out-error', text); toast(text); button.disabled = false; }
+  dialog.addEventListener('cancel', (event) => { if (changing) event.preventDefault(); });
+  dialog.addEventListener('close', () => addForm.reset());
+  addForm.addEventListener('submit', (event) => {
+    event.preventDefault(); void change((options) => addAccount(addForm, options));
+  });
+  $('#sign-out-form').addEventListener('submit', (event) => {
+    event.preventDefault(); void change((options) => signOut({ ...options, all: event.submitter === $('#sign-out-all') }));
   });
   function route() { if (location.hash === '#settings/account') void loadUsers(); }
   window.addEventListener('hashchange', route);

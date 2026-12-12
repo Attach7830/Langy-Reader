@@ -41,6 +41,12 @@
   </section>
   <main id="login-screen" class="auth-screen" hidden>
     <section class="auth-card"><a class="brand" href="#library">Langy Reader</a><h1>Welcome back.</h1><p class="field-note">Sign in to your library.</p>
+      <section id="login-accounts" hidden>
+        <h2>Signed in on this device</h2>
+        <div id="login-users" class="signed-in-users"></div>
+        <button id="login-logout-all" type="button" class="button quiet small">Log out all accounts on this device</button>
+        <p class="field-note">Anyone using this browser can switch to any signed-in account, including an administrator.</p>
+      </section>
       <form id="login-form" class="form-stack"><label class="field">Username<input name="username" autocomplete="username" maxlength="128" required></label><label class="field">Password<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label><label class="checkbox-row"><input name="rememberMe" type="checkbox" aria-describedby="remember-me-help"> Remember me</label><p id="remember-me-help" class="field-note">Stay signed in for up to 30 days on this device. Leave unchecked for a browser session, up to 24 hours.</p><button type="submit" class="button primary">Sign in</button><p id="login-status" class="field-note" role="status"></p></form>
       <p class="field-note">An administrator creates accounts for this instance.</p>
     </section>
@@ -50,7 +56,7 @@
       <span class="brand-mark"><i data-lucide="book-open"></i></span>
       <span>Langy Reader</span>
     </a>
-    <div class="header-actions"><details class="account-menu" data-account-control hidden><summary class="button quiet small" aria-label="Account options"><span data-account-name></span></summary><div class="library-menu-panel"><button class="button quiet small" type="button" data-settings="account">Account settings</button><button class="button quiet small" type="button" data-sign-out>Log out</button><button class="button quiet small" type="button" data-sign-out data-switch-user>Switch user</button></div></details>
+    <div class="header-actions"><details class="account-menu" data-account-control hidden><summary class="button quiet small" aria-label="Account options"><span data-account-name data-user-content></span></summary><div class="library-menu-panel"><button class="button quiet small" type="button" data-settings="account">Account settings</button><button class="button quiet small" type="button" data-sign-out>Log out</button><button class="button quiet small" type="button" data-sign-out data-switch-user>Switch user</button></div></details>
       <button class="ai-status" id="ai-status" data-full-access type="button" aria-haspopup="dialog" aria-controls="ai-connection-dialog" title="AI connection"><span class="status-dot"></span><span>Checking AI</span></button>
       <a class="button quiet" id="about-link" href="#about" aria-label="About Langy Reader" title="About Langy Reader"><i data-lucide="info"></i><span>About</span></a>
       <a class="button quiet" id="howto-link" href="#howto"><span>How to</span></a>
@@ -426,7 +432,33 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       <p id="offline-progress" class="field-note" role="status" hidden></p><p id="offline-error" class="form-error" role="alert" hidden></p>
     </div>
   </dialog>
-  <dialog class="modal" id="sign-out-dialog" aria-labelledby="sign-out-title"><header class="modal-header"><h2 id="sign-out-title">Switch user</h2><button class="icon-button" type="button" data-close aria-label="Cancel sign out">×</button></header><form id="sign-out-form" class="modal-body form-stack"><p data-app-only hidden>Downloaded books stay on this device for when you sign back in. Other users can only open their own downloads. Your server library stays saved.</p><label class="checkbox-row" data-app-only hidden><input id="sign-out-remove-downloads" type="checkbox"> Remove this account’s downloaded books from this device</label><p id="sign-out-error" class="form-error" role="alert" hidden></p><button id="sign-out-confirm" type="submit" class="button primary">Switch user</button></form></dialog>
+  <dialog class="modal" id="sign-out-dialog" aria-labelledby="sign-out-title">
+    <header class="modal-header"><h2 id="sign-out-title">Switch user</h2><button class="icon-button" type="button" data-close aria-label="Close">×</button></header>
+    <div class="modal-body">
+      <p class="field-note"><span>Signed in as</span> <strong id="switch-current" data-user-content></strong></p>
+      <div id="switch-options" class="form-stack">
+        <div id="switch-users" class="signed-in-users"></div>
+        <details id="add-account">
+          <summary class="button quiet">Add account</summary>
+          <form id="add-account-form" class="form-stack">
+            <p class="field-note">Anyone using this browser can switch to any signed-in account, including an administrator.</p>
+            <label class="field">Username<input name="username" autocomplete="username" maxlength="128" required></label>
+            <label class="field">Password<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
+            <label class="checkbox-row"><input name="rememberMe" type="checkbox"> Remember me</label>
+            <button type="submit" class="button primary">Sign in and switch</button>
+          </form>
+        </details>
+        <p class="field-note">Switching changes the active account in all tabs of this browser.</p>
+      </div>
+      <p id="sign-out-error" class="form-error" role="alert" hidden></p>
+      <form id="sign-out-form" class="form-stack">
+        <p data-app-only hidden>Downloaded books stay on this device for when you sign back in. Other users can only open their own downloads. Your server library stays saved.</p>
+        <label class="checkbox-row" data-app-only hidden><input id="sign-out-remove-downloads" type="checkbox"> Remove this account’s downloaded books from this device</label>
+        <button id="sign-out-confirm" type="submit" class="button quiet">Log out</button>
+        <button id="sign-out-all" type="submit" class="button quiet" hidden>Log out all accounts on this device</button>
+      </form>
+    </div>
+  </dialog>
   <button id="open-process-queue" data-full-access class="button secondary process-queue-toggle" type="button" aria-label="Process queue" aria-controls="downloads-dialog" aria-haspopup="dialog"><i data-lucide="list" aria-hidden="true"></i><span class="process-queue-label">Process queue</span><span id="process-queue-count" aria-hidden="true" hidden></span></button>
   <div id="selection-handles" aria-hidden="true" hidden>
     <span class="selection-handle" data-selection-edge="start"></span>
@@ -519,7 +551,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <button type="button" data-settings-tab="ai" data-full-access hidden>AI connection</button>
       </nav>
       <section class="modal-body form-stack" data-settings-panel="account" id="account-panel" hidden>
-        <div><h2>Account</h2><p><strong id="account-name" data-user-content></strong> · <span id="account-role"></span></p><div class="button-row"><button class="button quiet small" type="button" data-sign-out>Log out</button><button class="button quiet small" type="button" data-sign-out data-switch-user>Switch user</button></div><p class="field-note">Switch user returns to sign-in so another reader can open their own library.</p><p class="field-note" id="account-offline-note" hidden>Connect to your server to manage accounts or change a password.</p></div>
+        <div><h2>Account</h2><p><strong id="account-name" data-user-content></strong> · <span id="account-role"></span></p><div class="button-row"><button class="button quiet small" type="button" data-sign-out>Log out</button><button class="button quiet small" type="button" data-sign-out data-switch-user>Switch user</button></div><p class="field-note">Use Switch user to add an account or open another signed-in library.</p><p class="field-note" id="account-offline-note" hidden>Connect to your server to manage accounts or change a password.</p></div>
         <button type="button" class="button secondary" data-year-archive hidden>Year in Review archive</button>
         <fieldset class="form-stack" id="account-password-fields"><legend>Change password</legend><label class="field">Current password<input id="account-old-password" type="password" autocomplete="current-password" required></label><label class="field">New password<input id="account-new-own-password" type="password" autocomplete="new-password" minlength="15" maxlength="256" required></label><button type="button" class="button secondary" id="account-change-password">Change password</button></fieldset>
         <section id="account-admin" class="form-stack" hidden><h2>User management</h2><p class="field-note">Each account has its own library and reading data. Users can share books with other accounts; only the owner can edit or remove the shared copy.</p>
