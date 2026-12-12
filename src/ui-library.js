@@ -5,6 +5,7 @@ import { parseLanguage } from './languages.js';
 import { bytes, refreshStorage, showStorage } from './storage.js';
 import { audioTools, audioChanged } from './ui-audio-tools.js';
 import { bookLanguagePicker } from './book-languages.js';
+import { librarySelection } from './library-selection.js';
 import { bookSharing } from './book-sharing.js';
 import { vocabularyLibrary, unfamiliarLabel, recommendationRows, bookCountLabel } from './ui-vocabulary.js';
 import { bookVocabulary } from './ui-book-vocabulary.js';
@@ -93,6 +94,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   } });
   let learningBook, learningTimer, libraryTimer, learningVisit = 0, libraryVisit = 0, learningParts = {}, learningPending = {};
   let snapshot = { categories: [], books: [], maxUpload: 120 * 1024 ** 2, demo: false };
+  const selection = librarySelection({ render, refresh, safeMode });
   const editableTiming = (book) => !safeMode && !snapshot.demo && ['pdf', 'epub'].includes(book?.format) && book.canEdit !== false;
   const editablePdf = (book) => book?.format === 'pdf' && editableTiming(book);
   function showAudioTiming(book, recording, position) {
@@ -202,6 +204,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       track.setAttribute('aria-hidden', 'true');
       info.append(track);
     }
+    if (selection.active()) return selection.card(card, book, link);
     card.append(link);
     let epubLink;
     if (book.epubRevision) {
@@ -367,6 +370,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       (!filter || `${book.title} ${book.author} ${book.series || ''}`.toLocaleLowerCase().includes(filter)));
     $('#book-count').textContent = `${visible.length} ${visible.length === 1 ? 'book' : 'books'}`;
     visible.sort((a, b) => compareLibraryBooks(a, b, $('#book-sort').value));
+    selection.update(snapshot, visible);
     books.replaceChildren(...visible.map(bookCard));
     $('#empty-library').hidden = visible.length > 0;
     const filtering = filter || $('#book-format-filter').value || $('#book-series-filter').value || $('#reading-filter').value || !['', 'shelf'].includes($('#book-status-filter').value);
@@ -1087,5 +1091,5 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   bookDialog.addEventListener('close', () => { if (!bookDialog.open) sharing.cancel(); });
   categoryDialog.addEventListener('cancel', (event) => { if (categoryPending) event.preventDefault(); });
 
-  return { refresh, render, editableTiming, showAudioTiming, dispose() { disposed = true; images.dispose(); sharing.cancel(); for (const controller of pendingCovers.values()) controller.abort(); pendingCovers.clear(); learningVisit++; unwatchApp(); surface.removeEventListener('langy-library-changed', libraryChanged); surface.removeEventListener('langy-audio-updated', libraryChanged); surface.removeEventListener('langy-open-process', openProcess); surface.removeEventListener('langy-packs-changed', refreshDownloaded); surface.removeEventListener('langy-offline-account', refreshDownloaded); offline.dispose(); ocr.dispose(); clearTimeout(downloadExpiry); clearTimeout(libraryTimer); clearTimeout(learningTimer); clearInterval(storageTimer); }, get state() { return snapshot; } };
+  return { refresh, render, editableTiming, showAudioTiming, dispose() { disposed = true; selection.dispose(); images.dispose(); sharing.cancel(); for (const controller of pendingCovers.values()) controller.abort(); pendingCovers.clear(); learningVisit++; unwatchApp(); surface.removeEventListener('langy-library-changed', libraryChanged); surface.removeEventListener('langy-audio-updated', libraryChanged); surface.removeEventListener('langy-open-process', openProcess); surface.removeEventListener('langy-packs-changed', refreshDownloaded); surface.removeEventListener('langy-offline-account', refreshDownloaded); offline.dispose(); ocr.dispose(); clearTimeout(downloadExpiry); clearTimeout(libraryTimer); clearTimeout(learningTimer); clearInterval(storageTimer); }, get state() { return snapshot; } };
 }

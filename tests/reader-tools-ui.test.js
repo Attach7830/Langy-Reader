@@ -760,3 +760,67 @@ test('Kavita settings clear secrets after testing and catalogue imports queue wi
   ui=kavitaConnection();await ui.load();document.querySelector('#kavita-url').value='http://kavita.test:5000/api/Opds/secret-key';document.querySelector('#kavita-username').value='reader';document.querySelector('#kavita-password').value='secret-password';document.querySelector('#kavita-save').click();await until(()=>connected&&document.querySelector('#kavita-url').value==='');assert.ok(connection.url.endsWith('secret-key'));assert.equal(document.querySelector('#kavita-password').value,'');
   document.querySelector('#kavita-browse').click();await until(()=>document.querySelector('#kavita-entries button'));document.querySelector('#kavita-folder').value='folder';document.querySelector('#kavita-entries button').click();await until(()=>Boolean(queued));assert.deepEqual(queued,{item:'book-token',categoryId:'folder',language:''});assert.equal(document.querySelector('#kavita-dialog').open,true);assert.doesNotMatch(document.querySelector('#kavita-entries').textContent,/secret-key|secret-password/u);
 });
+
+test('bulk selection follows filters, supports ranges, and shares owned titles with multiple users', async t => {
+  const { window } = await browser(t), get = selector => document.querySelector(selector);
+  const books = ['Alpha', 'Beta', 'Gamma', 'Received'].map(title => ({
+    title, id: title, format: 'epub', language: 'es', author: '', canEdit: title !== 'Received', sharedWithMe: title === 'Received',
+  }));
+  let submitted, fail = true;
+  globalThis.fetch = async (path, options) => {
+    if (path === '/api/library') return Response.json({ books, categories: [], sharingAvailable: true, storage: { available: false } });
+    if (path === '/api/sharing/recipients') return Response.json({ users: [{ id: 'a', username: 'Alex' }, { id: 'b', username: 'Sam' }] });
+    if (path === '/api/library/bulk') {
+      submitted = JSON.parse(options.body);
+      return fail ? Response.json({ error: 'Try again' }, { status: 422 }) : Response.json({ count: 3, failed: [] });
+    }
+    throw new Error('Unexpected request ' + path);
+  };
+  const ui = libraryScreen({ progress: {} });
+  t.after(() => ui.dispose());
+  await ui.refresh();
+  get('#select-books').click();
+  const filter = value => { get('#search').value = value; get('#search').dispatchEvent(new window.Event('input')); };
+  filter('Alpha');
+  get('#bulk-all').click();
+  filter('Beta');
+  assert.equal(get('#bulk-all').checked, false);
+  assert.match(get('#bulk-count').textContent, /Hidden: 1/u);
+  get('#books .book-choice').click();
+  filter('');
+  await ui.refresh();
+  assert.equal(document.querySelectorAll('.book-check:checked').length, 2);
+  assert.equal(get('#bulk-all').indeterminate, true);
+  get('#bulk-clear').click();
+  const checks = document.querySelectorAll('.book-check');
+  checks[0].click();
+  checks[2].dispatchEvent(new window.MouseEvent('click', { shiftKey: true, bubbles: true }));
+  assert.equal(document.querySelectorAll('.book-check:checked').length, 3);
+  get('#bulk-all').click();
+  assert.equal(document.querySelectorAll('.book-check:checked').length, 4);
+  get('#bulk-actions').click();
+  await until(() => get('#bulk-users input'));
+  assert.equal(get('#bulk-apply').disabled, true);
+  assert.equal(get('#bulk-excluded').hidden, false);
+  assert.doesNotMatch(get('#bulk-titles').textContent, /Received/u);
+  const choose = value => { get('#bulk-action').value = value; get('#bulk-action').dispatchEvent(new window.Event('change')); };
+  choose('read');
+  assert.equal(get('#bulk-titles').children.length, 4);
+  choose('share');
+  for (const input of document.querySelectorAll('#bulk-users input')) input.click();
+  get('#bulk-apply').click();
+  await until(() => !get('#bulk-error').hidden);
+  assert.deepEqual(submitted, { action: 'share', bookIds: ['Alpha', 'Beta', 'Gamma'], shareWith: ['a', 'b'] });
+  assert.equal(get('#bulk-dialog').open, true);
+  fail = false;
+  get('#bulk-apply').click();
+  await until(() => get('#bulk-toolbar').hidden);
+  assert.ok(get('#books a'));
+  assert.equal(get('#bulk-dialog').open, false);
+  get('#select-books').click();
+  get('[data-book="Received"] input').click();
+  get('#bulk-actions').click();
+  assert.equal(get('#bulk-action option[value="share"]'), null);
+  assert.equal(get('#bulk-action option[value="analyze"]'), null);
+  assert.equal(get('#bulk-action option[value="move"]'), null);
+});

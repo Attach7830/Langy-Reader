@@ -498,6 +498,26 @@ app.get('/api/library', async (req, res) => {
     books: books.map((book) => ({ ...book, familiarity: learning.vocabulary.familiarity(book, reader) })),
   });
 });
+app.post('/api/library/bulk', (req, res) => {
+  const body = req.body ?? {}, { action, shareWith } = body;
+  if (action === 'share') {
+    if (!req.visitor?.authenticated || demo) throw new RequestError(403, 'Sign in to share books.');
+    const users = new Set(accounts.sharingUsers(req.visitor).map(user => user.id));
+    if (!Array.isArray(shareWith) || shareWith.some(id => !users.has(id)))
+      throw new RequestError(422, 'Choose valid users to share with.');
+  }
+  const ids = library.bulkBooks(body, req.visitor);
+  // Queue work only after the whole selection has passed access checks.
+  const failed = [];
+  if (['move', 'read', 'analyze'].includes(action)) {
+    for (const id of ids) {
+      try { learning.ensure(library.getBook(id, req.visitor), action === 'analyze'); }
+      catch (error) { console.error('Could not start book analysis', id, error); failed.push(id); }
+    }
+  }
+  if (action === 'read' || action === 'unread') learning.vocabulary.syncCompletions(req.visitor);
+  res.json({ count: ids.length, failed });
+});
 app.get('/api/vocabulary', (req, res) => res.json(learning.vocabulary.catalogue(req.visitor, req.query)));
 app.get('/api/vocabulary/settings', (req, res) => res.json(learning.vocabulary.preferences(req.visitor)));
 app.put('/api/vocabulary/settings', (req, res) => res.json(learning.vocabulary.savePreferences(req.body ?? {}, req.visitor)));

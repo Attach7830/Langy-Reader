@@ -170,6 +170,61 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
     assert.equal((await download(file, admin)).status, 404);
     assert.equal((await download(file, member)).status, 200);
   });
+  await t.test('bulk actions validate the entire selection and preserve existing audiences and private reading states', async () => {
+    const { users } = await f.api('/api/sharing/recipients', member);
+    const [reader, other] = users.map(user => user.id);
+    const first = await f.upload(member, 'One', false, [other]);
+    const second = await f.upload(member, 'Two');
+    const everyone = await f.upload(member, 'Three', true);
+    const received = await f.upload(admin, 'Received', true);
+    const books = async headers => (await f.api('/api/library', headers)).books;
+    const byId = async id => (await books(member)).find(book => book.id === id);
+    const ids = [first.id, second.id];
+    const bulk = (action, options = {}, status = 200, headers = member) =>
+      f.api('/api/library/bulk', headers, { body: { action, bookIds: ids, ...options }, status });
+    await bulk('share', { shareWith: [reader] }, 401, {});
+    await bulk('share', { shareWith: [reader], bookIds: [] }, 422);
+    await bulk('share', { shareWith: [reader, 'unknown'] }, 422);
+    await bulk('share', { shareWith: [] }, 422);
+    await bulk('share', { shareWith: [reader], bookIds: [...ids, 'missing'] }, 404);
+    for (const action of ['share', 'move', 'analyze'])
+      await bulk(action, { shareWith: [reader], categoryId: '', bookIds: [...ids, received.id] }, 403);
+    assert.deepEqual((await byId(first.id)).shareWith, [other]);
+    assert.deepEqual((await byId(second.id)).shareWith, []);
+    await bulk('delete', {}, 422);
+    assert.deepEqual(await bulk('share', { shareWith: [reader, reader], bookIds: [...ids, first.id, everyone.id] }), { count: 3, failed: [] });
+    assert.deepEqual((await byId(first.id)).shareWith, [reader, other].sort());
+    assert.deepEqual((await byId(second.id)).shareWith, [reader]);
+    assert.equal((await byId(everyone.id)).shared, true);
+    assert.deepEqual((await byId(everyone.id)).shareWith, []);
+    assert.equal((await books(third)).some(book => book.id === second.id), false);
+    assert.equal((await books(admin)).filter(book => ids.includes(book.id) && book.sharedWithMe).length, 2);
+    await bulk('share', { shareWith: [reader, other] });
+    assert.deepEqual((await byId(second.id)).shareWith, [reader, other].sort());
+    await bulk('read', {}, 200, third);
+    assert.ok((await books(third)).filter(book => ids.includes(book.id)).every(book => book.readAt));
+    assert.equal((await byId(first.id)).readAt, null);
+    await bulk('unread', {}, 200, third);
+    await bulk('star');
+    assert.ok((await byId(second.id)).starredAt);
+    await bulk('aside');
+    assert.equal((await byId(second.id)).starredAt, null);
+    assert.ok((await byId(first.id)).setAsideAt);
+    await bulk('return');
+    assert.equal((await byId(first.id)).setAsideAt, null);
+    const folder = await f.api('/api/categories', member, { body: { name: 'Bulk test', language: 'pt' }, status: 201 });
+    await bulk('move', { categoryId: 'missing' }, 422);
+    await bulk('move', { categoryId: folder.id });
+    assert.equal((await byId(first.id)).categoryId, folder.id);
+    assert.equal((await byId(second.id)).language, 'pt');
+    assert.deepEqual((await byId(first.id)).shareWith, [reader, other].sort());
+    await bulk('move', { categoryId: '' });
+    assert.equal((await byId(first.id)).categoryId, null);
+    assert.deepEqual(await bulk('analyze'), { count: 2, failed: [] });
+    for (const id of [...ids, everyone.id]) await f.api('/api/books/' + id, member, { method: 'DELETE', status: 204 });
+    await f.api('/api/books/' + received.id, admin, { method: 'DELETE', status: 204 });
+    await f.api('/api/categories/' + folder.id, member, { method: 'DELETE', status: 204 });
+  });
   await t.test('read status, bookmarks, preferences and hiding shared books are account-private', async () => {
     await f.api(`/api/books/${sharedBook.id}/read-status`, third, { method: 'PATCH', body: { read: true } });
     assert.ok((await f.api('/api/library', third)).books.find((book) => book.id === sharedBook.id).readAt);
@@ -283,7 +338,7 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
       ['GET', '/api/sharing/recipients'], ['GET', '/opds/books'], ['GET', book + '/ocr'],
       ['GET', book + '/offline'], ['GET', book + '/epub-narration'], ['POST', '/api/ai/phrase'], ['POST', '/api/imports/web'],
       ['GET', book + '/epub-timing/recording'], ['PUT', book + '/epub-timing/recording'],
-      ['POST', '/api/books'], ['POST', book + '/narration'], ['POST', book + '/pdf-review/ocr'],
+      ['POST', '/api/library/bulk'], ['POST', '/api/books'], ['POST', book + '/narration'], ['POST', book + '/pdf-review/ocr'],
       ['PATCH', book], ['PUT', '/api/settings/kavita'], ['DELETE', book],
     ]) {
       const result = await f.api(path, member, { method, status: 403 });

@@ -1092,3 +1092,35 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 #review-year { width:auto; }
 #review-note:empty { display:none; }
 .process-requester { font-size:.9rem; color:var(--brand); overflow-wrap:anywhere; }
+
+.library-selection-row, #bulk-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.library-selection-row { justify-content: end; }
+.library-selection-row .library-view-options { margin-left: 0; }
+#bulk-toolbar {
+  position: sticky; top: 6px; z-index: 6; margin-bottom: 16px; padding: 6px 10px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+}
+#bulk-toolbar .checkbox-row { min-height: 36px; cursor: pointer; }
+#bulk-all, .book-check, #bulk-users input { width: 20px; height: 20px; margin: 0; accent-color: var(--brand); cursor: pointer; }
+#bulk-count { margin-right: auto; font-size: 13px; font-weight: 600; }
+.book-choice { display: block; cursor: pointer; border-radius: 7px; user-select: none; }
+#books[data-layout="list"] .book-choice { display: flex; gap: 18px; align-items: center; }
+.book-choice:has(:checked), .book-choice:focus-within { outline: 3px solid var(--brand); outline-offset: 4px; }
+.book-choice:focus-within { outline-style: dashed; }
+#books[data-layout="list"] .book-choice { padding-right: 48px; }
+.book-choice .book-check { position: absolute; top: 10px; right: 10px; z-index: 1; width: 24px; height: 24px; box-shadow: 0 0 0 4px var(--surface); border-radius: 3px; }
+#bulk-summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+#bulk-titles { max-height: 18dvh; overflow: auto; margin: 8px 0 0; padding-left: 22px; font-size: 14px; overflow-wrap: anywhere; }
+#bulk-dialog .modal-body { grid-template-columns: minmax(0,1fr); }
+#bulk-dialog select { min-width: 0; width: 100%; }
+#bulk-users label { min-height: 42px; cursor: pointer; }
+@media (max-width: 900px) and (pointer: coarse) {
+  #bulk-toolbar { top: 68px; }
+  #bulk-toolbar .button, #bulk-toolbar .icon-button, #select-books { min-height: 42px; }
+}
+@media (max-width: 560px) {
+  #bulk-toolbar { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 6px; }
+  #bulk-count { grid-column: 2 / -1; text-align: right; margin: 0; }
+  #bulk-clear { justify-self: start; }
+  #bulk-toolbar .checkbox-row { min-width: 0; }
+}
