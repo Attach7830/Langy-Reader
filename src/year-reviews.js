@@ -1,12 +1,43 @@
-import { $, $$, api } from './ui.js';
+import { $, $$, api, element } from './ui.js';
+import { readingDuration } from '../shared/profile-calendar.js';
+import { languageLabel } from './languages.js';
 
 export function yearReviews() {
   const banner = $('#review-feature'), dialog = $('#review-dialog'), select = $('#review-year');
   const preview = $('#review-preview'), download = $('#review-download'), note = $('#review-note');
   const archive = $$('[data-year-archive]');
   const early = $('#review-early');
-  let lastCheck, loading, previewYear;
+  const breakdown = $('#review-languages'), rows = $('#review-rows');
+  let lastCheck, loading, previewYear, request;
+
+  function resetBreakdown() {
+    request?.abort();
+    breakdown.hidden = true;
+    breakdown.open = false;
+    rows.replaceChildren();
+  }
+  dialog.addEventListener('close', resetBreakdown);
+  async function loadBreakdown() {
+    // Wait for the PNG so the server has refreshed this December's snapshot.
+    const controller = request = new AbortController();
+    try {
+      const { languages } = await api('/api/proficiency/reviews/'+select.value+'/languages',
+        { signal:controller.signal, process:false });
+      if (controller.signal.aborted || !languages?.length) return;
+      for (const { language, days, books, milliseconds, fresh } of languages) {
+        const group = element('section'), list = element('dl');
+        group.append(element('h3', '', languageLabel(language)), list);
+        for (const [label, value] of [['active days',days], ['books explored',books],
+          ['tracked time',readingDuration(milliseconds)], [language==='zh'?'new characters':'new lemmas',fresh]]) {
+          list.append(element('dt','',label), element('dd','',value.toLocaleString()));
+        }
+        rows.append(group);
+      }
+      breakdown.hidden = false;
+    } catch { /* The downloaded image is still usable if text is unavailable. */ }
+  }
   function showImage() {
+    resetBreakdown();
     const year = select.value, isPreview = Number(year) === previewYear;
     early.hidden = !isPreview;
     preview.hidden = download.hidden = true;
@@ -18,7 +49,12 @@ export function yearReviews() {
     preview.src = download.href + (isPreview ? '?preview='+Date.now() : '');
     download.download = 'Langy-'+year+'-Year-in-Review'+(isPreview ? '-Preview' : '')+'.png';
   }
-  preview.onload=()=>{ note.textContent=''; preview.hidden=download.hidden=false; };
+  preview.onload=()=>{
+    if (!dialog.open) return;
+    note.textContent='';
+    preview.hidden=download.hidden=false;
+    void loadBreakdown();
+  };
   preview.onerror=()=>{ note.textContent='Connect to Langy to load your review.'; };
   select.onchange=showImage;
   async function refresh() {

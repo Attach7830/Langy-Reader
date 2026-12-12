@@ -7,6 +7,8 @@ import { mkdtemp,rm } from 'node:fs/promises';
 import { dayKey,periodBounds,activityIn } from '../shared/profile-calendar.js';
 import { openReviews,reviewStats } from '../server/year-reviews.js';
 import { yearPoster } from '../server/year-poster.js';
+import { profileActivity } from '../server/profile-activity.js';
+import { safeModeAllows } from '../server/safe-mode.js';
 
 const row=(date,book=0)=>({date,books:[book],fresh:1,ms:1200});
 const languages=[{language:'es',activity:[row('2025-11-30'),row('2025-12-01'),row('2026-11-29'),row('2026-11-30'),row('2026-12-01')]},
@@ -60,7 +62,10 @@ test('local December previews refresh on access, then freeze after the last day 
   history[0].activity[3].books.push(7);
   assert.deepEqual(await png(),[2,3,3,1],'same-day changes are visible');
   assert.deepEqual(await png(),[2,3,3,1],'identical previews reuse the PNG');
+  assert.deepEqual(store.languages('a',2026),reviewStats(2026,history,'2026-12-01').ranks);
+  assert.equal(store.languages('b',2026),undefined);
   assert.deepEqual(await png('b'),[3,0,0,1],'other readers see only their own preview');
+  assert.deepEqual(store.languages('b',2026),[]);
   now=Date.parse('2027-01-01T07:59:59Z');
   assert.deepEqual(await store.archive('a'),{featured:2026,years:[2026]});
   assert.equal((await store.image('a',2026)).previewDate,'2026-12-31');
@@ -69,11 +74,14 @@ test('local December previews refresh on access, then freeze after the last day 
   now+=1000;
   assert.deepEqual(await png(),[5,4,3,0],'direct image requests finalize the previous year');
   assert.deepEqual(await store.archive('a'),{featured:null,years:[2026]});
+  const finalRows=reviewStats(2026,history).ranks;
   history.length=0;
+  store.close();store=openReviews(dir,options);
   now=Date.parse('2028-02-05');
   await store.tick();
   assert.deepEqual((await store.archive('a')).years,[2027,2026]); assert.equal(draws,6);
   assert.deepEqual(await png(),[5,4,3,0]);
+  assert.deepEqual(store.languages('a',2026),finalRows);
 });
 
 test('upgrading replaces the old December snapshot in the UI without destroying the original',async t=>{
@@ -92,4 +100,58 @@ test('upgrading replaces the old December snapshot in the UI without destroying 
   assert.equal(preview.previewDate,'2026-12-12');
   assert.deepEqual([...preview.png],[1]);
   assert.equal(db.prepare('SELECT png FROM reviews').get().png[0],255);
+});
+
+test('language rows combine regional variants, split tracked time and count multilingual books once overall',async()=>{
+  const day=Date.parse('2026-01-01T12:00Z');
+  const activity=profileActivity({byLanguage:[
+    {language:'es',history:[{date:'2025-12-31',seen:20},{date:'2026-01-01',seen:27}],
+      bookDays:[['2026-01-01',['bilingual']],['2026-12-31',['another']]]},
+    {language:'zh',history:[{date:'2026-01-01',seen:3}],bookDays:[['2026-01-01',['bilingual']]]},
+  ]},[
+    {slot:day,language:'es-MX',book:'bilingual',milliseconds:60000},
+    {slot:day,language:'es',book:'bilingual',milliseconds:30000},
+    {slot:day,language:'zh-Hans',book:'bilingual',milliseconds:45000},
+    {slot:day,language:'en',book:'native',milliseconds:70000},
+    {slot:day+86400000,language:'pt-BR',book:'partial',milliseconds:12000}
+  ],dayKey('UTC'),'en');
+  const stats=reviewStats(2026,activity);
+  assert.deepEqual(stats.ranks,[
+    {language:'es',days:2,books:2,milliseconds:90000,fresh:7},
+    {language:'pt',days:1,books:1,milliseconds:12000,fresh:0},
+    {language:'zh',days:1,books:1,milliseconds:45000,fresh:3},
+  ]);
+  assert.equal(stats.days,3);
+  assert.equal(stats.books,3);
+  assert.equal(reviewStats(2026,activity,'2026-12-01').ranks[0].books,1);
+  const png=await yearPoster(stats);
+  stats.ranks[2].fresh++;
+  assert.notDeepEqual(await yearPoster(stats),png,'non-leading language is printed');
+  stats.ranks.push({language:'fr',days:1,books:1,milliseconds:2000,fresh:1});
+  assert.ok((await yearPoster(stats)).readUInt32BE(20)>1440,'extra languages get their own space');
+  assert.equal(safeModeAllows('GET','/api/proficiency/reviews/2026/languages'),true);
+  assert.equal(safeModeAllows('POST','/api/proficiency/reviews/2026/languages'),false);
+});
+
+test('existing final posters remain intact while time-only changes update preview breakdowns',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'langy-language-year-'));
+  const db=new DatabaseSync(join(dir,'year-reviews.sqlite'));
+  db.exec(`CREATE TABLE calendars(owner TEXT PRIMARY KEY, zone TEXT NOT NULL, firstYear INTEGER NOT NULL) STRICT;
+    INSERT INTO calendars VALUES ('a','UTC',2025);
+    CREATE TABLE calendar_reviews(owner TEXT NOT NULL, year INTEGER NOT NULL, previewDate TEXT, fingerprint TEXT, png BLOB NOT NULL,
+      PRIMARY KEY(owner,year)) STRICT, WITHOUT ROWID;
+    INSERT INTO calendar_reviews VALUES ('a',2025,NULL,NULL,x'aa'), ('a',2026,'2026-12-12','old',x'bb');`);
+  const history=structuredClone(languages);
+  let draws=0;
+  const store=openReviews(dir,{account:id=>({id}),automatic:false,now:()=>Date.parse('2026-12-12'),
+    activity:()=>history,render:async()=>Buffer.from([++draws])});
+  t.after(async()=>{store.close();db.close();await rm(dir,{recursive:true,force:true});});
+  assert.deepEqual([...(await store.image('a',2025)).png],[170]);
+  assert.equal(store.languages('a',2025),null);
+  await store.image('a',2026);
+  assert.equal(store.languages('a',2026)[1].milliseconds,1200);
+  history[1].activity[0].ms=90000;
+  await store.image('a',2026);
+  assert.equal(store.languages('a',2026)[1].milliseconds,90000);
+  assert.equal(draws,2);
 });

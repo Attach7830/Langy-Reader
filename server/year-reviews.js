@@ -11,7 +11,7 @@ export function reviewStats(year, languages, previewDate = null) {
   for (const {language,activity} of languages) {
     const totals = activityIn(activity,{start,end});
     if (!totals.days) continue;
-    ranks.push({language,days:totals.days, fresh:totals.fresh, books:totals.books});
+    ranks.push({language, days:totals.days, books:totals.books, milliseconds:totals.milliseconds, fresh:totals.fresh});
     for (const row of totals.rows) {
       days.add(row.date);
       for (const book of row.books) books.add(book);
@@ -38,12 +38,22 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
   db.exec(`CREATE TABLE IF NOT EXISTS calendar_reviews(
     owner TEXT NOT NULL, year INTEGER NOT NULL, previewDate TEXT, fingerprint TEXT, png BLOB NOT NULL,
     PRIMARY KEY(owner,year)) STRICT, WITHOUT ROWID;`);
+  // Keep the accessible text and image in the same snapshot. Old final PNGs
+  // have no saved rows and must not be reconstructed from today's library.
+  if (!db.prepare('PRAGMA table_info(calendar_reviews)').all().some(column=>column.name==='languages'))
+    db.exec('ALTER TABLE calendar_reviews ADD COLUMN languages TEXT');
   const pending=new Map();
   const list=db.prepare('SELECT year,previewDate,fingerprint FROM calendar_reviews WHERE owner=? ORDER BY year DESC');
-  const save=db.prepare(`INSERT INTO calendar_reviews(owner,year,previewDate,fingerprint,png) VALUES(?,?,?,?,?)
-    ON CONFLICT(owner,year) DO UPDATE SET previewDate=excluded.previewDate, fingerprint=excluded.fingerprint, png=excluded.png
+  const save=db.prepare(`INSERT INTO calendar_reviews(owner,year,previewDate,fingerprint,png,languages) VALUES(?,?,?,?,?,?)
+    ON CONFLICT(owner,year) DO UPDATE SET previewDate=excluded.previewDate, fingerprint=excluded.fingerprint, png=excluded.png, languages=excluded.languages
     WHERE calendar_reviews.previewDate IS NOT NULL`);
   const read=db.prepare('SELECT png,previewDate FROM calendar_reviews WHERE owner=? AND year=?');
+  const readLanguages=db.prepare('SELECT languages FROM calendar_reviews WHERE owner=? AND year=?');
+  function languages(visitor,year) {
+    if (demo) return;
+    const row=readLanguages.get(account(visitor).id,year);
+    if (row) return row.languages ? JSON.parse(row.languages) : null;
+  }
   const zoneFor = visitor => db.prepare('SELECT zone FROM calendars WHERE owner=?').get(account(visitor).id)?.zone || 'UTC';
   function calendar(owner,zone) {
     const last=db.prepare('SELECT * FROM calendars WHERE owner=?').get(owner);
@@ -74,11 +84,11 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
         const create=async()=>{
           history ??= activity(visitor,dateOf);
           const stats=reviewStats(y,history,previewDate);
-          const fingerprint=previewDate ? createHash('sha256').update(JSON.stringify(stats)).digest('hex') : null;
+          const fingerprint=previewDate ? createHash('sha256').update('language-breakdown-v1:').update(JSON.stringify(stats)).digest('hex') : null;
           if (previewDate && existing?.fingerprint===fingerprint) return;
           const draw=render || (await import('./year-poster.js')).yearPoster;
           const png=await draw(stats);
-          save.run(owner,y,previewDate,fingerprint,png);
+          save.run(owner,y,previewDate,fingerprint,png,JSON.stringify(stats.ranks));
         };
         pending.set(key,create().finally(()=>pending.delete(key)));
       }
@@ -109,5 +119,5 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
   // Catch up after downtime, including a missed January 1 rollover.
   const timer=automatic && !demo ? setInterval(tick,15*60000).unref() : null;
   if (timer) setImmediate(tick);
-  return {archive,image,tick,zoneFor,close() { clearInterval(timer); db.close(); }};
+  return {archive,image,languages,tick,zoneFor,close() { clearInterval(timer); db.close(); }};
 }

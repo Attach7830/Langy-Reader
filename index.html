@@ -494,6 +494,10 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     <div class="modal-body form-stack">
       <div class="button-row"><select aria-label="Review year" id="review-year" hidden></select><a class="button primary" id="review-download" download hidden>Download PNG</a></div>
       <p id="review-early" class="field-note" hidden>Early access includes reading since January 1. Reopen the preview for updated totals. Your final PNG is saved on January 1 of next year.</p>
+      <details id="review-languages" hidden>
+        <summary>Reading by language</summary>
+        <div id="review-rows" aria-live="polite"></div>
+      </details>
       <p id="review-note" role="status"></p><img id="review-preview" hidden alt="">
     </div>
   </dialog>

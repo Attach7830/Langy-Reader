@@ -1088,8 +1088,15 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 .proficiency-data[open] { max-height:22rem; overflow:auto; }
 #review-feature { width:100%; border:0; padding:1rem 1.3rem; margin:.4rem 0 1rem; border-radius:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.5rem; text-align:left; background:#103e35; color:#fff5da; }
 #review-feature strong { color:#dcff73; font-size:1.32rem; }
-#review-preview { display:block; margin:auto; width:100%; max-height:65dvh; object-fit:contain; }
+#review-dialog .modal-body { grid-template-columns:minmax(0,1fr); }
+#review-preview { display:block; width:100%; height:auto; }
 #review-year { width:auto; }
+#review-languages summary { cursor:pointer; font-weight:600; padding-block:6px; color:var(--brand); }
+#review-rows section { border-top:1px solid var(--border); margin-top:8px; padding:12px 0 4px; }
+#review-rows h3 { font-size:1.08rem; margin:0 0 6px; overflow-wrap:anywhere; }
+#review-rows dl { margin:0; display:grid; grid-template-columns:1fr auto; gap:5px 12px; }
+#review-rows dt { color:var(--muted); }
+#review-rows dd { margin:0; text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
 #review-note:empty { display:none; }
 .process-requester { font-size:.9rem; color:var(--brand); overflow-wrap:anywhere; }
 

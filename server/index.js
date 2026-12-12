@@ -401,6 +401,12 @@ app.put('/api/proficiency', (req,res)=>res.json(proficiency.save(req.body ?? {},
 app.get('/api/proficiency/reviews', async (req,res) => {
   res.set('Cache-Control','private, no-store').json(await reviews.archive(req.visitor,req.query.zone));
 });
+app.get('/api/proficiency/reviews/:year/languages', (req,res) => {
+  const { year } = req.params;
+  const rows = /^[0-9]{4}$/u.test(year) ? reviews.languages(req.visitor, Number(year)) : undefined;
+  if (rows === undefined) throw new RequestError(404,'This reading review is unavailable.');
+  res.set('Cache-Control','private, no-store').json({ languages:rows });
+});
 app.get('/api/proficiency/reviews/:year.png', async (req,res) => {
   const year = req.params.year;
   const image = /^[0-9]{4}$/u.test(year) && await reviews.image(req.visitor, Number(year));

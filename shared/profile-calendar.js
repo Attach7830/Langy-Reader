@@ -30,3 +30,8 @@ export function activityIn(days, { start, end }) {
   return { rows, days:rows.length, books:new Set(rows.flatMap(row => row.books)).size,
     milliseconds: rows.reduce((n,r)=>n+r.ms,0), fresh: rows.reduce((n,r)=>n+r.fresh,0) };
 }
+
+export function readingDuration(milliseconds) {
+  const seconds = Math.floor(Math.max(0, Number(milliseconds) || 0) / 1000), minutes = Math.floor(seconds / 60);
+  return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+}
