@@ -230,7 +230,10 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
     assert.ok((await f.api('/api/imports/anna', member)).jobs.every((job) => job.id === one.id));
     await f.api('/api/imports/anna/' + one.id, admin, { status: 404 });
     await f.api('/api/imports/anna/' + one.id, third, { method: 'DELETE', status: 404 });
-    const queue = await f.api('/api/processes', admin); assert.equal(JSON.stringify(queue).includes('Private queued title'), false); assert.equal((await f.api('/api/imports/anna', admin)).jobs[0].id, two.id);
+    const queue = await f.api('/api/processes', admin); const remote=queue.jobs.find(job=>job.id==='archive:'+one.id);
+    assert.equal(remote.requester,'member'); assert.equal(remote.cancellable,false);
+    assert.equal(JSON.stringify(await f.api('/api/processes',third)).includes('Private queued title'),false);
+     assert.equal((await f.api('/api/imports/anna', admin)).jobs[0].id, two.id);
   });
   await t.test('per-user quotas and source-key permissions are private and enforced on existing libraries', async () => {
     const users = (await f.api('/api/admin/users', admin)).users, user = users.find((item) => item.username === 'member');
@@ -307,4 +310,40 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
     await f.start(); assert.ok((await f.api('/api/library', member)).books.some((book) => book.id === privateBook.id));
     assert.equal((await f.api('/api/settings/reader', third)).preferences.showSharedBooks, false);
   });
+});
+
+test('guest requests stay in the named admin queue with independent priority and ownership',async t=>{
+  const f=await fixture(t), admin=basic('reader',pass);
+  const guest=await f.api('/api/admin/users',admin,{body:{username:'visitor',password:memberPass,accessLevel:'guest'},status:201});
+  const reader=await f.login('visitor',memberPass);
+  await f.api('/api/settings/archive',admin,{method:'PUT',body:{apiKey:'test-only-never-used'}});
+  const mine=await f.upload(reader,'Private novel',true);
+  await f.api('/api/books/'+mine.id+'/audiobookshelf/export',reader,{body:{},status:403});
+  await f.api('/api/books/'+mine.id+'/audiobookshelf/export',admin,{body:{},status:403});
+  await f.api('/api/books/'+mine.id,admin,{method:'DELETE',status:403});
+  const batch=await f.api('/api/imports/anna/batch',reader,{body:{books:['b','c'].map(n=>({reference:n.repeat(32),title:'Guest '+n}))},status:202});
+  const ids=batch.jobs.map(job=>'archive:'+job.id);
+  const requests=async()=> (await f.api('/api/processes',admin)).jobs.filter(job=>ids.includes(job.id));
+  const pending=await requests();
+  assert.equal(pending.length,2);
+  for (const job of pending) {
+    assert.equal(job.requester,'visitor'); assert.equal(job.requesterId,guest.id);
+    assert.equal(job.approval,true); assert.equal(job.canPrioritize,true);
+    assert.equal(job.state,'waiting');
+  }
+  const target=pending[1].id;
+  await f.api('/api/processes/'+target+'/priority',reader,{body:{action:'top'},status:403});
+  await f.api('/api/admin/requests/'+target,reader,{body:{approve:true},status:403});
+  await f.api('/api/processes/'+target+'/priority',admin,{body:{action:'top'},status:202});
+  assert.equal((await requests())[0].id,target);
+  assert.ok((await f.api('/api/imports/anna',reader)).jobs.every(job=>job.attempts===0));
+  for (const id of ids) await f.api('/api/admin/requests/'+id,admin,{body:{approve:false}});
+  assert.ok((await requests()).every(job=>!job.approval && job.state==='failed'));
+  const denied=(await f.api('/api/processes',reader)).jobs.filter(job=>ids.includes(job.id));
+  assert.equal(denied.length,2);
+  assert.ok(denied.every(job=>job.detail.includes('declined')));
+  await f.api('/api/books/'+mine.id,reader,{method:'DELETE',status:204});
+  await f.api('/api/admin/users/'+guest.id,admin,{method:'PATCH',body:{accessLevel:'priority',dailyDownloads:0,dailyAudioMs:3600000}});
+  const item=await f.api('/api/imports/anna',reader,{body:{reference:'d'.repeat(32),title:'Limited'},status:202});
+  assert.match(item.hold,/Daily download limit/);
 });

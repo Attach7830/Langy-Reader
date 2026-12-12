@@ -418,3 +418,55 @@ test('vocabulary analysis remains promotable when saving revised PDF text requeu
     await until(() => !queue.snapshot().active && !queue.snapshot().queued.length);
   }
 });
+
+test('guest narration waits for approval, priority pauses at the audio budget and owners can remove individual or all files',async t=>{
+  const {openUsagePolicy}=await import('../server/usage-policy.js');
+  const {dir,queue}=await fixture(t,{paused:true});
+  const previousURL=process.env.READER_KOKORO_URL,original=globalThis.fetch;
+  process.env.READER_KOKORO_URL='http://kokoro.test/v1';
+  const wav=join(dir,'tone.wav');
+  await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','sine=frequency=220:duration=1','-ar','24000',wav]);
+  const bytes=await readFile(wav), calls=[];
+  globalThis.fetch=async(url,options)=>{
+    const body=JSON.parse(options.body);
+    if (new URL(url).pathname==='/v1/audio/speech') { calls.push(body.input); return new Response(bytes); }
+    if (new URL(url).pathname==='/align') return Response.json({timings:body.words.map((_,i)=>({start:i/body.words.length,end:(i+.8)/body.words.length}))});
+    throw new Error('Unexpected request');
+  };
+  let day=Date.parse('2026-01-01');
+  const usage=openUsagePolicy(dir,owner=>({accessLevel:owner,active:true,dailyAudioMs:1500}),()=>day);
+  const getBook=id=>({id,owner:id,language:'en'});
+  const learning=await openLearning(dir,{getBook},false,{}, {scheduler:queue,usage,autoRepair:false});
+  const db=new DatabaseSync(join(dir,'learning.sqlite'));
+  t.after(()=>{
+    globalThis.fetch=original; if (previousURL===undefined) delete process.env.READER_KOKORO_URL; else process.env.READER_KOKORO_URL=previousURL;
+    db.close();usage.close();
+  });
+  const ids={};
+  for (const owner of ['guest','priority']) {
+    db.prepare("INSERT INTO analyses(book,owner,language,state,languageSelection,textVersion) VALUES(?,?,'en','ready','[\"en\"]',1)").run(owner,owner);
+    for (let index=0;index<2;index++)
+      db.prepare('INSERT INTO chapters(book,key,ordinal,title,text,digest,tokens,lemmas) VALUES(?,?,?,?,?,?,?,?)')
+        .run(owner,'epub:'+index,index,'Chapter',owner+' chapter '+index+' is short.',owner+index,'[]','[]');
+    ids[owner]=learning.queueBook(getBook(owner)).id;
+  }
+  const status=owner=>learning.narration(getBook(owner)).audio;
+  assert.match(status('guest').hold,/approval/);
+  queue.resume();
+  await until(()=>status('priority').hold?.includes('Daily audio'));
+  assert.equal(status('priority').complete,1);
+  assert.ok(calls.every(text=>text.startsWith('priority')));
+  usage.approve('guest','narration:'+ids.guest);queue.wake();
+  await until(()=>status('guest').state==='ready');
+  day+=86400000;queue.wake();
+  await until(()=>status('priority').state==='ready');
+  await until(()=>!queue.snapshot().active);
+  assert.equal(learning.narration(getBook('guest')).generated[0].id,ids.guest);
+  await learning.removeRecording(getBook('guest'),ids.priority);
+  assert.equal(status('priority').state,'ready');
+  await learning.removeRecording(getBook('guest'),ids.guest);
+  assert.equal(status('guest').state,'missing');
+  await learning.remove('priority');
+  for (const id of Object.values(ids)) await assert.rejects(readFile(join(dir,'narration',id+'.mp3')),{code:'ENOENT'});
+  assert.equal(db.prepare('SELECT count(*) AS n FROM audio').get().n,0);
+});

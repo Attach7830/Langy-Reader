@@ -8,8 +8,10 @@ export function openReadingTime(dir, { section, now = Date.now }) {
   db.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS events(owner TEXT NOT NULL,id TEXT NOT NULL,expires INTEGER,PRIMARY KEY(owner,id)) STRICT, WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS spans(owner TEXT NOT NULL,start INTEGER NOT NULL,end INTEGER NOT NULL,expires INTEGER,PRIMARY KEY(owner,start)) STRICT, WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS activity(owner TEXT NOT NULL,language TEXT NOT NULL,slot INTEGER NOT NULL,book TEXT NOT NULL,milliseconds INTEGER NOT NULL,expires INTEGER,
+      PRIMARY KEY(owner,language,slot,book)) STRICT, WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS totals(owner TEXT NOT NULL,language TEXT NOT NULL,milliseconds INTEGER NOT NULL,expires INTEGER,PRIMARY KEY(owner,language)) STRICT, WITHOUT ROWID;`);
-  function prune() { for (const table of ['events', 'spans', 'totals']) db.prepare(`DELETE FROM ${table} WHERE expires IS NOT NULL AND expires<=?`).run(now()); }
+  function prune() { for (const table of ['events', 'spans', 'totals', 'activity']) db.prepare(`DELETE FROM ${table} WHERE expires IS NOT NULL AND expires<=?`).run(now()); }
   function summary(account) {
     prune();
     const byLanguage = db.prepare('SELECT language,milliseconds FROM totals WHERE owner=? ORDER BY milliseconds DESC,language').all(account.id);
@@ -57,16 +59,35 @@ export function openReadingTime(dir, { section, now = Date.now }) {
       for (const event of body.events) {
         if (db.prepare('SELECT 1 FROM events WHERE owner=? AND id=?').get(account.id, event.id)) continue;
         const covered = db.prepare('SELECT start,end FROM spans WHERE owner=? AND start<=? AND end>=? ORDER BY start').all(account.id, event.end, event.start);
+        // Allocate only uncovered time, splitting at quarter hours so local days
+        // remain exact across midnight, including half and quarter-hour zones.
+        const pieces = [];
         let cursor = event.start, amount = 0;
-        for (const span of covered) { amount += Math.max(0, Math.min(span.start, event.end) - cursor); cursor = Math.max(cursor, span.end); }
-        amount += Math.max(0, event.end - cursor);
+        function includeUntil(end) {
+          while (cursor < end) {
+            const slot = Math.floor(cursor / 900000) * 900000;
+            const stop = Math.min(end, slot + 900000);
+            pieces.push({ slot, duration:stop-cursor });
+            amount += stop-cursor;
+            cursor = stop;
+          }
+        }
+        for (const span of covered) { includeUntil(Math.min(span.start, event.end)); cursor = Math.max(cursor, span.end); }
+        includeUntil(event.end);
         if (amount) {
           const shares = [...weights(book, event.pages)].filter(([, value]) => value > 0).sort(([a], [b]) => a.localeCompare(b));
-          const total = shares.reduce((sum, [, value]) => sum + value, 0); let allocated = 0;
-          for (const [index, [language, weight]] of shares.entries()) {
-            const milliseconds = index === shares.length - 1 ? amount - allocated : Math.floor(amount * weight / total); allocated += milliseconds;
-            db.prepare(`INSERT INTO totals VALUES(?,?,?,?) ON CONFLICT(owner,language) DO UPDATE SET milliseconds=totals.milliseconds+excluded.milliseconds,expires=excluded.expires`)
-              .run(account.id, language, milliseconds, account.expires ?? null);
+          const total = shares.reduce((sum, [, value]) => sum + value, 0);
+          for (const { slot, duration } of pieces) {
+            let allocated = 0;
+            for (const [index, [language, weight]] of shares.entries()) {
+              const milliseconds = index === shares.length - 1 ? duration - allocated : Math.floor(duration * weight / total);
+              allocated += milliseconds;
+              db.prepare(`INSERT INTO totals VALUES(?,?,?,?) ON CONFLICT(owner,language) DO UPDATE SET milliseconds=totals.milliseconds+excluded.milliseconds,expires=excluded.expires`)
+                .run(account.id, language, milliseconds, account.expires ?? null);
+              if (milliseconds) db.prepare(`INSERT INTO activity VALUES(?,?,?,?,?,?) ON CONFLICT(owner,language,slot,book)
+                DO UPDATE SET milliseconds=activity.milliseconds+excluded.milliseconds,expires=excluded.expires`)
+                .run(account.id, language, slot, book.id, milliseconds, account.expires ?? null);
+            }
           }
           for (const span of covered) db.prepare('DELETE FROM spans WHERE owner=? AND start=?').run(account.id, span.start);
           db.prepare('INSERT INTO spans VALUES(?,?,?,?)').run(account.id, Math.min(event.start, covered[0]?.start ?? event.start), Math.max(event.end, covered.at(-1)?.end ?? event.end), account.expires ?? null);
@@ -78,5 +99,9 @@ export function openReadingTime(dir, { section, now = Date.now }) {
     } catch (error) { db.exec('ROLLBACK'); throw error; }
     return { saved: true, recordedMs, readingTime: summary(account) };
   }
-  return { summary, record, close: () => db.close() };
+  function activity(account) {
+    prune();
+    return db.prepare('SELECT slot, language, book, milliseconds FROM activity WHERE owner=?').all(account.id);
+  }
+  return { summary, activity, record, close: () => db.close() };
 }

@@ -8,7 +8,7 @@ const state = (value) => ['error', 'failed', 'needs_review'].includes(value) ? '
 
 // A small read-only projection: no NLP, filesystem scans, remote connections or
 // provider calls belong on this polling endpoint.
-export function openProcesses(dir, { library, archive, webImports, discovery, learning, demo = false, account, scheduler }) {
+export function openProcesses(dir, { library, archive, webImports, discovery, learning, demo = false, account, scheduler, accounts }) {
   const databases = new Map();
   function rows(file, sql) {
     let db = databases.get(file);
@@ -16,7 +16,10 @@ export function openProcesses(dir, { library, archive, webImports, discovery, le
     return db.prepare(sql).all();
   }
   function list(visitor) {
-    const books = new Map(library.snapshot(visitor).books.map((book) => [book.id, book])), jobs = [], latest = new Map(), groups = new Map(); let unavailable = false;
+    const admin = accounts?.enabled && visitor?.role === 'admin';
+    const users = admin ? new Map(accounts.list().map(user=>[accounts.ownerForUser(user.id),user])) : null;
+    const personal = library.snapshot(visitor).books;
+    const books = new Map((admin ? library.processBooks() : personal).map(book=>[book.id,book])), jobs = [], latest = new Map(), groups = new Map(); let unavailable = false;
     const work = new Map();
     try {
       if (rows('learning.sqlite', "SELECT name FROM sqlite_master WHERE type='table' AND name='worker_progress'").length) {
@@ -27,6 +30,8 @@ export function openProcesses(dir, { library, archive, webImports, discovery, le
     } catch { unavailable = true; }
     function add(kind, row, label, { book = row.book, created = row.created || row.queuedAt || 0, progress = null, detail = '', activity = work.get(`${kind === 'audio-section' ? 'audio' : kind}:${row.id || book}`), counter } = {}) {
       const owned = book && books.get(book); if (book && !owned) return;
+      const requester = users?.get(owned?.owner ?? row.owner ?? '');
+      const foreign = admin && requester?.id !== visitor.userId;
       const status = state(row.state);
       const group = `${kind}:${book || row.id}:${label}`, id = `${kind}:${row.id || book}`;
       if (!latest.has(group) || created > latest.get(group).created) latest.set(group, { id, created });
@@ -35,26 +40,31 @@ export function openProcesses(dir, { library, archive, webImports, discovery, le
       // still in progress or errors that the reader can act on.
       if (!pending.has(row.state) && status !== 'failed') return;
       if (activity?.total > 0 && !Number.isFinite(progress)) progress = activity.complete / activity.total * 100;
-      jobs.push({ id: `${kind}:${row.id || book}`, kind, label, state: status, phase: activity?.phase || row.state, bookId: owned?.id,
-        title: owned?.title || row.title || row.details?.title || '', ...(kind === 'archive' ? { titlePending: Boolean(row.titlePending), titleError: row.titleError, titleRetryAt: row.titleRetryAt } : {}), created, progress: Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : null,
+      jobs.push({ id: `${kind}:${row.id || book}`, kind, label, state: status,
+        ...(requester ? { requester:requester.username, requesterId:requester.id, foreign } : {}), phase: activity?.phase || row.state, bookId: owned?.id,
+        title: owned?.title || row.title || row.details?.title || (admin && kind === 'archive' && row.reference ? 'Edition ' + row.reference : ''), ...(kind === 'archive' ? { titlePending: Boolean(row.titlePending), titleError: row.titleError, titleRetryAt: row.titleRetryAt } : {}), created, progress: Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : null,
         ...(activity ? { startedAt: activity.startedAt, updatedAt: activity.updatedAt, activity: {
           phase: activity.phase, complete: activity.complete, total: activity.total, unit: activity.unit, detail: activity.detail,
         } } : {}), ...(counter ? { counter } : {}),
         detail: row.error || detail, nextAttempt: row.nextAttempt || row.retryAt || null,
-        cancellable: pending.has(row.state) && owned?.canEdit !== false && !(['ocr','web-import','conversion','kavita-import'].includes(kind) && row.state === 'importing'),
-        ...(['web-import','kavita-import'].includes(kind) && row.retryable !== false && row.state === 'error' ? {retry:row.id} : {}),
-        ...(kind === 'ocr' && row.state === 'error' && owned?.canEdit !== false ? { retryOcr: row.id } : {}),
-        ...(kind === 'audiobookshelf' && row.kind === 'export' && row.state === 'needs_review' && row.uploadFilename ? { checkUpload: row.id } : {}),
-        ...(kind === 'audiobookshelf' && row.state === 'awaiting_confirmation' ? { decision: row.id } : {}) });
+        cancellable: !foreign && pending.has(row.state) && owned?.canEdit !== false && !(['ocr','web-import','conversion','kavita-import'].includes(kind) && row.state === 'importing'),
+        ...(!foreign && ['web-import','kavita-import'].includes(kind) && row.retryable !== false && row.state === 'error' ? {retry:row.id} : {}),
+        ...(!foreign && kind === 'ocr' && row.state === 'error' && owned?.canEdit !== false ? { retryOcr: row.id } : {}),
+        ...(!foreign && kind === 'audiobookshelf' && row.kind === 'export' && row.state === 'needs_review' && row.uploadFilename ? { checkUpload: row.id } : {}),
+        ...(!foreign && kind === 'audiobookshelf' && row.state === 'awaiting_confirmation' ? { decision: row.id } : {}) });
     }
     function read(file, sql, visit) { try { for (const row of rows(file, sql)) visit(row); } catch { unavailable = true; } }
     read('learning.sqlite', "SELECT book,state,error FROM analyses WHERE state!='ready'", (row) => add('analysis', row, 'Vocabulary analysis'));
     read('learning.sqlite', "SELECT book,state,error,queuedAt FROM estimates WHERE state!='ready'", (row) => add('estimate', row, 'Reading demand estimate'));
     const parentAudio = new Set();
+    // Retain the latest completion for suppressing stale failures without
+    // traversing every finished recording's chapter list on every poll.
+    read('learning.sqlite', "SELECT book,max(created) AS created FROM book_audio WHERE state IN ('ready','cancelled') GROUP BY book",
+      row=>add('narration',{...row,state:'ready'},'Generate audiobook'));
     read('learning.sqlite', `SELECT b.id,b.book,b.state,b.error,b.created,b.parts,
       (SELECT count(*) FROM json_each(b.parts) p JOIN audio a ON a.id=json_extract(p.value,'$.id') WHERE a.state='ready') AS complete,
       (SELECT json_object('id',a.id,'state',a.state) FROM json_each(b.parts) p JOIN audio a ON a.id=json_extract(p.value,'$.id') WHERE a.state IN ('generating','aligning') LIMIT 1) AS working
-      FROM book_audio b ORDER BY b.created DESC LIMIT 200`, (row) => {
+      FROM book_audio b WHERE b.state NOT IN ('ready','cancelled') ORDER BY b.created DESC`, (row) => {
       if (pending.has(row.state) || row.state === 'error') parentAudio.add(row.book);
       const parts = JSON.parse(row.parts), running = row.working ? JSON.parse(row.working) : null;
       const activity = running ? work.get(`audio:${running.id}`) : undefined;
@@ -66,32 +76,33 @@ export function openProcesses(dir, { library, archive, webImports, discovery, le
           ? 'All sections are ready. Combining the complete audiobook.' : 'All sections are ready. Waiting to combine the complete audiobook.' : '',
       });
     });
-    read('learning.sqlite', "SELECT id,book,state,error,created FROM audio WHERE state IN ('queued','generating','aligning','error') ORDER BY created DESC LIMIT 300", (row) => {
+    read('learning.sqlite', "SELECT id,book,state,error,created FROM audio WHERE state IN ('queued','generating','aligning','error') ORDER BY created DESC", (row) => {
       if (!parentAudio.has(row.book)) add('audio-section', row, row.state === 'aligning' ? 'Align spoken words' : 'Narrate book section');
     });
-    read('learning.sqlite', "SELECT id,book,name,state,error,created,progress FROM recordings WHERE state NOT IN ('ready','uploaded') ORDER BY created DESC LIMIT 100", (row) => add('recording', row, 'Sync audiobook with text', { progress: row.progress * 100, detail: row.name }));
-    read('learning.sqlite', "SELECT id,book,state,error,created,cursor,windows FROM audio_rescans WHERE state!='ready' ORDER BY created DESC LIMIT 100", (row) => {
+    read('learning.sqlite', "SELECT id,book,name,state,error,created,progress FROM recordings WHERE state NOT IN ('ready','uploaded') ORDER BY created DESC", (row) => add('recording', row, 'Sync audiobook with text', { progress: row.progress * 100, detail: row.name }));
+    read('learning.sqlite', "SELECT id,book,state,error,created,cursor,windows FROM audio_rescans WHERE state!='ready' ORDER BY created DESC", (row) => {
       const total = JSON.parse(row.windows).length; add('repair', row, 'Repair audio alignment', {
         progress: total ? row.cursor / total * 100 : null, counter: { complete: row.cursor, total, unit: 'windows' },
       });
     });
-    read('learning.sqlite', "SELECT id,book,state,error,created,bytes FROM ivoox_imports ORDER BY created DESC LIMIT 100", (row) => add('ivoox', row, 'Download iVoox audio', { detail: row.bytes ? `${(row.bytes / 1024 ** 2).toFixed(1)} MiB downloaded` : '' }));
+    read('learning.sqlite', "SELECT id,book,state,error,created,bytes FROM ivoox_imports ORDER BY created DESC", (row) => add('ivoox', row, 'Download iVoox audio', { detail: row.bytes ? `${(row.bytes / 1024 ** 2).toFixed(1)} MiB downloaded` : '' }));
     for (const row of learning.textProcesses()) add('indexing', row, 'Index book text and count words');
     if (!demo) {
       read('learning.sqlite', "SELECT book,due,minutes,state,error FROM import_narration WHERE state IN ('waiting','error')", (row) => add('scheduled-narration', row, 'Scheduled audiobook', {
         created: row.due - row.minutes * 60000, detail: row.due > Date.now() ? `Starts after ${new Date(row.due).toLocaleString()}` : 'Waiting for Kokoro, analysis and a generation slot',
       }));
-      for (const row of archive.list(visitor)) add('archive', row, 'Download book', { book: row.book?.id, progress: row.total ? row.bytes / row.total * 100 : null, detail: row.notice || '' });
-      read('pdf-ocr.sqlite', 'SELECT json FROM jobs ORDER BY rowid DESC LIMIT 100', (value) => { const row = JSON.parse(value.json); add('ocr', row, 'Scan PDF with OCR', {
+      for (const row of admin ? archive.processRows() : archive.list(visitor)) add('archive', row, 'Download book', { book: row.book?.id, progress: row.total ? row.bytes / row.total * 100 : null, detail: row.notice || '' });
+      read('pdf-ocr.sqlite', 'SELECT json FROM jobs ORDER BY rowid DESC', (value) => { const row = JSON.parse(value.json); add('ocr', row, 'Scan PDF with OCR', {
         book: row.source, detail: row.notice || '',
         progress: row.scanProgress?.total > 0 ? row.scanProgress.complete / row.scanProgress.total * 100 : null,
         counter: row.scanProgress?.total > 0 ? { ...row.scanProgress, unit: 'pages' } : undefined,
         activity: row.startedAt ? { phase: row.state === 'running' ? row.scanProgress?.phase || row.state : row.state, startedAt: row.startedAt, updatedAt: row.updatedAt } : undefined,
       }); });
-      if (!visitor?.authenticated || visitor.id === '') read('audiobookshelf.sqlite', 'SELECT json FROM jobs ORDER BY rowid DESC LIMIT 100', (value) => { const row = JSON.parse(value.json); add('audiobookshelf', row, row.kind === 'export' ? 'Export to Audiobookshelf' : 'Import from Audiobookshelf', { detail: row.notice || '' }); });
+      if (admin || !visitor?.authenticated || visitor.id === '') read('audiobookshelf.sqlite', 'SELECT json FROM jobs ORDER BY rowid DESC', (value) => { const row = JSON.parse(value.json); add('audiobookshelf', row, row.kind === 'export' ? 'Export to Audiobookshelf' : 'Import from Audiobookshelf', { detail: row.notice || '' }); });
     }
-    for (const row of webImports?.list(visitor) || []) add(row.kind==='conversion'?'conversion':row.kind==='kavita'?'kavita-import':'web-import',row,row.kind==='conversion'?'Convert document to EPUB':row.kind==='kavita'?'Import book from Kavita':'Download book from web',{book:row.book,progress:row.kind==='conversion'?null:row.total ? row.bytes/row.total*100 : null,detail:row.bytes ? `${(row.bytes/1024**2).toFixed(1)} MiB ${row.kind==='conversion'?'source uploaded':'downloaded'}` : ''});
-    const found = discovery.status(visitor);
+    for (const row of admin ? webImports.processRows() : webImports?.list(visitor) || []) add(row.kind==='conversion'?'conversion':row.kind==='kavita'?'kavita-import':'web-import',row,row.kind==='conversion'?'Convert document to EPUB':row.kind==='kavita'?'Import book from Kavita':'Download book from web',{book:row.book,progress:row.kind==='conversion'?null:row.total ? row.bytes/row.total*100 : null,detail:row.bytes ? `${(row.bytes/1024**2).toFixed(1)} MiB ${row.kind==='conversion'?'source uploaded':'downloaded'}` : ''});
+    if (admin) for (const row of discovery.processRows()) add('discovery',row,'Discover similar books');
+    const found = admin ? {} : discovery.status(visitor);
     if (found.id && (found.busy || found.error)) add('discovery', { id: found.id, state: found.state, error: found.error }, 'Discover similar books');
     const schedule = scheduler?.snapshot(), queued = new Map(schedule?.queued.map((job) => [job.id, job]) || []);
     const nested = new Set(schedule?.active?.children || []);
@@ -102,12 +113,16 @@ export function openProcesses(dir, { library, archive, webImports, discovery, le
       if (scheduled && ['queued','running','waiting'].includes(job.state)) {
         job.state = running ? 'running' : 'queued'; job.queuePosition = scheduled.position; job.priority = scheduled.priority; job.topPriority = scheduled.topPriority;
         job.paused = Boolean(waiting?.paused); job.pauseRequested = Boolean(running?.pauseRequested);
-        job.canPrioritize = owned?.canEdit !== false && !job.decision;
+        job.canPrioritize = (admin || !accounts?.enabled && owned?.canEdit !== false) && !job.decision;
+        if (waiting?.hold) {
+          job.state='waiting'; job.phase='waiting'; job.detail=waiting.hold; job.paused=false;
+          if (admin && waiting.hold === 'Awaiting administrator approval') job.approval=true;
+        }
       } else job.canPrioritize = false;
       if (schedule?.active?.id === job.id && ['queued','running','waiting'].includes(job.state)) { job.state = 'running'; job.startedAt = schedule.active.startedAt; }
     }
     visible.sort((a, b) => (a.queuePosition ?? Infinity) - (b.queuePosition ?? Infinity) || Number(b.state === 'running') - Number(a.state === 'running') || b.created - a.created);
-    return { accountId: account(visitor).id, libraryRevision: createHash('sha256').update(JSON.stringify([...books.values()].map((book) => [book.id,book.updatedAt,book.contentRevision]))).digest('hex'), jobs: visible.slice(0, 200), unavailable, sequential: Boolean(scheduler), serverBusy: Boolean(schedule?.active) };
+    return { accountId: account(visitor).id, libraryRevision: createHash('sha256').update(JSON.stringify(personal.map((book) => [book.id,book.updatedAt,book.contentRevision]))).digest('hex'), jobs: admin ? visible : visible.slice(0, 200), unavailable, sequential: Boolean(scheduler), serverBusy: Boolean(schedule?.active) };
   }
   return { list, close() { for (const db of databases.values()) db.close(); } };
 }

@@ -15,6 +15,7 @@
     "@fontsource/noto-sans-sc": "5.3.1",
     "@fontsource/noto-sans-tc": "5.3.1",
     "@fontsource/spectral": "5.3.0",
+    "@napi-rs/canvas": "1.1.1",
     "@xmldom/xmldom": "^0.9.12",
     "epubjs": "0.3.93",
     "express": "5.3.0",

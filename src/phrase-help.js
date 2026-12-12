@@ -5,20 +5,11 @@ import { translateUI } from './i18n.js';
 import { touchSelection } from './touch-selection.js';
 
 function phraseContext({ root, range, phrase }) {
-  const ancestor = range.commonAncestorContainer;
-  const parent = ancestor.nodeType === 1 ? ancestor : ancestor.parentElement;
-  const block = parent.closest('p,li,blockquote,h1,h2,h3,div') || parent;
-  let context = [block.previousElementSibling?.textContent || '', block.textContent || '', block.nextElementSibling?.textContent || ''].join('\n').trim();
-  let at = context.indexOf(phrase);
-  if (at < 0) {
-    const before = range.cloneRange(), after = range.cloneRange();
-    before.selectNodeContents(root); before.setEnd(range.startContainer, range.startOffset);
-    after.selectNodeContents(root); after.setStart(range.endContainer, range.endOffset);
-    const prefix = before.toString().slice(-1200);
-    context = prefix + phrase + after.toString().slice(0, 2100); at = prefix.length;
-  }
-  const start = Math.max(0, at - 1200);
-  return context.slice(start, start + 4000);
+  // Anchor on the exact occurrence, even when a phrase repeats in this block.
+  const before = range.cloneRange(), after = range.cloneRange();
+  before.selectNodeContents(root); before.setEnd(range.startContainer,range.startOffset);
+  after.selectNodeContents(root); after.setStart(range.endContainer,range.endOffset);
+  return before.toString().slice(-260) + phrase + after.toString().slice(0,260);
 }
 
 export function phraseHelp({ book, preferences, request, explanations = true, roots = () => [], onBookmark = () => false, onSelection = () => {} }) {

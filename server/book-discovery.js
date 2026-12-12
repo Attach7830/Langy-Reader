@@ -205,6 +205,7 @@ export function openBookDiscovery(dir, { library, ai, demo = false, searchUrl,
   }
   const timer = setInterval(() => void pump(), 1000); timer.unref();
   return { status, queue, cancel, pump,
+    processRows: () => db.prepare("SELECT owner,id,state,error,created FROM discoveries WHERE state NOT IN ('ready','cancelled')").all(),
     async close() { if (stopped) return; stopped = true; clearInterval(timer); active?.control.abort(); await running; db.close(); },
   };
 }

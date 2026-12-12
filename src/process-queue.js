@@ -47,6 +47,10 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           heading.append(handle);
         }
         heading.append(element('h3', '', job.label)); card.append(heading);
+        if (job.requester) {
+          const user = element('strong','process-requester',translateUI('Requested by') + ' ' + job.requester);
+          user.setAttribute('data-user-content',''); card.append(user);
+        }
         if (active(job) && job.cancellable) {
           const cancel=element('button','icon-button small process-cancel','×');cancel.type='button';cancel.setAttribute('aria-label','Cancel '+job.label);cancel.title='Cancel process';
           cancel.addEventListener('click',async () => {cancel.disabled=true;
@@ -57,7 +61,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
         if (job.title || job.kind === 'archive') {
           const title = element('p', 'process-book-title', job.title || (job.titlePending ? 'Retrieving book title…' : 'Book download'));
           if (job.title) title.setAttribute('data-user-content', ''); card.append(title);
-          if (!job.title && job.kind === 'archive') card.append(archiveTitleActions(job, { refresh }));
+          if (!job.foreign && !job.title && job.kind === 'archive') card.append(archiveTitleActions(job, { refresh }));
         }
         const state = ({ queued: 'Queued', running: 'In progress', waiting: 'Waiting', failed: 'Needs attention', completed: 'Finished', cancelled: 'Cancelled' })[job.state] || job.state;
         const detail = job.detail || (job.nextAttempt ? `Retry at ${new Date(job.nextAttempt).toLocaleTimeString()}` : '');
@@ -81,7 +85,19 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           if (job.startedAt) { const clock = element('p', 'field-note process-elapsed', processElapsed(job, now())); clock.dataset.started = job.startedAt; card.append(clock); }
         }
         const actions = element('div', 'download-actions');
-        if (job.canPrioritize) {
+        if (job.approval && active(job)) for (const approve of [true,false]) {
+          const choice = element('button','button small ' + (approve ? 'primary' : 'quiet'),approve ? 'Approve' : 'Deny');
+          choice.type='button';
+          choice.addEventListener('click',async()=>{
+            choice.disabled=true;
+            try {
+              await api('/api/admin/requests/'+encodeURIComponent(job.id),{method:'POST',body:{approve}});
+              await refresh();
+            } catch (error) { message('#process-error',error.message); choice.disabled=false; }
+          });
+          actions.append(choice);
+        }
+        if (active(job) && job.canPrioritize) {
           const controls = [];
           for (const [action, label, title] of [
             ['raise', 'Raise priority', 'Run ahead of the current task'],

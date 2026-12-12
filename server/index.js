@@ -1,3 +1,4 @@
+import { openReviews } from './year-reviews.js';
 import { randomUUID, timingSafeEqual, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve, join } from 'node:path';
@@ -16,6 +17,7 @@ import { openCoverSearch } from './cover-search.js';
 import { openFonts, fontUploadLimit } from './fonts.js';
 import { openAIProfiles } from './ai-profiles.js';
 import { openAISettings } from './ai.js';
+import { openUsagePolicy } from './usage-policy.js';
 import { openProcesses } from './processes.js';
 import { lookupArchiveTitle } from './archive-title.js';
 import { openProcessScheduler } from './process-scheduler.js';
@@ -56,6 +58,9 @@ const library = await openLibrary(dir, limits, { reserveStorage, knownSharingUse
 const scheduler = openProcessScheduler(dir, { paused: true });
 const password = process.env.READER_PASSWORD || '';
 const accounts = await openAccounts(dir, { demo, username: process.env.READER_USER || 'reader', password, reservedUsernames: [process.env.READER_SYNC_USER] });
+const usage = accounts.enabled ? openUsagePolicy(dir, accounts.policyForOwner) : null;
+// A daily reset can release a waiting worker even when the queue is otherwise idle.
+if (usage) setInterval(() => scheduler.wake(), 60000).unref();
 const readerSettings = openReaderSettings(dir, { demo, username: process.env.READER_USER || 'reader', ownerFor: accounts.preferenceOwner });
 const syncUsername = process.env.READER_SYNC_USER || process.env.READER_USER || 'reader';
 const syncPassword = process.env.READER_SYNC_PASSWORD || '';
@@ -86,12 +91,17 @@ const lookupSynonyms = openThesaurus();
 const mandarin = openMandarin();
 const bookPinyin = openBookPinyin(dir, mandarin, { demo });
 const nativeLanguage = (visitor) => readerSettings.get(visitor).preferences.nativeLanguage || '';
-const learning = await openLearning(dir, library, demo, ai, { nativeLanguage, withAI, reserveStorage, scheduler });
+const learning = await openLearning(dir, library, demo, ai, { nativeLanguage, withAI, reserveStorage, scheduler, usage });
 const readingTime = openReadingTime(dir, { section: (book, key) => learning.vocabulary.section(book, key) });
 const toolsForBook = bookTools({ learning, ai });
 const offlinePack = offlinePacks({ learning, mandarin, lookupSynonyms });
 const readingAccount = (visitor) => ({ id: readerSettings.get(visitor).accountId, owner: visitor?.id || '', expires: visitor?.expires ?? null });
 const proficiency = openProficiency(dir, { vocabulary:learning.vocabulary, readingTime, library, readerSettings, account:readingAccount });
+const reviews = openReviews(dir, {
+  account: readingAccount, demo, activity: proficiency.activity,
+  visitors: () => accounts.enabled ? accounts.list().filter(user => !user.disabled && (user.expiresAt == null || user.expiresAt > Date.now()))
+    .map(user => accounts.visitorForOwner(accounts.ownerForUser(user.id))) : [undefined],
+});
 const userFonts = await openFonts(dir, { reserveStorage });
 accountStorage = userStorage(dir, {
   policy: (owner) => demo ? { active: true, storageLimit: null } : accounts.policyForOwner(owner),
@@ -102,12 +112,12 @@ const storageFor = (visitor) => demo ? library.storage(visitor) : accountStorage
 const covers = await openCoverSearch(dir,{demo});
 const freeFonts = fontDownloads({fonts:userFonts,uploads:library.uploads});
 const vocabularyMeaning = vocabularyMeanings({ vocabulary: learning.vocabulary, ai, lookupSynonyms });
-const archive = await openArchive(dir, { library, demo, scheduler, lookupTitle: lookupArchiveTitle, canUseShared: accounts.canUseArchiveKey, visitorForOwner: accounts.visitorForOwner, activeOwner: (owner) => accounts.policyForOwner(owner).active, onImport: (book, details) => scheduler.outside(() => learning.scheduleAudiobook(library.getBook(book.id), details)) });
+const archive = await openArchive(dir, { usage, library, demo, scheduler, lookupTitle: lookupArchiveTitle, canUseShared: accounts.canUseArchiveKey, visitorForOwner: accounts.visitorForOwner, activeOwner: (owner) => accounts.policyForOwner(owner).active, onImport: (book, details) => scheduler.outside(() => learning.scheduleAudiobook(library.getBook(book.id), details)) });
 const ocr = await openPDFOCR(dir, { library, demo, scheduler, onImport: (book) => scheduler.outside(() => learning.ensure(library.getBook(book.id))) });
 const audiobookshelf = await openAudiobookshelf(dir, { library, learning, demo, scheduler });
 const kavita = await openKavita(dir, { demo });
 const webImports = await openBookImports(dir,{library,demo,scheduler,connector:kavita,reserveStorage,visitorForOwner:accounts.visitorForOwner,activeOwner:(owner)=>demo||accounts.policyForOwner(owner).active,onImport:(book,details)=>scheduler.outside(()=>{learning.ensure(library.getBook(book.id));learning.scheduleAudiobook(library.getBook(book.id),details);})});
-const processes = openProcesses(dir, { library, webImports, archive, discovery, learning, demo, account: readingAccount, scheduler });
+const processes = openProcesses(dir, { accounts, library, webImports, archive, discovery, learning, demo, account: readingAccount, scheduler });
 scheduler.resume();
 const uploadLimit = limits?.upload ?? maxUpload;
 const upload = multer({ dest: library.uploads, limits: { fileSize: uploadLimit, files: 1, fields: 13, fieldSize: 4096 } });
@@ -192,7 +202,7 @@ app.get('/api/admin/users', async (req, res) => { accounts.requireAdmin(req.visi
 app.post('/api/admin/users', async (req, res) => {
   accounts.requireAdmin(req.visitor); const user = await accounts.create(req.body ?? {}); await aiProfiles.prepare(user); res.status(201).json(user);
 });
-app.patch('/api/admin/users/:id', (req, res) => { accounts.requireAdmin(req.visitor); res.json(accounts.update(req.params.id, req.body ?? {})); });
+app.patch('/api/admin/users/:id', (req, res) => { accounts.requireAdmin(req.visitor); res.json(accounts.update(req.params.id, req.body ?? {})); scheduler.wake(true); });
 app.post('/api/admin/users/:id/sessions/revoke', (req, res) => { accounts.requireAdmin(req.visitor); res.json(accounts.revokeSessions(req.params.id)); });
 app.post('/api/admin/users/:id/password', async (req, res) => { accounts.requireAdmin(req.visitor); res.json(await accounts.resetPassword(req.params.id, req.body?.password)); });
 app.use('/opds', opdsRouter({ library, demo, onDownload: demo ? undefined : progressSync.bookDocument }));
@@ -208,6 +218,8 @@ app.use('/api/books/:id', (req, _res, next) => {
   if (demo) return next();
   const book = library.getBook(req.params.id, req.visitor);
   if (accounts.enabled && /^\/audiobookshelf(?:\/|$)/u.test(req.path) && !usesOwnerAudiobookshelf(req) && (req.method !== 'GET' || req.path !== '/audiobookshelf')) throw new RequestError(403, 'Audiobookshelf is managed by the instance owner.');
+  if (book.owner && /^\/audiobookshelf(?:\/|$)/u.test(req.path) && req.path !== '/audiobookshelf')
+    throw new RequestError(403, 'Member audiobooks stay in Langy.');
   const modifiesBook = !['GET', 'HEAD'].includes(req.method) && (req.path === '/' && ['PATCH','DELETE'].includes(req.method)
     || /^\/(?:learning|reading-estimate|narration|recordings|ivoox|audio|ocr|audiobookshelf)(?:\/|$)/u.test(req.path));
   if (modifiesBook && book.canEdit === false) throw new RequestError(403, 'Only the book owner can change this shared book.');
@@ -384,8 +396,17 @@ app.get('/api/settings/opds', (req, res) => res.json({
   authenticated: !demo && accounts.enabled, pageSize: opdsPageSize,
 }));
 app.get('/api/storage', async (req, res) => res.json(await storageFor(req.visitor)));
-app.get('/api/proficiency', (req,res)=>res.json(proficiency.summary(req.visitor)));
-app.put('/api/proficiency', (req,res)=>res.json(proficiency.save(req.body ?? {},req.visitor)));
+app.get('/api/proficiency', (req,res)=>res.json(proficiency.summary(req.visitor, reviews.zoneFor(req.visitor))));
+app.put('/api/proficiency', (req,res)=>res.json(proficiency.save(req.body ?? {},req.visitor,reviews.zoneFor(req.visitor))));
+app.get('/api/proficiency/reviews', async (req,res) => {
+  res.set('Cache-Control','private, no-store').json(await reviews.archive(req.visitor,req.query.zone));
+});
+app.get('/api/proficiency/reviews/:year.png', (req,res) => {
+  const year = req.params.year;
+  const image = /^[0-9]{4}$/u.test(year) && reviews.image(req.visitor, Number(year));
+  if (!image) throw new RequestError(404,'This reading review is unavailable.');
+  res.set('Cache-Control','private, no-store').type('png').set('Content-Disposition',`inline; filename="Langy-${year}-Year-in-Review.png"`).send(Buffer.from(image));
+});
 app.get('/api/reading-time', (req, res) => res.json(readingTime.summary(readingAccount(req.visitor))));
 app.post('/api/books/:id/reading-time', (req, res) => {
   const book = library.getBook(req.params.id, req.visitor), account = readingAccount(req.visitor);
@@ -406,12 +427,26 @@ app.post('/api/imports/convert', ...demoUploads, (req,res,next)=>{req.conversion
 app.get('/api/imports/web', (req,res)=>res.json({jobs:webImports.list(req.visitor)}));
 app.post('/api/imports/web/:id/retry',(req,res)=>res.status(202).json(webImports.retry(req.params.id,req.visitor)));
 app.get('/api/processes', (req, res) => res.json(processes.list(req.visitor)));
+app.post('/api/admin/requests/:id', (req,res) => {
+  accounts.requireAdmin(req.visitor);
+  const job = processes.list(req.visitor).jobs.find(item => item.id === req.params.id && item.approval);
+  if (!job || typeof req.body?.approve !== 'boolean') throw new RequestError(409,'Refresh the queue and select a pending request.');
+  const owner = accounts.ownerForUser(job.requesterId);
+  if (req.body.approve) usage.approve(owner, job.id);
+  else {
+    const id = job.id.slice(job.id.indexOf(':') + 1), visitor = accounts.visitorForOwner(owner);
+    if (job.kind === 'archive') archive.cancel(id, visitor, { denied:true });
+    else learning.cancelProcess(job.kind,library.getBook(job.bookId, visitor),id,{ denied:true });
+  }
+  scheduler.wake(true);
+  res.json({ approved:req.body.approve });
+});
 app.post('/api/processes/:id/priority', (req, res) => {
   const { jobs } = processes.list(req.visitor);
   const job = jobs.find((item) => item.id === req.params.id);
   if (!job) throw new RequestError(404, 'Process not found.');
-  if (!job.canPrioritize) throw new RequestError(403, 'Only the owner can change the priority of an active or queued task.');
-  if (job.kind === 'audiobookshelf' && !usesOwnerAudiobookshelf(req)) throw new RequestError(403, 'This Audiobookshelf connection belongs to the instance owner.');
+  if (!job.canPrioritize) throw new RequestError(403, 'Only an administrator can reprioritize server work on a multi-user installation.');
+  if (job.kind === 'audiobookshelf' && !isAdministrator(req)) throw new RequestError(403, 'This Audiobookshelf connection belongs to the instance owner.');
   const action = req.body?.action ?? 'raise';
   if (action === 'move') {
     const { target, position } = req.body;
@@ -616,7 +651,7 @@ if (!demo) {
     res.status(202).json(learning.recordings.queue(library.getBook(req.params.id, req.visitor), req.params.recording));
   });
   app.delete('/api/books/:id/recordings/:recording', async (req, res) => {
-    await learning.recordings.remove(library.getBook(req.params.id, req.visitor), req.params.recording);
+    await learning.removeRecording(library.getBook(req.params.id, req.visitor), req.params.recording);
     res.sendStatus(204);
   });
   app.get('/api/books/:id/recordings/:recording/file', (req, res) => {

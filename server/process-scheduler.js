@@ -133,7 +133,7 @@ export function openProcessScheduler(dir, { paused = false, now = Date.now } = {
     const next = jobs.find((job) => job.ready !== false);
     return { active: running ? { ...status(running), startedAt: running.startedAt, children: [...running.lease.children],
       pauseRequested: Boolean(next && compare(next, running) < 0) } : null,
-      queued: jobs.map((job) => ({ ...status(job), paused: suspended.has(job.id), ready: job.ready !== false })) };
+      queued: jobs.map((job) => ({ ...status(job), ...(job.hold ? { hold: job.hold } : {}), paused: suspended.has(job.id), ready: job.ready !== false })) };
   }
   function saveOrder(updates) {
     const update = db.prepare('UPDATE ordering SET priority=?,queuedAt=?,defaultRank=? WHERE id=?');

@@ -340,6 +340,7 @@ export async function openLibrary(dir, limits = null, {
     markOCRComplete(id) {
       if (db.prepare("UPDATE books SET ocrComplete=1 WHERE id=? AND format='pdf' AND ocrComplete=0").run(id).changes) touch();
     },
+    processBooks: () => db.prepare('SELECT id,title,owner FROM books').all(),
     ownedBooks: (owner) => db.prepare('SELECT * FROM books WHERE owner=?').all(owner),
     storageFiles(owner) { return db.prepare('SELECT * FROM books WHERE owner=?').all(owner).flatMap((book) => [filePath(book), filePath({ ...book, contentRevision: '' }), coverPath(book), coverPath({ ...book, coverRevision: '' })]); },
     bookmarks(id, visitor) {

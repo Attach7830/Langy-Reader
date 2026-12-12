@@ -194,3 +194,13 @@ test('phrase search reports the provider failure and retries after search comes 
   assert.equal(result.sources[0].title, 'Dictionary');
   assert.equal(f.requests.length, 1);
 });
+
+test('highlight explanations prioritize the selection, bound nearby text and work without web or context',async t=>{
+  const f=await fixture(t,()=> 'A close reading.');
+  const body={phrase:'dar en el clavo',language:'es',translationLanguage:'en'};
+  await f.ai.phrase(body,f.signal);
+  assert.equal(source(f.requests[0]).passage,body.phrase);
+  await f.ai.phrase({...body,context:'x'.repeat(900)+body.phrase+'y'.repeat(900)},f.signal);
+  assert.equal(source(f.requests[1]).passage,'x'.repeat(260)+body.phrase+'y'.repeat(260));
+  assert.match(f.requests[1].messages[1].content,/paraphrase.*ordinary use.*optional supporting/su);
+});

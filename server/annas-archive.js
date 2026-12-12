@@ -49,7 +49,7 @@ function filename(headers, md5, format, title) {
 }
 
 export async function openArchive(dir, { library, demo = false, request = publicDownload, onImport = () => {}, now = Date.now, autoStart = true,
-  canUseShared = () => true, visitorForOwner = (id) => id ? { id } : undefined, activeOwner = () => true, scheduler, lookupTitle }) {
+  canUseShared = () => true, visitorForOwner = (id) => id ? { id } : undefined, activeOwner = () => true, scheduler, usage, lookupTitle }) {
   const path = join(dir, 'archive-settings.json');
   const profilesPath = join(dir, 'archive-users.json'); let profiles = {};
   let current = { baseUrl: mirrors[0], apiKey: '', slowFallback: true, retryUnavailable: true };
@@ -63,6 +63,13 @@ export async function openArchive(dir, { library, demo = false, request = public
     if (/^aa-[a-f0-9-]{36}\.part$/u.test(name)) await rm(join(library.uploads, name), { force: true });
   }
   const personal = (visitor) => Boolean(visitor?.authenticated && visitor.role !== 'admin');
+  function sharedKey(job) {
+    const profile = profiles[job.owner];
+    return job.mode !== 'slow' && current.apiKey && (profile?.useShared ?? !profile?.apiKey);
+  }
+  function hold(job) {
+    return usage?.wait(job.owner || '', 'archive:' + job.id, Boolean(sharedKey(job)));
+  }
   function effective(visitor) {
     if (!activeOwner(visitor?.id || '')) throw new RequestError(403, 'This account is no longer active.');
     if (!personal(visitor)) return { ...current, apiKey: canUseShared(visitor) ? current.apiKey : '' };
@@ -89,7 +96,7 @@ export async function openArchive(dir, { library, demo = false, request = public
         if (body.useShared === true && !canUseShared(visitor)) throw new RequestError(403, 'Your administrator has not granted access to the shared membership key. Save your own key instead.');
         const old = profiles[visitor.id] || {}, profile = { apiKey: body.clearKey === true ? '' : input || old.apiKey || '', useShared: body.useShared ?? (input ? false : old.useShared ?? !old.apiKey) };
         const next = { ...profiles, [visitor.id]: profile }, temporary = `${profilesPath}.${randomUUID()}.tmp`;
-        try { await writeFile(temporary, JSON.stringify(next), { flag: 'wx', mode: 0o600 }); await rename(temporary, profilesPath); profiles = next; }
+        try { await writeFile(temporary, JSON.stringify(next), { flag: 'wx', mode: 0o600 }); await rename(temporary, profilesPath); profiles = next; scheduler?.wake(); }
         finally { await rm(temporary, { force: true }); }
         return settings(visitor);
       }
@@ -101,7 +108,7 @@ export async function openArchive(dir, { library, demo = false, request = public
       try {
         await writeFile(temporary, JSON.stringify(next), { flag: 'wx', mode: 0o600 });
         await rename(temporary, path);
-        current = next;
+        current = next; scheduler?.wake();
         if (!current.retryUnavailable) for (const job of jobs.values()) if (job.nextAttempt) {
           job.nextAttempt = null; if (job.state === 'retry_wait') job.state = 'error'; persist(job);
         }
@@ -133,7 +140,7 @@ export async function openArchive(dir, { library, demo = false, request = public
     title: jobTitle(job),
     titlePending: Boolean(lookupTitle && (titleDue(job) || titleActive === job.id && needsTitle(job))),
     titleError: needsTitle(job) ? job.titleError || null : null, titleRetryAt: needsTitle(job) ? job.titleRetryAt || null : null,
-    source: job.source, notice: job.notice, reference: job.md5, details: job.details, batchId: job.batchId,
+    source: job.source, notice: job.notice, ...(job.state === 'queued' && usage ? { hold:hold(job) } : {}), reference: job.md5, details: job.details, batchId: job.batchId,
     nextAttempt: job.nextAttempt || null, attempts: job.attempts || 0, completedAt: job.completedAt ?? null,
     bookUrl: job.bookUrl || current.baseUrl + '/md5/' + job.md5 });
   const owned = (job, visitor) => !visitor || (job.owner || '') === (visitor.id || '');
@@ -150,7 +157,7 @@ export async function openArchive(dir, { library, demo = false, request = public
         try {
           const config = effective(visitorForOwner(job.owner || ''));
           const title = cleanArchiveTitle(await lookupTitle({ baseUrl: config.baseUrl, md5: job.md5,
-            ...(config.apiKey ? { apiKey: config.apiKey } : {}), signal: AbortSignal.any([titleController.signal, AbortSignal.timeout(30000)]) }));
+            ...(config.apiKey && !hold(job) ? { apiKey: config.apiKey } : {}), signal: AbortSignal.any([titleController.signal, AbortSignal.timeout(30000)]) }));
           if (!closed && jobs.get(job.id) === job && needsTitle(job) && title) { job.title = title; job.titleError = null; job.titleRetryAt = null; persist(job); }
         } catch (error) {
           job.titleError = ['blocked', 'timeout', 'unavailable'].includes(error.code) ? error.code : /timeout|abort/iu.test(error.name || '') ? 'timeout' : 'unavailable';
@@ -250,6 +257,7 @@ export async function openArchive(dir, { library, demo = false, request = public
     try {
       if (job.outputBook) { try { job.book = library.getBook(job.outputBook); job.state = 'ready'; job.error = null; job.nextAttempt = null; job.completedAt = now(); persist(job); return; } catch {} }
       if (body.downloadMode === 'slow' || !config.apiKey && config.slowFallback) return slow(job, config);
+      if (sharedKey(job)) usage?.chargeDownload(job.owner || '', 'archive:' + job.id);
       const endpoint = new URL('/dyn/api/fast_download.json', config.baseUrl);
       endpoint.search = new URLSearchParams({ md5, key: config.apiKey }).toString();
       const response = await request(endpoint, { signal: signal(job, 30_000), redirects: 0 });
@@ -317,14 +325,18 @@ export async function openArchive(dir, { library, demo = false, request = public
     insert(batch); return { batchId, jobs: batch.map(publicJob) };
   }
   async function pump() {
-    if (running || controllers.size || closed || demo) return;
+    if (running) { scheduler?.wake(); return; }
+    if (controllers.size || closed || demo) return;
     if (![...jobs.values()].some((job) => !continuations.has(job.id) && (job.state === 'queued' || current.retryUnavailable && job.queueUnavailable !== false
       && ['retry_wait','needs_action'].includes(job.state) && job.nextAttempt && job.nextAttempt <= now()))) return;
     running = true;
     try {
       await consumeProcesses(scheduler, () => closed ? [] : [...jobs.values()].filter((job) => !continuations.has(job.id) && (job.state === 'queued'
         || current.retryUnavailable && job.queueUnavailable !== false && ['retry_wait', 'needs_action'].includes(job.state) && job.nextAttempt && job.nextAttempt <= now()))
-        .map((job) => ({ id: `archive:${job.id}`, created: job.created, data: job })), async (job) => {
+        .map((job) => {
+          const reason = hold(job);
+          return { id: 'archive:' + job.id, created:job.created, data:job, hold:reason, ready:!reason };
+        }), async (job) => {
         controllers.set(job.id, new AbortController()); job.state = 'queued'; job.source = 'fast'; job.error = null; job.nextAttempt = null; job.attempts++; persist(job);
         const stopPriority = watchPriority(job);
         try {
@@ -358,7 +370,8 @@ export async function openArchive(dir, { library, demo = false, request = public
   timer?.unref();
   if (autoStart && !demo) { void pump(); void resolveTitles(); }
   return {
-    settings, save, removeKey: (visitor) => save(() => ({ clearKey: true, ...(personal(visitor) && !canUseShared(visitor) ? { useShared: false } : {}) }), visitor), queue, queueBatch, latest, list: (visitor) => [...jobs.values()].filter((job) => owned(job, visitor)).map(publicJob), pump,
+    settings, save, removeKey: (visitor) => save(() => ({ clearKey: true, ...(personal(visitor) && !canUseShared(visitor) ? { useShared: false } : {}) }), visitor), queue, queueBatch, latest, processRows: () => [...jobs.values()].map(job => ({ ...publicJob(job), owner: job.owner || '', created:job.created })),
+    list: (visitor) => [...jobs.values()].filter((job) => owned(job, visitor)).map(publicJob), pump,
     continue(id, body, visitor) { const job = resumable(id, visitor), url = downloadURL(body?.url); updateDetails(job, body?.details);
       job.nextAttempt = null; persist(job);
       // A paused direct download remains owned by this callback and its URL.
@@ -402,10 +415,14 @@ export async function openArchive(dir, { library, demo = false, request = public
       if (needsTitle(job) && titleActive !== id) { job.titleRetryAt = null; job.titleError = null; persist(job); if (autoStart) void resolveTitles(); }
       return publicJob(job);
     },
-    cancel(id, visitor) {
+    cancel(id, visitor, { denied = false } = {}) {
       const job = findJob(id, visitor); if (!job) throw new RequestError(404, 'Import not found.');
       if (job.state === 'importing' || job.state === 'ready') throw new RequestError(409, 'This book is already being added or complete.');
-      job.state = 'cancelled'; job.nextAttempt = null; job.error = null; persist(job); controllers.get(id)?.abort(); return publicJob(job);
+      job.state = denied ? 'error' : 'cancelled';
+      job.nextAttempt = null;
+      job.error = denied ? 'The administrator declined this download request.' : null;
+      persist(job); controllers.get(id)?.abort(); scheduler?.wake(true);
+      return publicJob(job);
     },
     resolveTitles,
     close() { closed = true; clearInterval(timer); titleController.abort(); for (const controller of controllers.values()) controller.abort(); },

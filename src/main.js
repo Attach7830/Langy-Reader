@@ -1,3 +1,5 @@
+import { yearReviews } from './year-reviews.js';
+import { cancelDialog, dismissPopups } from './dialog-backdrop.js';
 import { proficiencyPage } from './proficiency.js';
 import { startup } from './startup.js';
 import { languageHelpPreferences } from '../shared/language-defaults.js';
@@ -233,10 +235,11 @@ function updateSyncButton(hasPending) {
   button.setAttribute('aria-label', button.title);
 }
 
+dismissPopups(document);
 for (const close of $$('[data-close]')) {
   close.addEventListener('click', () => {
     const dialog = close.closest('dialog');
-    if (dialog) dialog.dispatchEvent(new Event('cancel', { cancelable: true })) && dialog.close();
+    if (dialog) cancelDialog(dialog);
     if (activeBook && !dialog?.open) viewer.focus({ preventScroll: true });
   });
 }
@@ -339,11 +342,11 @@ async function checkAI() {
     if (request !== statusCheck) return;
     button.dataset.ready = String(ready);
     label.textContent = ready ? provider === 'bundled' ? 'Local AI ready' : 'AI connected' : 'AI not ready';
-    button.title = model;
+    button.title = model ? 'AI connection · ' + model : 'AI connection';
   } catch {
     if (request !== statusCheck) return;
     button.dataset.ready = 'false';
-    label.textContent = 'AI not ready';
+    label.textContent = 'AI not ready'; button.title = 'AI connection';
   }
 }
 
@@ -975,7 +978,9 @@ $('#close-summary').addEventListener('click', closeSummary);
 $('#zoom-out').addEventListener('click', () => zoomPDF(zoom / 1.25));
 $('#zoom-in').addEventListener('click', () => zoomPDF(zoom * 1.25));
 $('#zoom-reset').addEventListener('click', () => zoomPDF(1));
-$('#ai-status').addEventListener('click', checkAI);
+for (const button of $$('#ai-status, #mobile-ai-connection')) button.addEventListener('click', () => {
+  if (!settingsUI.openConnection()) void checkAI();
+});
 document.addEventListener('fullscreenchange', syncFullscreen);
 document.addEventListener('keydown', keydown);
 window.addEventListener('resize', words.clear);
@@ -1017,6 +1022,7 @@ try {
   startup.report({ label: location.hash.startsWith('#read/') ? 'Opening your book…' : 'Preparing your library…' });
   await route();
   startup.finish();
+  if (!snapshot.demo) yearReviews();
 } catch (error) {
   startup.fail(error);
   message('#library-error', error.message);

@@ -32,7 +32,7 @@ const run = promisify(execFile);
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const asText = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
-export async function openLearning(dir, library, demo, ai, { autoRepair = true, nativeLanguage = () => '', withAI = (_visitor, task) => task(), now = Date.now, reserveStorage = async () => () => {}, scheduler } = {}) {
+export async function openLearning(dir, library, demo, ai, { autoRepair = true, nativeLanguage = () => '', withAI = (_visitor, task) => task(), now = Date.now, reserveStorage = async () => () => {}, scheduler, usage } = {}) {
   const workerContext = new AsyncLocalStorage(); let activeExecution;
   const operationSignal = (milliseconds) => AbortSignal.any([AbortSignal.timeout(milliseconds), ...[workerContext.getStore()?.signal].filter(Boolean)]);
   const folder = join(dir, 'narration');
@@ -555,7 +555,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     estimates.queue(book);
   }
 
-  async function generate(job) {
+  async function generate(job, processId = 'audio-section:' + job.id) {
     const analysis = db.prepare('SELECT owner FROM analyses WHERE book=?').get(job.book);
     const book = library.getBook(job.book, { id: analysis?.owner });
     if (!await prepareText(book)) throw new Error('The book text changed. Generate narration again.');
@@ -580,6 +580,12 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const { timings, files, chunks, report, spokenWords } = checkpoint;
     report('generating', checkpoint.index, chunks.length, 'passages');
     let offset = checkpoint.offset, paused = false;
+    const owner = book.owner || '';
+    function suspend() {
+      pausedAudio.set(job.id,checkpoint); paused = true;
+      db.prepare("UPDATE audio SET state='queued' WHERE id=? AND state!='cancelled'").run(job.id);
+      return PROCESS_YIELD;
+    }
     try {
       for (let index = checkpoint.index; index < chunks.length; index++) {
         const chunk = chunks[index];
@@ -588,6 +594,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         if (!chunkWords.length) continue;
         db.prepare("UPDATE audio SET state='generating' WHERE id=?").run(job.id);
         report('generating', index, chunks.length, 'passages');
+        if (usage?.wait(owner,processId)) return suspend();
         const response = await kokoro('/audio/speech', {
           model: captured.model, voice: options.voiceMap?.[chunk.language] || captured.voice, speed: captured.speed, input: chunk.input,
           response_format: 'wav', stream: false,
@@ -601,6 +608,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', wav], { timeout: 15000 });
         const duration = Number(stdout.trim());
         if (!Number.isFinite(duration) || duration <= 0) throw new Error('Kokoro returned invalid audio.');
+        if (usage && !usage.chargeAudio(owner,processId,duration + chunk.pauseAfter)) return suspend();
         db.prepare("UPDATE audio SET state='aligning' WHERE id=?").run(job.id);
         report('aligning', index, chunks.length, 'passages');
         const aligned = await languageCall('/align', {
@@ -621,11 +629,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         checkpoint.index = index + 1; checkpoint.offset = offset;
         report('generating', index + 1, chunks.length, 'passages');
         workerContext.getStore()?.signal.throwIfAborted();
-        if (scheduler?.shouldYield()) {
-          pausedAudio.set(job.id, checkpoint); paused = true;
-          db.prepare("UPDATE audio SET state='queued' WHERE id=? AND state!='cancelled'").run(job.id);
-          return PROCESS_YIELD;
-        }
+        if (scheduler?.shouldYield()) return suspend();
       }
       report('saving', chunks.length, chunks.length, 'passages');
       const concat = join(temporary, 'parts.txt');
@@ -666,7 +670,11 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
 
   async function scheduledWork() {
     void estimates.pump();
-    if (working) return;
+    if (working) {
+      scheduledAudio.pump();
+      scheduler.wake();
+      return;
+    }
     working = true;
     try {
       scheduledAudio.pump();
@@ -682,7 +690,9 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         const add = (type, id, row, created) => {
           const text = textJobs.get(row.book), blocked = text && ['queued','running'].includes(text.state);
           // Revising the source can queue a fresh analysis under the same book ID.
-          rows.push({ id, created, ready: !blocked, allowRequeue: type === 'analysis',
+          const hold = usage && (type === 'book' || type === 'audio')
+            ? usage.wait(db.prepare('SELECT owner FROM analyses WHERE book=?').get(row.book)?.owner || '', id) : '';
+          rows.push({ id, created, hold, ready: !blocked && !hold, allowRequeue: type === 'analysis',
             dependencies: blocked ? [`indexing:${row.book}`] : [], data: { type, job: row } });
         };
         for (const row of db.prepare("SELECT * FROM analyses WHERE state='queued' ORDER BY rowid").all()) add('analysis', `analysis:${row.book}`, row);
@@ -705,7 +715,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
                 if (!row || ['error','cancelled'].includes(row.state)) throw new RequestError(502, row?.error || 'A section could not be narrated. Retry book audio.');
                 if (row.state !== 'ready') {
                   activeExecution = { type: 'audio', job: row, controller };
-                  if (await generate(row) === PROCESS_YIELD) return PROCESS_YIELD;
+                  if (await generate(row,'narration:' + job.id) === PROCESS_YIELD) return PROCESS_YIELD;
                 }
                 if (scheduler.shouldYield()) return PROCESS_YIELD;
               }
@@ -782,6 +792,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   if (autoRepair && !demo) setImmediate(() => { for (const row of db.prepare("SELECT book FROM analyses WHERE state='ready'").all()) autoRepairBook(row.book); });
 
   async function remove(id) {
+    textJobs.get(id)?.controller?.abort();
+    if (activeExecution?.job.book === id) activeExecution.controller.abort();
     textJobs.delete(id);
     pausedAnalyses.delete(id);
     for (const [audioId, checkpoint] of pausedAudio) if (checkpoint.book === id) pausedAudio.delete(audioId);
@@ -813,7 +825,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     if (activeExecution?.job.book === book.id && ['audio','book'].includes(activeExecution.type)) activeExecution.controller.abort(new DOMException('Cancelled','AbortError'));
     return cancelled;
   }
-  function cancelProcess(kind, book, id) {
+  function cancelProcess(kind, book, id, { denied = false } = {}) {
     if (kind === 'estimate') estimates.cancel(book.id);
     else if (kind === 'scheduled-narration') scheduledAudio.cancel(book);
     else if (kind === 'recording') recordings.cancel(book, id);
@@ -827,6 +839,11 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     } else throw new RequestError(422,'This process cannot be cancelled.');
     for (const [audioId, checkpoint] of pausedAudio) if (checkpoint.book === book.id
       && !db.prepare("SELECT id FROM audio WHERE id=? AND state!='cancelled'").get(audioId)) discardPausedAudio(audioId);
+    if (denied && ['narration','audio-section'].includes(kind)) {
+      const table = kind === 'narration' ? 'book_audio' : 'audio';
+      db.prepare("UPDATE " + table + " SET state='error',error=? WHERE book=? AND id=? AND state='cancelled'")
+        .run('The administrator declined this audiobook request.',book.id,id);
+    }
     const types={analysis:'analysis',indexing:'analysis',narration:'book','audio-section':'audio',recording:'recording',repair:'rescan'};
     if (activeExecution?.job.book === book.id) {
       const sameJob = ['analysis','indexing'].includes(kind) || activeExecution.job.id === id;
@@ -837,10 +854,14 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   }
 
   async function removeRecording(book, id) {
-    rescans.cancel(book, id);
-    if (recordings.list(book).some((item) => item.id === id)) return recordings.remove(book, id);
-    const item = db.prepare('SELECT id,parts,kind FROM book_audio WHERE book=? AND id=?').get(book.id, id);
+    if (recordings.list(book).some((item) => item.id === id)) {
+      rescans.cancel(book,id);
+      return recordings.remove(book,id);
+    }
+    const item = db.prepare('SELECT id,parts,kind,state FROM book_audio WHERE book=? AND id=?').get(book.id, id);
     if (!item) return; // Replacement cleanup is safe to resume after a restart.
+    if (['queued','assembling'].includes(item.state)) throw new RequestError(409,'Cancel generation before deleting this recording.');
+    rescans.cancel(book,id);
     if (item.kind !== 'generated') throw new RequestError(409, 'This recording cannot be removed.');
     const parts = JSON.parse(item.parts);
     db.prepare('DELETE FROM book_audio WHERE book=? AND id=?').run(book.id, id);
@@ -860,9 +881,13 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   }
   function narration(book, selected, options) {
     const result = completeAudio.status(book, selected, options);
+    if (usage && result.audio.state === 'queued' && book.canEdit !== false)
+      result.audio.hold = usage.wait(book.owner || '', 'narration:' + result.audio.id);
     if (book.format === 'pdf' && transcripts.textRevision(book) !== (book.contentRevision || '') && !indexed(book)) result.audio = { state: 'missing' };
     result.audio.rescan = result.audio.id ? rescans.status(book, result.audio.id) : null;
-    return { ...result, scheduled: scheduledAudio.status(book), recordings: demo ? [] : recordings.list(book).filter((item) => item.state === 'ready').map(({ id, name }) => ({ id, name })) };
+    return { ...result, generated: !demo && book.canEdit !== false
+      ? db.prepare("SELECT id,created,duration FROM book_audio WHERE book=? AND state='ready' AND kind='generated' ORDER BY created DESC").all(book.id) : [],
+      scheduled: scheduledAudio.status(book), recordings: demo ? [] : recordings.list(book).filter((item) => item.state === 'ready').map(({ id, name }) => ({ id, name })) };
   }
   return {
     storageFiles(book) {

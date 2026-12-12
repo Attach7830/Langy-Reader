@@ -72,3 +72,39 @@ test('wrong keys do not retry automatically and waiting imports can be retried o
   const waiting = service.queue({ reference: two }); await service.pump(); assert.equal(service.job(waiting.id).state, 'retry_wait');
   await service.save({ retryUnavailable: false }); assert.equal(service.job(waiting.id).state, 'error'); assert.equal(service.job(waiting.id).nextAttempt, null);
 });
+
+test('guest grants release one job, priority caps apply across batches and restarts, personal keys stay independent',async t=>{
+  const {openUsagePolicy}=await import('../server/usage-policy.js');
+  const f=await fixture(t), member={id:'reader',authenticated:true,role:'user'};
+  let level='guest', clock=Date.parse('2026-07-01'), hits=0;
+  const policy=()=>({accessLevel:level,active:true,dailyDownloads:1,dailyAudioMs:3600000});
+  let usage=openUsagePolicy(f.dir,policy,()=>clock);
+  t.after(()=>usage.close());
+  const service=await f.open({usage,visitorForOwner:()=>member,request:async value=>{
+    const url=new URL(value);
+    if (url.pathname.endsWith('.json')) {
+      hits++;return response({download_url:'https://files.example.test/'+url.searchParams.get('md5')});
+    }
+    return response(f.files.get(url.pathname.slice(1)));
+  }});
+  await service.save({apiKey:'test-key'});
+  const batch=service.queueBatch({books:[...f.files.keys()].map(reference=>({reference}))},member);
+  await service.pump();assert.equal(hits,0);
+  usage.approve(member.id,'archive:'+batch.jobs[0].id);
+  await service.pump();assert.equal(hits,1);
+  assert.equal(service.list(member)[0].state,'ready');
+  level='priority';
+  await service.pump();assert.equal(hits,2);
+  await service.save({apiKey:'personal',useShared:false},member);
+  await service.pump();assert.equal(hits,3);
+  assert.equal(usage.chargeAudio('reader','narration:1',3599),true);
+  assert.equal(usage.chargeAudio('reader','narration:2',2),false);
+  assert.equal(usage.chargeAudio('reader','narration:3',1),true);
+  usage.close();usage=openUsagePolicy(f.dir,policy,()=>clock);
+  assert.match(usage.wait('reader','narration:1'),/Daily audio/);
+  assert.match(usage.wait('reader','archive:another'),/Daily download/);
+  assert.equal(usage.wait('other','archive:another'),'');
+  clock+=86400000;
+  assert.equal(usage.wait('reader','archive:another'),'');
+  assert.equal(usage.wait('reader','narration:1'),'');
+});

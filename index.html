@@ -51,13 +51,13 @@
       <span>Langy Reader</span>
     </a>
     <div class="header-actions"><details class="account-menu" data-account-control hidden><summary class="button quiet small" aria-label="Account options"><span data-account-name></span></summary><div class="library-menu-panel"><button class="button quiet small" type="button" data-settings="account">Account settings</button><button class="button quiet small" type="button" data-sign-out>Log out</button><button class="button quiet small" type="button" data-sign-out data-switch-user>Switch user</button></div></details>
-      <button class="ai-status" id="ai-status" data-full-access type="button" title="Check local AI"><span class="status-dot"></span><span>Checking AI</span></button>
+      <button class="ai-status" id="ai-status" data-full-access type="button" aria-haspopup="dialog" aria-controls="ai-connection-dialog" title="AI connection"><span class="status-dot"></span><span>Checking AI</span></button>
       <a class="button quiet" id="about-link" href="#about" aria-label="About Langy Reader" title="About Langy Reader"><i data-lucide="info"></i><span>About</span></a>
       <a class="button quiet" id="howto-link" href="#howto"><span>How to</span></a>
       <a class="button quiet" href="#discover" data-full-access aria-label="Discover books"><i data-lucide="sparkles"></i><span>Discover</span></a>
       <button class="button quiet" type="button" data-settings="reading" aria-label="Settings"><i data-lucide="settings-2"></i><span>Settings</span></button>
     </div>
-    <details class="mobile-library-menu"><summary class="icon-button" aria-label="More library options">•••</summary><div class="library-menu-panel"><button class="button quiet" type="button" data-settings="account" data-account-control hidden>Account</button><button class="button quiet" type="button" data-account-control hidden data-sign-out>Log out</button><button class="button quiet" type="button" data-account-control hidden data-sign-out data-switch-user>Switch user</button><button class="button quiet" type="button" id="mobile-reading-history">Reading history</button><button class="button quiet" type="button" id="mobile-new-category" data-full-access>New collection</button><a class="button quiet" href="#proficiency">Reading profile</a><a class="button quiet" id="mobile-about-link" href="#about">About</a><a class="button quiet" href="#howto">How to</a></div></details>
+    <details class="mobile-library-menu"><summary class="icon-button" aria-label="More library options">•••</summary><div class="library-menu-panel"><button class="button quiet" type="button" data-settings="account" data-account-control hidden>Account</button><button class="button quiet" type="button" data-account-control hidden data-sign-out>Log out</button><button class="button quiet" type="button" data-account-control hidden data-sign-out data-switch-user>Switch user</button><button class="button quiet" type="button" data-full-access id="mobile-ai-connection" aria-haspopup="dialog" aria-controls="ai-connection-dialog">AI connection</button><button class="button quiet" type="button" id="mobile-reading-history">Reading history</button><button class="button quiet" type="button" id="mobile-new-category" data-full-access>New collection</button><a class="button quiet" href="#proficiency">Reading profile</a><a class="button quiet" id="mobile-about-link" href="#about">About</a><a class="button quiet" href="#howto">How to</a></div></details>
   </header>
 
   <main id="library-screen" class="library-layout">
@@ -77,13 +77,14 @@
       <div class="library-heading">
         <div class="library-title-block">
           <div class="library-title-row">
-            <button id="library-rail-toggle" class="icon-button" type="button" aria-expanded="true" aria-controls="library-rail" aria-label="Hide sidebar" title="Hide sidebar"><i data-lucide="panel-left-close" aria-hidden="true"></i><i data-lucide="panel-left-open" aria-hidden="true"></i></button>
+            <button id="library-rail-toggle" class="icon-button" type="button" aria-expanded="true" aria-controls="library-rail" aria-label="Hide sidebar" title="Hide sidebar"><i data-lucide="panel-left-close" aria-hidden="true"></i><i data-lucide="panel-left-open" aria-hidden="true"></i><span>Hide sidebar</span></button>
             <h1 id="library-title">Your library</h1>
           </div>
           <p id="library-description"></p>
         </div>
         <button class="button primary" id="import-book" data-full-access type="button"><i data-lucide="plus"></i><span>Import book</span></button>
       </div>
+      <button id="review-feature" type="button" hidden><strong id="review-feature-title"></strong><span>See your reading year →</span></button>
       <p class="field-note" data-safe-mode-notice hidden>Safe mode is on. You can read and listen to the books you have access to, and save your bookmarks and progress.</p>
       <div class="library-view-actions"><label id="shared-books-control" class="checkbox-row shared-books-toggle" hidden><input id="show-shared-books" type="checkbox" checked> Show shared books</label><button id="open-reading-history" class="button quiet small" type="button">Reading history</button><button id="library-details-toggle" class="button quiet small" type="button" aria-pressed="false">Show reading details</button></div>
       <details class="library-view-options"><summary class="button quiet small">View</summary><div class="form-stack"><label class="field">Library layout<select id="library-layout"><option value="auto">Automatic</option><option value="1">1 column</option><option value="2">2 columns</option><option value="3">3 columns</option><option value="4">4 columns</option><option value="list">List</option></select></label><label class="checkbox-row"><input id="library-covers-only" type="checkbox"> Covers only</label></div></details>
@@ -407,9 +408,25 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
   <dialog class="modal" id="account-reset-dialog"><header class="modal-header"><h2>Reset password for <span id="account-reset-name" data-user-content></span></h2><button class="icon-button" data-close type="button" aria-label="Close">×</button></header><form class="modal-body form-stack" id="account-reset-form"><label class="field">New password<input type="password" name="password" autocomplete="new-password" minlength="15" maxlength="256" required></label><p class="field-note">This ends the account’s existing sessions.</p><p class="form-error" id="account-reset-error" hidden></p><button class="button secondary" type="submit">Reset password</button></form></dialog>
   <main id="proficiency-screen" class="proficiency-page" hidden aria-labelledby="proficiency-title">
     <header class="proficiency-heading"><div><p class="proficiency-eyebrow">A view of your reading life</p><h1 id="proficiency-title" tabindex="-1">Language grows with stories.</h1><p>Explore what you have encountered, with room for the learning that happens beyond Langy. This page is here when you want it.</p></div><a class="button quiet" href="#library">Back to library</a></header>
+    <button type="button" class="button secondary" data-year-archive hidden>Year in Review archive</button>
     <p id="proficiency-status" class="field-note" role="status" hidden></p><p id="proficiency-empty" class="field-note" hidden>Choose your target reading languages in <a href="#settings/reading">Settings</a>, or start reading a book. Your native language is excluded from this page.</p>
     <div id="proficiency-content" hidden><div class="proficiency-controls"><label class="field">Target language<select id="proficiency-language"></select></label><p>Your L1 stays outside this profile.</p></div>
-    <section class="proficiency-chart-card"><div class="proficiency-chart-heading"><div><p class="proficiency-eyebrow" id="proficiency-language-title"></p><h2 id="proficiency-chart-label">Vocabulary encountered</h2></div><label class="field"><span class="sr-only">Chart measure</span><select id="proficiency-metric"><option value="seen">Encountered vocabulary</option><option value="known">Likely familiar vocabulary</option><option value="hours">Input hours</option></select></label></div><div id="proficiency-chart"></div><p class="field-note" id="proficiency-chart-note"></p><details class="proficiency-data"><summary>View recent observations as a table</summary><table><thead><tr><th>Date</th><th>Value</th></tr></thead><tbody id="proficiency-history"></tbody></table></details></section>
+    <section class="proficiency-chart-card"><div class="proficiency-chart-heading"><div><p class="proficiency-eyebrow" id="proficiency-language-title"></p><h2 id="proficiency-chart-label">Vocabulary encountered</h2></div><label class="field"><span class="sr-only">Chart measure</span><select id="proficiency-metric"><option value="seen">Encountered vocabulary</option><option value="known">Likely familiar vocabulary</option><option value="hours">Input hours</option><option value="fresh">New vocabulary per day</option><option value="time">Reading minutes per day</option></select></label></div><div class="profile-period" role="group" aria-label="Time period">
+      <button type="button" data-period="all" aria-pressed="true">All time</button>
+      <button type="button" data-period="year">Year</button><button type="button" data-period="month">Month</button>
+      <button type="button" data-period="week">Week</button><button type="button" data-period="day">Day</button>
+    </div>
+    <div id="period-browser" hidden>
+      <div class="button-row"><button type="button" class="button quiet" id="period-prev" aria-label="Previous period">←</button>
+        <input type="date" id="period-date" aria-label="Date in period" min="0001-01-01">
+        <button type="button" class="button quiet" id="period-next" aria-label="Next period">→</button>
+        <button type="button" class="button quiet" id="period-now">Today</button>
+      </div>
+      <strong id="period-heading"></strong><div id="period-totals" aria-live="polite"></div>
+      <p class="field-note">Includes partially read books. Earlier reading time without dates stays in all-time totals.</p>
+    </div>
+    <div id="proficiency-chart"></div><p class="field-note" id="proficiency-chart-note"></p><details class="proficiency-data"><summary>View observations as a table</summary><table><thead><tr><th>Date</th><th>Value</th></tr></thead><tbody id="proficiency-history"></tbody></table></details></section>
+    <h2>All-time totals</h2>
     <section class="proficiency-metrics" aria-label="Exposure record"><article><strong id="proficiency-seen">0</strong><span id="proficiency-seen-unit">lemmas encountered</span></article><article><strong id="proficiency-known">0</strong><span id="proficiency-known-label">Likely familiar lemmas</span></article><article><strong id="proficiency-hours">0</strong><span>hours of input</span></article><article><strong id="proficiency-books">0</strong><span>books encountered</span></article></section><p class="field-note" id="proficiency-threshold"></p><p class="field-note" id="proficiency-exposure-note"></p>
     <div id="proficiency-familiarity" class="proficiency-familiarity" hidden><p id="proficiency-familiarity-caption" class="field-note"></p><meter id="proficiency-familiarity-meter" min="0" max="100" aria-label="Logged encounters involving likely familiar vocabulary"></meter></div><section class="proficiency-estimates"><article><p class="proficiency-eyebrow">Reading</p><h2 id="proficiency-reading-range">Not estimated yet</h2><p id="proficiency-reading-basis" class="field-note"></p></article><article><p class="proficiency-eyebrow">Listening</p><h2 id="proficiency-listening-range">Not estimated yet</h2><p id="proficiency-listening-basis" class="field-note"></p></article></section>
     <form id="proficiency-form" class="proficiency-input-card form-stack"><h2>The rest of your input matters, too.</h2><p class="field-note">Add a cumulative estimate of input <strong>outside Langy</strong>: listening, watching, conversations you understood, and reading elsewhere. Exclude time already recorded here so it is counted once.</p><label class="field">Estimated outside input hours<input id="proficiency-input-hours" type="number" min="0" max="100000" step="0.1" value="0" required></label><p id="proficiency-hours-detail" class="field-note"></p><h3>What feels comfortable without help?</h3><p class="field-note">Choose the most complex material you understand consistently across several unfamiliar examples. Consider the message and relevant details, rather than recognizing a few words. These optional checks are broad self-estimates.</p><div class="form-grid"><label class="field">Reading comprehension<select id="proficiency-reading"></select></label><label class="field">Listening comprehension<select id="proficiency-listening"></select></label></div><button id="proficiency-save" class="button primary" type="submit">Save my input history</button></form>
@@ -434,6 +451,16 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       <div id="character-guide-output" class="book-guide-output" dir="auto" aria-live="polite"></div></section><p id="book-tools-error" class="form-error" role="alert" hidden></p>
     </div>
   </dialog>
+  <dialog id="review-dialog" class="modal" aria-labelledby="review-heading">
+    <header class="modal-header"><h2 id="review-heading">Year in Review</h2><button type="button" class="icon-button" data-close aria-label="Close review"><i data-lucide="x"></i></button></header>
+    <div class="modal-body form-stack">
+      <div class="button-row"><select aria-label="Review year" id="review-year" hidden></select><a class="button primary" id="review-download" download hidden>Download PNG</a></div>
+      <p id="review-note" role="status"></p><img id="review-preview" hidden alt="">
+    </div>
+  </dialog>
+  <dialog id="ai-connection-dialog" class="modal" aria-labelledby="ai-connection-heading">
+    <header class="modal-header"><h2 id="ai-connection-heading">AI connection</h2><button type="button" class="icon-button" data-close aria-label="Close AI connection"><i data-lucide="x"></i></button></header>
+  </dialog>
   <main class="settings-page" id="settings" aria-labelledby="settings-title" hidden>
     <form id="settings-form">
       <header class="settings-heading"><button class="button quiet" type="button" id="settings-back" data-settings-back><i data-lucide="arrow-left"></i><span>Back</span></button><h1 id="settings-title" tabindex="-1">Settings</h1></header>
@@ -449,6 +476,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       </nav>
       <section class="modal-body form-stack" data-settings-panel="account" id="account-panel" hidden>
         <div><h2>Account</h2><p><strong id="account-name" data-user-content></strong> · <span id="account-role"></span></p><div class="button-row"><button class="button quiet small" type="button" data-sign-out>Log out</button><button class="button quiet small" type="button" data-sign-out data-switch-user>Switch user</button></div><p class="field-note">Switch user returns to sign-in so another reader can open their own library.</p><p class="field-note" id="account-offline-note" hidden>Connect to your server to manage accounts or change a password.</p></div>
+        <button type="button" class="button secondary" data-year-archive hidden>Year in Review archive</button>
         <fieldset class="form-stack" id="account-password-fields"><legend>Change password</legend><label class="field">Current password<input id="account-old-password" type="password" autocomplete="current-password" required></label><label class="field">New password<input id="account-new-own-password" type="password" autocomplete="new-password" minlength="15" maxlength="256" required></label><button type="button" class="button secondary" id="account-change-password">Change password</button></fieldset>
         <section id="account-admin" class="form-stack" hidden><h2>User management</h2><p class="field-note">Each account has its own library and reading data. Users can share books with other accounts; only the owner can edit or remove the shared copy.</p>
           <fieldset id="account-create-fields" class="form-stack"><legend>Create an account</legend><label class="field">Username<input id="account-new-name" autocomplete="off" pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}" maxlength="64" required></label><label class="field">Initial password<input id="account-new-password" type="password" autocomplete="new-password" minlength="15" maxlength="256" required></label><label class="field">Role<select id="account-new-role"><option value="user">Reader</option><option value="admin">Administrator</option></select></label><button class="button secondary" type="button" id="account-create">Create account</button></fieldset><div id="account-users" class="form-stack"></div>
@@ -831,6 +859,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       </div>
       <label class="checkbox-row"><input type="checkbox" id="replace-book-audio"> Replace existing recordings</label>
       <p id="book-audio-status" class="field-note" role="status"></p>
+      <div id="generated-recordings" class="form-stack"></div>
       <a id="book-audio-download" class="button secondary" hidden>Download complete book MP3</a>
       <div id="generated-rescan" class="form-stack"></div>
       <section class="recordings-section">

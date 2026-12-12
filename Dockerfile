@@ -20,7 +20,7 @@ COPY licenses/pandoc* /usr/local/share/doc/langy-pandoc/
 COPY scripts/install-pandoc.sh /tmp/install-pandoc.sh
 RUN sh /tmp/install-pandoc.sh && rm /tmp/install-pandoc.sh
 COPY package*.json ./
-RUN npm ci --omit=dev --omit=optional && mkdir /data && chown node:node /data
+RUN npm ci --omit=dev --include=optional && mkdir /data && chown node:node /data
 COPY --from=build /app/dist ./dist
 COPY server ./server
 COPY shared ./shared

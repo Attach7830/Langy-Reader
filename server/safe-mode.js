@@ -2,6 +2,7 @@
 // New routes require an explicit decision before they are available in Safe mode.
 const allowed = {
   GET: [
+    /^\/api\/proficiency\/reviews(?:\/[0-9]{4}\.png)?$/u,
     /^\/api\/(?:library|categories|reading-time|proficiency|settings\/reader|vocabulary(?:\/settings)?|fonts)$/u,
     /^\/api\/fonts\/[^/]+\/file$/u,
     /^\/api\/books\/[^/]+\/(?:file|cover|progress|bookmarks|learning|search|narration|epub-text|chapters\/[^/]+|audio\/[^/]+)$/u,

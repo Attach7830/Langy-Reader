@@ -43,6 +43,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     railToggle.setAttribute('aria-expanded', String(!collapsed));
     railToggle.title = collapsed ? 'Show sidebar' : 'Hide sidebar';
     railToggle.setAttribute('aria-label', railToggle.title);
+    railToggle.querySelector('span').textContent = railToggle.title;
   }
   let collapsed = false;
   try { collapsed = localStorage.getItem(railKey) === 'true'; } catch { /* Private browsing */ }
@@ -136,7 +137,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     if (!job) return '';
     if (job.state === 'retry_wait') return `${job.error || 'Download unavailable.'} Next attempt: ${new Date(job.nextAttempt).toLocaleString()}.`;
     if (job.state === 'needs_action') return job.error || job.notice || 'Continue this book’s free slow download.';
-    if (job.state === 'queued') return 'Requesting an Anna’s Archive download…';
+    if (job.state === 'queued') return job.hold || 'Requesting an Anna’s Archive download…';
     if (job.state === 'downloading') return `Downloading book · ${(job.bytes / 1024 ** 2).toFixed(1)} MiB${job.total ? ` / ${(job.total / 1024 ** 2).toFixed(1)} MiB` : ''}`;
     return job.state === 'importing' ? 'Adding book to your library…' : job.state === 'error' ? job.error : '';
   }
@@ -491,13 +492,29 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       const scheduled = result.narration.scheduled;
       $('#generate-book-audio').disabled ||= working || learningBook?.canEdit === false;
       $('#cancel-book-audio').hidden = learningBook?.canEdit === false || !working && scheduled?.state !== 'waiting';
-      $('#book-audio-status').textContent = audio.state === 'ready' ? audio.segments?.some((part) => part.pageOnly)
+      $('#book-audio-status').textContent = audio.hold || (audio.state === 'ready' ? audio.segments?.some((part) => part.pageOnly)
         ? 'Complete book recording ready. Some pages use page-level sync.' : audio.approximateSections
         ? `Complete book recording ready. Page timing is approximate in ${audio.approximateSections} sections; estimated words are not highlighted.`
         : 'Complete book recording ready. Chapter markers are included.'
         : audio.state === 'queued' ? `Generating book audio · ${audio.complete} / ${audio.total} sections`
           : audio.state === 'assembling' ? 'Finishing the complete book recording…'
-            : audio.state === 'cancelled' ? 'Generation cancelled. Completed work can be reused.' : scheduled?.notice || '';
+            : audio.state === 'cancelled' ? 'Generation cancelled. Completed work can be reused.' : scheduled?.notice || '');
+      const currentBook = learningBook;
+      $('#generated-recordings').replaceChildren(...(result.narration.generated || []).map(recording=>{
+        const row = element('div','button-row');
+        const remove = element('button','button quiet small','Delete audiobook'); remove.type='button';
+        remove.addEventListener('click',async()=>{
+          if (!window.confirm('Delete this generated recording of “' + currentBook.title + '”? The book will stay in your library.')) return;
+          remove.disabled=true;
+          try {
+            await api('/api/books/'+currentBook.id+'/recordings/'+recording.id,{method:'DELETE'});
+            if (learningBook === currentBook) await learningStatus();
+            await refresh();
+          } catch (error) { message('#learning-error',error.message); remove.disabled=false; }
+        });
+        row.append(element('span','field-note',new Date(recording.created).toLocaleString()+' · '+Math.ceil(recording.duration/60)+' min'),remove);
+        return row;
+      }));
       const download = $('#book-audio-download');
       download.hidden = audio.state !== 'ready';
       if (audio.state === 'ready') { download.href = audio.url; download.download = learningBook.title + '.mp3'; }
@@ -983,7 +1000,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
         } else job = await api('/api/imports/anna', { method: 'POST', body: { ...Object.fromEntries(data), reference, downloadMode, queueUnavailable } });
         if (job.state === 'needs_action') { showSlowImport(job); await refresh(); return; }
         if (job.state === 'error') throw new Error(job.error || 'The book could not be imported.');
-        bookDialog.close(); toast(job.state === 'ready' ? 'Book imported' : 'Book download queued'); await refreshAfterBookChange(); return;
+        bookDialog.close(); toast(job.hold || (job.state === 'ready' ? 'Book imported' : 'Book download queued')); await refreshAfterBookChange(); return;
       } else {
         const file = imageImport ? await images.epub() : selectedFile;
         if (imageImport && (!bookDialog.open || submittedVisit !== bookVisit || submittedSource !== $('#book-source').value)) return;
@@ -1012,7 +1029,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   });
 
   $('#remove-book').addEventListener('click', async () => {
-    if (bookPending || !editingBook || !window.confirm(`Remove “${editingBook.title}” from this library?`)) return;
+    if (bookPending || !editingBook || !window.confirm(`Remove “${editingBook.title}” and all of its Langy recordings from this library?`)) return;
     bookPending = true;
     const removedBook = editingBook, submittedVisit = bookVisit;
     try {

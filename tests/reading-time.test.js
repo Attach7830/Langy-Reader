@@ -129,3 +129,12 @@ test('pending time cannot move from one account to another', async (t) => {
 test('reading duration is readable for seconds, minutes and hours', () => {
   assert.equal(readingDuration(0), '0s'); assert.equal(readingDuration(65000), '1m 5s'); assert.equal(readingDuration(7500000), '2h 5m');
 });
+
+test('daily activity splits midnight and counts only previously uncovered seconds',async t=>{
+  const midnight=Date.parse('2026-04-01');
+  const f=await fixture(t,{now:()=>midnight+60000});
+  f.save([{id:'new-event',start:midnight-4000,end:midnight+8000}]);
+  f.save([{id:'another-device',start:midnight-8000,end:midnight+10000}]);
+  assert.deepEqual(f.timer.activity(account).sort((a,b)=>a.slot-b.slot).map(row=>row.milliseconds),[8000,10000]);
+  assert.deepEqual(f.timer.activity({id:'other'}),[]);
+});

@@ -147,7 +147,7 @@ export function readerVocabulary(db, { completedBooks = null, nativeLanguage = (
     prune(); syncCompletions(visitor);
     return { ...summarize(exposureRows(visitor), preferences(visitor).threshold), nativeLanguage: baseLanguage(nativeLanguage(visitor), ''), reading: readingTotals(visitor) };
   }
-  function insights(visitor) {
+  function insights(visitor, dateOf = time => new Date(time).toISOString().slice(0, 10)) {
     prune(); syncCompletions(visitor);
     const native = baseLanguage(nativeLanguage(visitor), ''), threshold = preferences(visitor).threshold, groups = new Map();
     for (const row of exposureRows(visitor)) {
@@ -155,9 +155,22 @@ export function readerVocabulary(db, { completedBooks = null, nativeLanguage = (
       if (!groups.has(language)) groups.set(language, { language, unit: language === 'zh' ? 'characters' : 'lemmas', seen: 0, likelyKnown: 0, exposures: 0, familiarExposures: 0, trackedExposures: 0, completionExposures: 0, days: new Map(), books: new Set() });
       const group = groups.get(language); group.seen++; group.likelyKnown += Number(row.exposures >= threshold); group.exposures += row.exposures; if (row.exposures >= threshold) group.familiarExposures += row.exposures;
       group.trackedExposures += row.trackedExposures; group.completionExposures += row.completionExposures;
-      const day = new Date(row.firstSeen).toISOString().slice(0, 10); group.days.set(day, (group.days.get(day) || 0) + 1);
+      const day = dateOf(row.firstSeen); group.days.set(day, (group.days.get(day) || 0) + 1);
     }
-    for (const row of db.prepare('SELECT DISTINCT language,book FROM vocabulary_seen WHERE owner=? UNION SELECT DISTINCT language,book FROM vocabulary_completed_terms WHERE owner=?').all(ownerOf(visitor), ownerOf(visitor))) groups.get(baseLanguage(row.language, ''))?.books.add(row.book);
+    // A partially read book contributes on the days its passages were seen.
+    const events = db.prepare(`SELECT language,book,firstSeen/900000 AS slot FROM vocabulary_occurrences WHERE owner=?
+      UNION SELECT language,book,firstSeen/900000 FROM vocabulary_seen WHERE owner=?
+      UNION SELECT language,book,lastSeen/900000 FROM vocabulary_seen WHERE owner=?
+      UNION SELECT language,book,readAt/900000 FROM vocabulary_completed_terms WHERE owner=?`);
+    for (const row of events.iterate(...Array(4).fill(ownerOf(visitor)))) {
+      const group = groups.get(baseLanguage(row.language, ''));
+      if (!group) continue;
+      group.books.add(row.book);
+      const date = dateOf(row.slot*900000);
+      group.bookDays ??= new Map();
+      if (!group.bookDays.has(date)) group.bookDays.set(date,new Set());
+      group.bookDays.get(date).add(row.book);
+    }
     return { threshold, byLanguage: [...groups.values()].map(({ days, books, ...group }) => {
       let count = 0; return { ...group, books: [...books], history: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([date, amount]) => ({ date, seen: count += amount })) };
     }) };

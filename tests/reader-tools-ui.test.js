@@ -707,14 +707,25 @@ test('Process approval buttons submit an explicit decision and completed work re
 test('reading profile renders one language at a time, removes L1 even from stale results and saves account-scoped hours', async (t) => {
   let ui; t.after(()=>ui?.leave()); const dom = await browser(t); let l1 = 'en-US', saved;
   const language = (code) => ({ language:code, unit:code==='zh'?'characters':'lemmas', seen:30, likelyKnown:5, exposures:120, trackedExposures:100, completionExposures:20, books:2, authors:1, trackedHours:1, outsideHours:2, totalHours:3, readingCheck:2, listeningCheck:1, readingEstimate:{range:'Novice–Intermediate',evidence:'Partial exposure record'}, listeningEstimate:{range:'Novice',evidence:'Partial exposure record'}, history:{seen:[{date:'2026-11-20',seen:20},{date:'2026-11-26',seen:30}],observations:[{date:'2026-11-26',known:5,threshold:20,hours:3}]} });
-  const data={accountId:'reader-account',threshold:20,languages:['en','es','zh'].map(language)};
+  const data={accountId:'reader-account',threshold:20,today:'2026-11-26',languages:['en','es','zh'].map(language)};
+  data.languages[1].activity=[{date:'2026-11-20',books:[1],fresh:20,ms:7000},{date:'2026-11-26',books:[1,2],fresh:10,ms:15000}];
   globalThis.fetch=async(_path,options={})=>{if(options.method==='PUT')saved=JSON.parse(options.body);return Response.json(data);};
   document.querySelector('#proficiency-chart').getBoundingClientRect=()=>({width:340});
   ui=proficiencyPage({preferences:()=>({nativeLanguage:l1})});await ui.open();
   assert.deepEqual([...document.querySelector('#proficiency-language').options].map((item)=>item.value),['es','zh']);
   assert.equal(document.querySelector('#proficiency-chart svg').getAttribute('viewBox'),'0 0 340 260');
   assert.equal(document.querySelectorAll('#proficiency-chart svg').length,1);assert.match(document.querySelector('#proficiency-reading-range').textContent,/Novice/u);
-  document.querySelector('#proficiency-input-hours').value='150';document.querySelector('#proficiency-form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await until(()=>Boolean(saved));assert.equal(saved.accountId,'reader-account');assert.equal(saved.hours,150);assert.equal(saved.language,'es');
+  document.querySelector('#proficiency-input-hours').value='150';
+  for (const [period,seconds] of [['year',22],['month',22],['week',15],['day',15]]) {
+    document.querySelector('[data-period='+period+']').click();
+    assert.ok(document.querySelector('#period-totals').textContent.includes(seconds+'s'));
+  }
+  document.querySelector('#period-prev').click();
+  assert.equal(document.querySelector('#period-date').value,'2026-11-25');
+  assert.equal(document.querySelector('#proficiency-chart svg'),null);
+  document.querySelector('#period-next').click();
+  assert.equal(document.querySelectorAll('#proficiency-history tr').length,1);
+  document.querySelector('#proficiency-form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await until(()=>Boolean(saved));assert.equal(saved.accountId,'reader-account');assert.equal(saved.hours,150);assert.equal(saved.language,'es');
   l1='zh-Hant';await ui.open();assert.ok(![...document.querySelector('#proficiency-language').options].some((item)=>item.value==='zh'));
   ui.leave();assert.equal(document.querySelectorAll('#proficiency-chart svg').length,0);
 });

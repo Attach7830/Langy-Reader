@@ -138,7 +138,8 @@ export async function openBookImports(dir,{library,demo=false,request=publicDown
     }catch(error){if(error instanceof RequestError)throw error;throw new RequestError(502,'The Gutenberg catalogue is unavailable. Browse its website and paste a direct EPUB link instead.');}finally{response?.destroy();}
   }
   if(autoStart)void pump();
-  return {queue,queueFile,queueKavita,pump,catalogue,list:(visitor)=>[...jobs.values()].filter((job)=>owned(job,visitor)).map(publicJob),
+  return {queue,queueFile,queueKavita,pump,catalogue,processRows: () => [...jobs.values()].map(job => ({ ...publicJob(job), owner: job.owner || '', created:job.created })),
+    list:(visitor)=>[...jobs.values()].filter((job)=>owned(job,visitor)).map(publicJob),
     cancel(id,visitor){const job=find(id,visitor);if(job.state==='importing')throw new RequestError(409,'The completed book is being saved. Wait for it to finish.');if(['queued','downloading','converting'].includes(job.state)){job.state='cancelled';job.error=null;persist(job);controllers.get(id)?.abort();if(!controllers.has(id))void rm(join(library.uploads,'source-'+id),{force:true});}return publicJob(job);},
     retry(id,visitor){const job=find(id,visitor);if(job.kind==='conversion')throw new RequestError(409,'Upload the source document again to retry conversion.');if(!['error','cancelled'].includes(job.state))throw new RequestError(409,'This download is already in progress or finished.');job.state='queued';job.error=null;persist(job);if(autoStart)void pump();return publicJob(job);},
     close(){closed=true;for(const controller of controllers.values())controller.abort();},

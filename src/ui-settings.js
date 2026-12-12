@@ -27,6 +27,26 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
   });
   const form = $('#settings-form');
   const fields = form.elements;
+  const connection = $('#ai-connection-dialog'), home = form.parentElement;
+  const saveButton = $('button[type="submit"]', form);
+  function closeConnection() {
+    if (form.parentElement !== connection) return;
+    fields.apiKey.value = '';
+    home.append(form);
+    active = false; visit++; aiConfig = null; renderingAI = false;
+    saveButton.disabled = false;
+  }
+  connection.addEventListener('cancel', (event) => { if (pending) event.preventDefault(); });
+  connection.addEventListener('close', () => { if (!connection.open) closeConnection(); });
+  function openConnection() {
+    if (!canConfigureAI || pending || active || connection.open) return false;
+    connection.append(form);
+    saveButton.disabled = true;
+    message('#model-result');
+    open('ai');
+    connection.showModal();
+    return true;
+  }
   const languageDefaults = languageDefaultsEditor();
   const readingLanguages = readingLanguagesPicker({ host: $('#reading-language-list'), input: $('#reading-language-choice'), add: $('#reading-language-add'), error: (text) => message('#settings-error', text), changed: (values) => languageDefaults.languages(values) });
   const aiTab = $('[data-settings-tab="ai"]');
@@ -114,8 +134,13 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
       fields.baseUrl.value = settings.baseUrl;
       fields.aiModel.value = settings.model;
       updateProvider();
-    } catch (error) { message('#settings-error', error.message); }
-    finally { if (epoch === visit) renderingAI = false; }
+    } catch (error) { if (epoch === visit) message('#settings-error', error.message); }
+    finally {
+      if (epoch === visit) {
+        renderingAI = false;
+        if (connection.open) saveButton.disabled = !aiConfig;
+      }
+    }
   }
 
   function aiDraft() {
@@ -183,7 +208,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     navigate(tab.dataset.settingsTab);
   });
   for (const button of $$('[data-settings]')) button.addEventListener('click', () => navigate(button.dataset.settings));
-  for (const button of $$('[data-settings-back]')) button.addEventListener('click', () => { if (!pending) back(); });
+  for (const button of $$('[data-settings-back]')) button.addEventListener('click', () => { if (!pending) { if (connection.open) connection.close(); else back(); } });
 
   document.addEventListener('keydown', (event) => {
     if (!active || !recording) return;
@@ -232,10 +257,28 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     finally { button.disabled = false; }
   });
 
+  async function saveAI() {
+    const draft = aiDraft();
+    if (!canConfigureAI || !aiConfig || (draft.provider === aiConfig.provider && draft.baseUrl === aiConfig.baseUrl
+      && draft.model === aiConfig.model && !draft.apiKey)) return false;
+    aiConfig = await api('/api/settings/ai', { method: 'PUT', body: draft });
+    return true;
+  }
+
   form.noValidate = true;
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (pending) return;
+    if (connection.open) {
+      if (!aiConfig || renderingAI) return;
+      pending = true; form.inert = true; saveButton.disabled = true;
+      try {
+        if (await saveAI()) apply(preferences(), true);
+        toast('Settings saved'); connection.close();
+      } catch (error) { message('#settings-error', error.message); }
+      finally { pending = false; form.inert = false; saveButton.disabled = false; }
+      return;
+    }
     for (const name of ['size', 'line']) {
       if (!fields[name].checkValidity()) {
         section('reading');
@@ -274,9 +317,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     };
     const saveVisit = visit;
     pending = true; form.inert = true;
-    const saveButton = $('button[type="submit"]', form);
     saveButton.disabled = true;
-    const draft = aiDraft();
     let aiChanged = false;
     let saveSection = 'narration';
     try {
@@ -286,11 +327,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
       saveSection = 'devices';
       await devices.save();
       saveSection = 'ai';
-      if (canConfigureAI && aiConfig && (draft.provider !== aiConfig.provider || draft.baseUrl !== aiConfig.baseUrl
-        || draft.model !== aiConfig.model || draft.apiKey)) {
-        aiConfig = await api('/api/settings/ai', { method: 'PUT', body: draft });
-        aiChanged = true;
-      }
+      aiChanged = await saveAI();
     } catch (error) {
       section(saveSection);
       return message('#settings-error', error.message);
@@ -314,12 +351,14 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
   });
 
   return {
-    open,
-    leave() { active = false; visit++; recording = undefined; },
+    open, openConnection,
+    leave() { if (connection.open) connection.close(); closeConnection(); active = false; visit++; recording = undefined; },
     get active() { return active; },
     setDemo(demo) {
       canConfigureAI = !demo && !safeMode;
       aiTab.hidden = demo || safeMode;
+      $('#mobile-ai-connection').hidden = !canConfigureAI;
+      if (!canConfigureAI) $('#ai-status').removeAttribute('aria-haspopup');
     },
   };
 }

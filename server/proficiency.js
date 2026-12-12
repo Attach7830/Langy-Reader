@@ -1,7 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { baseLanguage, selectedLanguages } from '../shared/language.js';
-import { compactHistory, proficiencyEstimate } from '../shared/proficiency.js';
+import { dayKey } from '../shared/profile-calendar.js';
+import { profileActivity } from './profile-activity.js';
+import { proficiencyEstimate } from '../shared/proficiency.js';
 import { RequestError } from './books.js';
 
 export function openProficiency(dir, { vocabulary, readingTime, library, readerSettings, account, now = Date.now }) {
@@ -13,10 +15,16 @@ export function openProficiency(dir, { vocabulary, readingTime, library, readerS
     const settings = readerSettings.get(visitor), who = account(visitor);
     return { settings, who, native: baseLanguage(settings.preferences.nativeLanguage, '') };
   }
-  function summary(visitor) {
+  function activity(visitor, dateOf) {
+    const { native, who } = context(visitor);
+    return profileActivity(vocabulary.insights(visitor,dateOf), readingTime.activity?.(who) || [], dateOf, native);
+  }
+  function summary(visitor, zone = 'UTC') {
     const { settings, who, native } = context(visitor);
     for (const table of ['inputs', 'observations']) db.prepare(`DELETE FROM ${table} WHERE expires IS NOT NULL AND expires<=?`).run(now());
-    const exposure = vocabulary.insights(visitor), active = readingTime.summary(who), today = new Date(now()).toISOString().slice(0, 10);
+    const dateOf=dayKey(zone), today=dateOf(now());
+    const exposure = vocabulary.insights(visitor,dateOf), active = readingTime.summary(who);
+    const activity = profileActivity(exposure,readingTime.activity?.(who) || [],dateOf,native);
     const saved = new Map(db.prepare('SELECT * FROM inputs WHERE owner=?').all(who.id).map((row) => [row.language, row]));
     const snapshot = library.snapshot(visitor);
     const all = selectedLanguages([...snapshot.books.flatMap((book) => [book.language, ...(book.languages || [])]),...(settings.preferences.readingLanguages || []), ...exposure.byLanguage.map((row) => row.language), ...active.byLanguage.map((row) => row.language), ...saved.keys()]).filter((code) => code !== native);
@@ -35,18 +43,18 @@ export function openProficiency(dir, { vocabulary, readingTime, library, readerS
         books: terms.books.length, authors: new Set(books.map((book) => (book.author || '').trim().toLocaleLowerCase()).filter(Boolean)).size,
         trackedHours, outsideHours: input.hours, totalHours: trackedHours + input.hours, readingCheck: input.reading, listeningCheck: input.listening, updated: input.updated,
         readingEstimate: proficiencyEstimate(input.reading, evidence), listeningEstimate: proficiencyEstimate(input.listening, evidence),
-        history: { seen: compactHistory(seen), observations: compactHistory(observations) } };
+        activity: activity.find(row => row.language === language)?.activity || [], history: { seen, observations } };
     });
-    return { accountId: who.id, threshold: exposure.threshold, languages, updated: now() };
+    return { accountId: who.id, today, threshold: exposure.threshold, languages, updated: now() };
   }
-  function save(body, visitor) {
+  function save(body, visitor, zone = 'UTC') {
     const { who, native } = context(visitor), language = typeof body.language === 'string' ? baseLanguage(body.language, '') : '';
     if (body.accountId !== who.id) throw new RequestError(409, 'The active account changed. Reload this page.');
     if (!language || language === native) throw new RequestError(422, 'Choose one of your target languages. L1 is excluded from proficiency estimates.');
     if (typeof body.hours !== 'number' || !Number.isFinite(body.hours) || body.hours < 0 || body.hours > 100000 || ![body.reading, body.listening].every((value) => Number.isInteger(value) && value >= 0 && value <= 4)) throw new RequestError(422, 'Enter 0–100,000 input hours and valid comprehension checks.');
     db.prepare('INSERT INTO inputs VALUES(?,?,?,?,?,?,?) ON CONFLICT(owner,language) DO UPDATE SET hours=excluded.hours,reading=excluded.reading,listening=excluded.listening,updated=excluded.updated,expires=excluded.expires')
       .run(who.id, language, body.hours, body.reading, body.listening, now(), who.expires ?? null);
-    return summary(visitor);
+    return summary(visitor, zone);
   }
-  return { summary, save, close: () => db.close() };
+  return { summary, save, activity, close: () => db.close() };
 }

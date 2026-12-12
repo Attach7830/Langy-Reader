@@ -3,8 +3,12 @@ import { signOut } from './auth.js';
 import { accountPolicyFields } from './account-policy.js';
 import { androidApp } from './platform.js';
 
-function accountState({ role, disabled, safeMode }) {
-  return [role === 'admin' ? 'Administrator' : 'Reader', disabled ? 'Disabled' : 'Active', safeMode ? 'Safe mode' : '']
+function accessName(user) {
+  if (user.role==='admin') return 'Administrator';
+  return ({guest:'Guest',priority:'Priority'})[user.accessLevel] || 'Reader';
+}
+function accountState({ role, disabled, safeMode, accessLevel }) {
+  return [accessName({role,accessLevel}), disabled ? 'Disabled' : 'Active', safeMode ? 'Safe mode' : '']
     .filter(Boolean).join(' · ');
 }
 
@@ -12,7 +16,12 @@ export function accountPanel(session) {
   const user = session.user;
   if (!user) return;
   $('#account-name').textContent = user.username;
-  $('#account-role').textContent = user.role === 'admin' ? 'Administrator' : user.safeMode ? 'Reader · Safe mode' : 'Reader';
+  $('#account-role').textContent = accessName(user) + (user.safeMode ? ' · Safe mode' : '');
+  if (user.accessLevel==='guest' || user.accessLevel==='priority') {
+    const note = user.accessLevel==='guest' ? 'Shared downloads and audiobook generation go to the administrator for approval. Check the process queue for updates.'
+      : 'Daily limits · '+user.dailyDownloads+' shared downloads · '+(user.dailyAudioMs/3600000)+' hours of audio. Resets at midnight UTC.';
+    $('#account-role').parentElement.after(element('p','field-note',note));
+  }
   $('#account-admin').hidden = user.role !== 'admin';
   $('#account-offline-note').hidden = !session.offline;
   for (const label of document.querySelectorAll('[data-account-name]')) label.textContent = user.username;
