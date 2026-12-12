@@ -387,6 +387,14 @@ test('guest requests stay in the named admin queue with independent priority and
     assert.equal(job.state,'waiting');
   }
   const target=pending[1].id;
+  const move = (position) => ({ action:'move', target:pending[0].id, position });
+  await f.api('/api/processes/'+encodeURIComponent(target)+'/priority',reader,{body:move('before'),status:403});
+  await f.api('/api/processes/'+encodeURIComponent(target)+'/priority',admin,{body:move('before'),status:202});
+  const moved=await requests();
+  assert.equal(moved[0].id,target);
+  assert.ok(moved.every(job=>job.approval && job.state==='waiting'));
+  await f.api('/api/processes/'+encodeURIComponent(target)+'/priority',admin,{body:move('after'),status:202});
+  assert.equal((await requests())[1].id,target);
   await f.api('/api/processes/'+target+'/priority',reader,{body:{action:'top'},status:403});
   await f.api('/api/admin/requests/'+target,reader,{body:{approve:true},status:403});
   await f.api('/api/processes/'+target+'/priority',admin,{body:{action:'top'},status:202});

@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { openProcessScheduler } from '../server/process-scheduler.js';
 import { DatabaseSync } from 'node:sqlite';
 import { importNarration, importNarrationOptions } from '../server/import-narration.js';
 
@@ -17,7 +21,7 @@ function fixture(t, options = {}) {
   return { db, queued, get scheduler() { return scheduler; },
     add(id, state = 'ready') { const book = { id, owner: 'owner-' + id, addedAt: 1000000 }; books.set(id, book); db.prepare('INSERT INTO analyses VALUES(?,?,?)').run(id, book.owner, state); return book; },
     time(value) { clock = value; }, connected(value) { baseUrl = value ? 'http://kokoro.test/v1' : ''; }, fail(value) { fail = value; },
-    restart() { scheduler = importNarration(dependencies); } };
+    restart(overrides = {}) { scheduler = importNarration({ ...dependencies, ...overrides }); } };
 }
 
 test('import audio is opt-in and validates a per-book delay', () => {
@@ -64,4 +68,46 @@ test('failed scheduling needs a manual retry and demos cannot schedule jobs', (t
   f.fail(false); f.restart(); f.scheduler.pump(); assert.deepEqual(f.queued, []);
   const demo = fixture(t, { demo: true }), demoBook = demo.add('demo');
   assert.throws(() => demo.scheduler.schedule(demoBook, { autoAudiobook: true }), { status: 403 });
+});
+
+test('scheduled books retain manual order through restart, slot admission and generation', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'scheduled-order-'));
+  const open = () => openProcessScheduler(folder, { paused: true, now: () => 1000000 });
+  let queue = open();
+  t.after(async () => { await queue.close(); await rm(folder, { recursive: true, force: true }); });
+  const f = fixture(t, { scheduler: queue });
+  const key = id => 'scheduled-narration:' + id;
+  for (const name of ['a','b','c','d','e','cancel']) {
+    f.scheduler.schedule(f.add(name), { autoAudiobook: true, audiobookDelayMinutes: 1 });
+  }
+  f.scheduler.cancel({ id:'cancel' });
+  queue.top(key('e'));
+  queue.lowest(key('b'));
+  queue.move(key('d'), key('a'), 'before');
+  assert.ok(queue.snapshot().queued.every(job => !job.ready));
+  await queue.close();
+  queue = open();
+  f.restart({ scheduler: queue });
+  assert.deepEqual(queue.snapshot().queued.map(job => job.id), ['e','d','a','c','b'].map(key));
+  f.scheduler.pump();
+  assert.deepEqual(f.queued, [], 'top priority respects the scheduled delay');
+  f.time(1060000);
+  f.connected(false); f.scheduler.pump(); assert.deepEqual(f.queued, []);
+  f.connected(true); f.scheduler.pump();
+  assert.deepEqual(f.queued, ['e','d','a']);
+  const order = [];
+  const generate = name => queue.run('narration:audio-' + name, () => { order.push(name); });
+  const tasks = ['a','d','e'].map(generate);
+  assert.deepEqual(queue.snapshot().queued.map(job => job.id), ['narration:audio-e','narration:audio-d','narration:audio-a',key('c'),key('b')]);
+  queue.raise(key('b'));
+  f.db.exec("UPDATE book_audio SET state='ready' WHERE book='a'");
+  f.scheduler.pump();
+  assert.deepEqual(f.queued, ['e','d','a','b']);
+  tasks.push(generate('b'));
+  queue.resume();
+  await Promise.all(tasks);
+  assert.deepEqual(order, ['b','e','d','a']);
+  assert.deepEqual(queue.snapshot().queued.map(job => job.id), [key('c')]);
+  f.scheduler.cancel({id:'c'});
+  assert.deepEqual(queue.snapshot().queued, []);
 });

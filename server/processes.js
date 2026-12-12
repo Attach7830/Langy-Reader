@@ -111,7 +111,8 @@ export function openProcesses(dir, { library, archive, webImports, discovery, le
       const waiting = queued.get(job.id), running = schedule?.active?.id === job.id ? schedule.active : null;
       const scheduled = running || waiting, owned = job.bookId ? books.get(job.bookId) : null;
       if (scheduled && ['queued','running','waiting'].includes(job.state)) {
-        job.state = running ? 'running' : 'queued'; job.queuePosition = scheduled.position; job.priority = scheduled.priority; job.topPriority = scheduled.topPriority;
+        job.state = running ? 'running' : job.kind === 'scheduled-narration' ? 'waiting' : 'queued';
+        job.queuePosition = scheduled.position; job.priority = scheduled.priority; job.topPriority = scheduled.topPriority;
         job.paused = Boolean(waiting?.paused); job.pauseRequested = Boolean(running?.pauseRequested);
         job.canPrioritize = (admin || !accounts?.enabled && owned?.canEdit !== false) && !job.decision;
         if (waiting?.hold) {

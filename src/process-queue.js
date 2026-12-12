@@ -35,14 +35,24 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
     if (next !== signature) {
       signature = next; entries.sort((a, b) => Number(!active(a)) - Number(!active(b))
         || (a.queuePosition ?? Infinity) - (b.queuePosition ?? Infinity) || Number(b.state === 'running') - Number(a.state === 'running') || b.created - a.created);
-      const canDrag = entries.filter((job) => job.canPrioritize).length > 1;
+      const draggable = (job) => active(job) && job.canPrioritize;
+      const eligible = entries.filter(draggable).length, canDrag = eligible > 1;
+      const help = $('#process-reorder-help');
+      const guidance = canDrag ? 'Drag a task to change its priority. On touchscreens, drag the grip.'
+        : eligible ? 'Reordering needs two eligible tasks'
+        : entries.some(job => active(job) && job.queuePosition && !job.decision) ? 'Only administrators can change the order of this queue.'
+        : '';
+      help.hidden = !guidance;
+      help.textContent = guidance ? translateUI(guidance) : '';
       list.replaceChildren(...entries.map((job) => {
         const card = element('article', 'download-card process-card'); card.dataset.process = job.id;
         const heading = element('div', 'process-card-heading');
-        if (canDrag && job.canPrioritize) {
-          const handle = element('span', 'process-drag-handle', '⠿');
-          handle.dataset.processDragHandle = ''; card.dataset.processDraggable = '';
-          handle.title = 'Drag to change priority';
+        if (draggable(job)) {
+          const handle = element('span', 'process-drag-handle');
+          if (canDrag) {
+            handle.dataset.processDragHandle = ''; card.dataset.processDraggable = '';
+          }
+          handle.title = translateUI(canDrag ? 'Drag to change priority' : 'Reordering needs two eligible tasks');
           handle.setAttribute('aria-hidden', 'true');
           heading.append(handle);
         }
@@ -65,14 +75,17 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
         }
         const state = ({ queued: 'Queued', running: 'In progress', waiting: 'Waiting', failed: 'Needs attention', completed: 'Finished', cancelled: 'Cancelled' })[job.state] || job.state;
         const detail = job.detail || (job.nextAttempt ? `Retry at ${new Date(job.nextAttempt).toLocaleTimeString()}` : '');
-        card.append(element('p', 'field-note', [state, detail].filter(Boolean).join(' · ')));
+        const status = element('p', 'field-note');
+        status.append(element('span', '', state));
+        if (detail) status.append(' · ', element('span', '', detail));
+        card.append(status);
         if (job.pauseRequested) card.append(element('p', 'field-note', 'Switching after the current step'));
         else if (job.paused && job.state === 'queued') card.append(element('p', 'field-note', 'Paused for higher-priority work'));
-        if (job.queuePosition) card.append(element('p', 'field-note', `${translateUI('Queue position')}: ${job.queuePosition}`));
+        if (active(job) && job.queuePosition) card.append(element('p', 'field-note', `${translateUI('Queue position')}: ${job.queuePosition}`));
         const priorityBadges = element('div', 'button-row');
         if (active(job) && job.topPriority) priorityBadges.append(element('span', 'book-read-badge', translateUI('Anna’s Archive priority')));
-        if (job.priority > 0) priorityBadges.append(element('span', 'book-read-badge', translateUI('Priority raised')));
-        if (job.priority < 0) priorityBadges.append(element('span', 'book-read-badge', translateUI('Priority lowered')));
+        if (active(job) && job.priority > 0) priorityBadges.append(element('span', 'book-read-badge', translateUI('Priority raised')));
+        if (active(job) && job.priority < 0) priorityBadges.append(element('span', 'book-read-badge', translateUI('Priority lowered')));
         if (priorityBadges.childElementCount) card.append(priorityBadges);
         if (active(job)) {
           const progress = processProgress(job), bar = document.createElement('progress'); bar.max = 100;
@@ -178,7 +191,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
     } catch (error) { message('#process-error', error.message); }
     finally { moving = false; render(); }
   }
-  function open() { if (!dialog.open) dialog.showModal(); render(); void refresh(); }
+  function open() { if (!dialog.open) { dialog.showModal(); dialog.scrollTop = 0; } render(); void refresh(); }
   button.addEventListener('click', open);
   for (const control of document.querySelectorAll('[data-open-processes]')) control.addEventListener('click', open);
   $('#process-dismiss-minutes').addEventListener('change', (event) => {

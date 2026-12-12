@@ -777,11 +777,14 @@ async function route() {
     await discovery.open();
     return;
   }
-  if (['#about', '#howto'].includes(location.hash)) {
+  if (['#about', '#about-freire', '#howto'].includes(location.hash)) {
     if (activeBook) closeReader();
-    const screen = location.hash.slice(1); showScreen(screen);
+    const screen = location.hash === '#howto' ? 'howto' : 'about';
+    showScreen(screen);
     document.title = `${screen === 'about' ? 'About' : 'How to'} · Langy Reader`;
-    $(`#${screen}-title`).focus({ preventScroll: true });
+    const quote = location.hash === '#about-freire' && $('#about-freire');
+    (quote || $(`#${screen}-title`)).focus({ preventScroll: true });
+    if (quote) quote.scrollIntoView({ block: 'start' });
     return;
   }
   const match = /^#read\/([a-z0-9-]+)(?:\/(epub))?$/i.exec(location.hash);

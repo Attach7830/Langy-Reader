@@ -186,8 +186,50 @@ try {
     broken = false; await failure.locator('#startup-retry').click(); await failure.locator('#startup-loading').waitFor({ state: 'hidden' });
     await failure.locator(`[data-book="${books[1].id}"]`).waitFor();
     results.push({ name: `${mode} shows startup failure and retry recovers`, pass: true });
+    await failure.goto(base + '/#about-freire');
+    const freire = failure.locator('#about-freire');
+    await freire.waitFor({ state: 'visible' });
+    assert.match(await freire.locator('p[lang="pt-BR"]').innerText(), /a leitura do mundo precede sempre/u);
+    assert.match(await freire.locator('p[lang="en"]').innerText(), /Reading the world/u);
+    assert.ok(await freire.evaluate(el => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().top < innerHeight));
+    results.push({ name: `${mode} opens the Freire reference in Portuguese and English`, pass: true });
     await context.close();
   }
+  // Exercise the real waiting list and priority endpoint before a recording exists.
+  const admin = await browser.newContext({ extraHTTPHeaders: headers, serviceWorkers: 'block', viewport: { width: 1280, height: 950 } });
+  for (const title of ['First scheduled book', 'Second scheduled book']) {
+    const response = await admin.request.post(base + '/api/books', { multipart: { title, language: 'es', autoAudiobook: 'true', audiobookDelayMinutes: '7',
+      file: { name: 'scheduled.epub', mimeType: 'application/epub+zip', buffer: bytes } } });
+    assert.equal(response.status(), 201, await response.text());
+  }
+  const queuePage = await admin.newPage();
+  await queuePage.goto(base + '/#library');
+  await queuePage.locator('#open-process-queue').click();
+  const scheduled = queuePage.locator('[data-process^="scheduled-narration:"]');
+  await scheduled.nth(1).waitFor();
+  assert.equal(await scheduled.locator('[data-process-drag-handle]').count(), 2);
+  for (const name of ['Raise priority', 'Top priority', 'Lowest priority']) {
+    assert.equal(await scheduled.getByRole('button', { name, exact: true }).count(), 2);
+  }
+  const ids = await scheduled.evaluateAll(cards => cards.map(card => card.dataset.process));
+  const drag = async (source, destination, position) => {
+    await scheduled.first().evaluate(card => card.scrollIntoView({ block: 'start' }));
+    const from = await source.boundingBox(), to = await destination.locator('h3').boundingBox();
+    const result = queuePage.waitForResponse(response => response.url().endsWith('/priority'), { timeout: 5000 });
+    await queuePage.mouse.move(from.x + 10, from.y + 8);
+    await queuePage.mouse.down();
+    await queuePage.mouse.move(to.x + 10, to.y + 8, { steps: 10 });
+    await queuePage.mouse.up();
+    const response = await result;
+    assert.equal(response.status(), 202);
+    assert.deepEqual(response.request().postDataJSON(), { action: 'move', target: ids[1], position });
+    await queuePage.waitForFunction(id => document.querySelector('[data-process^="scheduled-narration:"]').dataset.process === id,
+      position === 'after' ? ids[1] : ids[0]);
+  };
+  await drag(scheduled.first().locator('.process-book-title'), scheduled.last(), 'after');
+  await drag(scheduled.last().locator('.process-drag-handle'), scheduled.first(), 'before');
+  await admin.close();
+  results.push({ name: 'scheduled audiobooks have priority buttons and can be dragged in both directions before generation', pass: true });
   const anonymous = await browser.newContext(), signIn = await anonymous.newPage();
   await signIn.goto(base); await signIn.locator('#login-screen').waitFor(); assert.equal(await signIn.locator('#startup-loading').isVisible(), false);
   results.push({ name: 'startup overlay does not block sign-in', pass: true });

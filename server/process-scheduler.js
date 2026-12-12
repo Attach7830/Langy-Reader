@@ -31,8 +31,24 @@ export function openProcessScheduler(dir, { paused = false, now = Date.now } = {
     }
     return ordering.get(job.id);
   }
+  // A reservation has a real place in the queue, but cannot occupy a worker
+  // or interrupt running work while its provider waits for prerequisites.
+  const deferred = new Set();
+  function defer(id, created) {
+    order({ id, created });
+    deferred.add(id);
+  }
+  function resolveDeferred(id, nextId) {
+    if (!deferred.has(id)) return;
+    if (nextId) {
+      db.prepare('UPDATE ordering SET id=? WHERE id=?').run(nextId, id);
+      ordering.set(nextId, { ...ordering.get(id), id: nextId });
+    } else db.prepare('DELETE FROM ordering WHERE id=?').run(id);
+    ordering.delete(id);
+    deferred.delete(id);
+  }
   function queueState() {
-    const result = [];
+    const result = Array.from(deferred, id => ({ ...ordering.get(id), ready: false }));
     for (const entry of pending) {
       let jobs; try { jobs = entry.candidates() || []; } catch { jobs = []; }
       jobs = jobs.filter((job) => job?.id && job.id !== active?.id);
@@ -176,7 +192,7 @@ export function openProcessScheduler(dir, { paused = false, now = Date.now } = {
     return { priority };
   }
   const timer = setInterval(wake, 250); timer.unref();
-  return { runNext, run, join: joinTask, snapshot, wake, shouldYield, move, outside: (task) => context.exit(task),
+  return { runNext, run, join: joinTask, snapshot, wake, shouldYield, move, defer, resolveDeferred, outside: (task) => context.exit(task),
     resume() { paused = false; wake(); },
     raise: (id) => prioritize(id, 'raise'),
     top: (id) => prioritize(id, 'top'),

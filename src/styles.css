@@ -884,6 +884,8 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
 .research-note { margin-top: 28px; padding-left: 20px; border-left: 2px solid var(--border); }
 .editorial-page h3 { font-size: 15px; line-height: 1.5; font-weight: 600; margin: 0 0 9px; }
 .research-note p { font-size: 15px; }
+#about-freire { scroll-margin-top: 100px; border-color: var(--brand); }
+#about-freire > p[lang="pt-BR"] { color:var(--ink); font: 1.35rem/1.55 "Spectral", Georgia, serif; }
 .evidence-note { background: var(--well); border-radius: 6px; padding: 22px; margin-top: 30px; }
 .editorial-page .evidence-note p { font-size: 14px; line-height: 1.75; }
 .editorial-invitation { padding: 42px 0 0; }
@@ -932,8 +934,14 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
 .process-card { gap:8px; }
 .process-card-heading { display:flex; align-items:center; gap:6px; min-width:0; }
 .process-card-heading h3 { min-width:0; overflow-wrap:anywhere; }
-.process-drag-handle { display:grid; place-items:center; flex:0 0 34px; height:34px; color:var(--muted); font-size:20px; cursor:grab; touch-action:none; user-select:none; }
-.process-card[data-dragging] { opacity:.55; }
+.process-drag-handle { display:grid; place-items:center; flex:0 0 36px; height:36px; color:var(--muted); border-radius:8px; background:var(--brand-soft); opacity:.55; }
+.process-drag-handle::before { content:""; width:4px; height:4px; margin-inline-end:8px; border-radius:50%; background:currentColor; box-shadow:0 -7px,0 7px,8px -7px,8px 0,8px 7px; }
+.process-drag-handle[data-process-drag-handle] { opacity:1; color:var(--brand); cursor:grab; touch-action:none; user-select:none; }
+@media (any-pointer: fine) {
+  .process-card[data-process-draggable] { cursor:grab; user-select:none; }
+}
+.process-card[data-dragging] { opacity:.55; cursor:grabbing; }
+#process-list:has([data-dragging]) { cursor:grabbing; }
 .process-card[data-dragging] .process-drag-handle { cursor:grabbing; }
 .process-card[data-drop-position="before"] { box-shadow:0 -3px var(--brand); }
 .process-card[data-drop-position="after"] { box-shadow:0 3px var(--brand); }

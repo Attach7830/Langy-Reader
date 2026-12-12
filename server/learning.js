@@ -150,7 +150,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const book = library.getBook(id, { id: row?.owner });
     return { id: book.owner, expires: book.expires };
   } });
-  const scheduledAudio = importNarration({ db, library, demo, configuration: audioConfig, queue: completeAudio.queue, now });
+  const scheduledAudio = importNarration({ db, library, demo, scheduler, configuration: audioConfig, queue: completeAudio.queue, now });
   if (previewAudio) {
     for (const { book } of db.prepare('SELECT book FROM analyses').all()) completeAudio.cancel({ id: book });
     db.exec("UPDATE audio SET state='cancelled' WHERE state IN ('queued','generating','aligning')");
@@ -738,7 +738,11 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
           if (type === 'book' && activeExecution?.type === 'audio') failed('audio', activeExecution.job, error);
           failed(type, job, error);
         }
-        finally { activeExecution = undefined; }
+        finally {
+          activeExecution = undefined;
+          // Fill a freed slot before the scheduler picks the next recording.
+          if (type === 'book') scheduledAudio.pump();
+        }
       });
     } finally { working = false; }
   }
@@ -798,6 +802,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     pausedAnalyses.delete(id);
     for (const [audioId, checkpoint] of pausedAudio) if (checkpoint.book === id) pausedAudio.delete(audioId);
     estimates.invalidate(id);
+    scheduledAudio.cancel({ id });
     ivoox?.cancel({ id });
     const sectionRecordings = db.prepare('SELECT id FROM audio WHERE book=?').all(id);
     const completeFiles = completeAudio.files(id);

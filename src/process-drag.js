@@ -12,11 +12,16 @@ export function processDrag(list, dialog, { move, refresh }) {
     if (drag.x < left || drag.x > right || drag.y < top || drag.y > bottom) {
       setTarget(null); return;
     }
-    const cards = [...list.children].filter((card) => card !== drag.card && card.hasAttribute('data-process-draggable'));
-    const nearest = cards.find((card) => card.getBoundingClientRect().bottom >= drag.y) || cards.at(-1);
-    if (!nearest) { setTarget(null); return; }
-    const bounds = nearest.getBoundingClientRect();
-    setTarget(nearest, drag.y < bounds.top + bounds.height / 2 ? 'before' : 'after');
+    const cards = [...list.querySelectorAll('[data-process-draggable]')];
+    const source = cards.indexOf(drag.card);
+    const target = cards.find((card) => card.getBoundingClientRect().bottom >= drag.y) || cards.at(-1);
+    if (!target || target === drag.card || source < 0) { setTarget(null); return; }
+    const bounds = target.getBoundingClientRect(), offset = cards.indexOf(target) - source;
+    // Both halves of a neighboring card should swap places with the source.
+    // Otherwise dropping on the next heading silently restores the old order.
+    if (offset === 1 && drag.y < bounds.top) { setTarget(null); return; }
+    const before = offset === -1 || (offset !== 1 && drag.y < bounds.top + bounds.height / 2);
+    setTarget(target, before ? 'before' : 'after');
   }
 
   function scroll() {
@@ -32,6 +37,10 @@ export function processDrag(list, dialog, { move, refresh }) {
 
   function end(event, drop = false) {
     if (!drag || event && event.pointerId !== drag.pointer) return;
+    if (drop && frame) {
+      drag.x = event.clientX; drag.y = event.clientY;
+      updateTarget();
+    }
     const { target, card, pointer } = drag, position = target?.dataset.dropPosition;
     cancelAnimationFrame(frame); frame = undefined;
     setTarget(null); delete card.dataset.dragging;
@@ -42,8 +51,11 @@ export function processDrag(list, dialog, { move, refresh }) {
   }
 
   list.addEventListener('pointerdown', (event) => {
-    const card = event.target.closest?.('[data-process-drag-handle]')?.closest('[data-process-draggable]');
+    const card = event.target.closest?.('[data-process-draggable]');
     if (!card || drag || event.button !== 0 || !event.isPrimary) return;
+    if (event.target.closest('button, a, input, select, textarea, label, [contenteditable], [role="button"]')) return;
+    // Leave the rest of the card available for touch scrolling.
+    if (event.pointerType !== 'mouse' && !event.target.closest('[data-process-drag-handle]')) return;
     event.preventDefault();
     drag = { card, pointer: event.pointerId, startX: event.clientX, startY: event.clientY };
     list.setPointerCapture(event.pointerId);
