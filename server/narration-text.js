@@ -42,16 +42,17 @@ function split(text, from, to, limit, language) {
   return chunks;
 }
 
-export function narrationChunks(section, fallback, ranges = null, cleanup = []) {
+export function narrationChunks(section, fallback, ranges = null, cleanup = [], masked = false) {
   if (ranges) return ranges.flatMap(([start, end]) => {
     const clip = (value) => array(value).filter(({ from, to }) => from < end && to > start)
       .map((part) => ({ ...part, from: Math.max(part.from, start) - start, to: Math.min(part.to, end) - start }));
     const excerpt = { text: section.text.slice(start, end), languages: clip(section.languages), speechBlocks: clip(section.speechBlocks) };
-    return narrationChunks(excerpt, fallback, null, cleanup).map((part) => ({ ...part, from: part.from + start, to: part.to + start }));
+    return narrationChunks(excerpt, fallback, null, cleanup, masked).map((part) => ({ ...part, from: part.from + start, to: part.to + start }));
   });
   const text = section.text, blocks = array(section.speechBlocks);
   // Filter speech separately from the canonical offsets used by the reader.
-  const clean = cleanup.length ? (value) => cleanText(value, cleanup).replace(/\s+/gu, ' ').trim() : (value) => value;
+  const filtered = masked || cleanup.length;
+  const clean = filtered ? (value) => cleanText(value, cleanup).replace(/\s+/gu, ' ').trim() : (value) => value;
   const structure = blocks.length ? blocks : [{ from: 0, to: text.length, kind: 'paragraph' }];
   const languages = languageChunks(section, Math.max(1, text.length), fallback), parts = [];
   let previousCounter = false;
@@ -60,15 +61,15 @@ export function narrationChunks(section, fallback, ranges = null, cleanup = []) 
     const label = counter.test(content) && (block.kind === 'heading' || index === 0);
     const heading = block.kind === 'heading' || previousCounter && content.length <= 120;
     previousCounter = label;
-    const spans = cleanup.length ? spokenLanguageSpans(text, languages, block, clean) : languages;
+    const spans = filtered ? spokenLanguageSpans(text, languages, block, clean) : languages;
     for (const span of spans) {
       const from = Math.max(block.from, span.from), to = Math.min(block.to, span.to);
       if (to <= from || !text.slice(from, to).trim()) continue;
       const limit = span.language === 'zh' ? 180 : 1600;
       for (const chunk of split(text, from, to, limit, span.language)) {
         const kind = label ? 'label' : heading ? 'heading' : 'body';
-        const spoken = clean(chunk.text);
-        if (cleanup.length && !hasWords.test(spoken)) continue;
+        const spoken = masked ? clean(chunk.text).replace(/ +(?=[.,!?;:，。！？、])/gu, '') : clean(chunk.text);
+        if (filtered && !hasWords.test(spoken)) continue;
         const input = label ? clean(chapterLabel(spoken, span.language)) : punctuate(spoken, span.language);
         const part = { ...chunk, text: spoken, input, language: span.language, kind, pauseAfter: label ? .8 : heading ? .9 : 0 };
         const previous = parts.at(-1);

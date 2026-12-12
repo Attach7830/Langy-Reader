@@ -226,7 +226,8 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
 
   learning.saveEpubAudioText(book, { revision: cleaned.revision, sectionKeys: ['epub:4'], exclusions: [], cleanup: cleaned.selection.cleanup });
   await analyzed();
-  const updatedPages = [...passages.slice(0, -1), '新的故事。'];
+  const citation = 'Read 12 books [12] this year[9].';
+  const updatedPages = [citation, ...passages.slice(1, -1), '新的故事。'];
   await writeFile(library.filePath(book), Buffer.from(await pdfEpub(book, {
     pages: updatedPages.map((text, index) => ({ number: index + 1, title: `Section ${index + 1}`, text })),
   })));
@@ -246,4 +247,36 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   learning.saveEpubAudioText(book, { revision: editor.revision, sectionKeys: ['epub:4'], exclusions: [] });
   assert.deepEqual((await analyzed()).counts, { words: 0, characters: 4 });
   assert.deepEqual(analyzedText, [updatedPages[4]]);
+
+  const revision = learning.epubAudioText(book, 'epub:0').revision;
+  const changes = { revision, sectionKeys: ['epub:0'], exclusions: [], patterns: ['[number]'] };
+  const filtered = learning.saveEpubAudioText(book, changes);
+  assert.deepEqual(learning.epubAudioText(book, 'epub:0').selection.patterns, changes.patterns);
+  assert.equal((await analyzed()).counts.words, 5);
+  spoken.length = aligned.length = 0;
+  const recording = await ready(learning.queueBook(book).id);
+  assert.deepEqual(spoken, ['Read 12 books this year.']);
+  assert.deepEqual(aligned[0].words, ['Read', '12', 'books', 'this', 'year']);
+  const source = learning.unit(book, 'epub:0', recording.id);
+  assert.equal(source.text, citation);
+  assert.equal(source.tokens.find((token) => token.word === 'this').from, citation.indexOf('this'));
+  assert.deepEqual(source.audio.timings.filter((word) => word.start === null).map((word) => word.word), ['12', '9']);
+  assert.equal(learning.rescans.queue(book, recording.id).totalWords, 5);
+  learning.saveEpubAudioText(book, { ...changes, revision: filtered.revision, patterns: [] });
+  assert.equal((await analyzed()).counts.words, 7);
+  spoken.length = 0;
+  const restoredAudio = await ready(learning.queueBook(book).id);
+  assert.notEqual(restoredAudio.id, recording.id);
+  assert.deepEqual(spoken, [citation]);
+
+  const outside = { ...changes, revision: learning.epubAudioText(book, 'epub:0').revision, patterns: ['outside(number)'] };
+  learning.saveEpubAudioText(book, outside);
+  assert.equal((await analyzed()).counts.words, 6);
+  spoken.length = aligned.length = 0;
+  const ordinary = await ready(learning.queueBook(book).id);
+  assert.notEqual(ordinary.id, recording.id);
+  assert.deepEqual(spoken, ['Read books [12] this year[9].']);
+  assert.deepEqual(aligned[0].words, ['Read', 'books', '12', 'this', 'year', '9']);
+  const hidden = learning.unit(book, 'epub:0', ordinary.id).audio.timings.filter((word) => word.start === null);
+  assert.deepEqual(hidden.map((word) => word.from), [citation.indexOf('12')]);
 });

@@ -41,7 +41,7 @@ test('EPUB section selection opens passage exclusions and saves cleanup for the 
     assert.equal(url.pathname, '/api/books/epub/epub-narration');
     if (options.method === 'PUT') {
       submitted = JSON.parse(options.body);
-      selection = { sectionKeys: submitted.sectionKeys, cleanup: submitted.cleanup,
+      selection = { sectionKeys: submitted.sectionKeys, cleanup: submitted.cleanup, patterns: submitted.patterns,
         exclusions: submitted.exclusions.map((range) => ({ ...range, preview: content[range.key].slice(range.from, range.to) })) };
     }
     const key = url.searchParams.get('key') || sections[0].key;
@@ -62,6 +62,23 @@ test('EPUB section selection opens passage exclusions and saves cleanup for the 
   included.dispatchEvent(new dom.window.Event('change'));
   await until(() => !text.disabled);
   assert.deepEqual(Array.from(section.options, (option) => option.value), ['first', 'second']);
+  assert.equal(preview.hidden, true);
+  const field = form.querySelector('.exclusion-patterns textarea');
+  numbers.click();
+  const preset = form.querySelector('.number-rules input[value="[number]"]');
+  preset.click();
+  assert.equal(field.value, '[number]');
+  assert.equal(numbers.getAttribute('aria-pressed'), 'false');
+  assert.equal(numbers.disabled, true);
+  field.value += '\n(number)\nPage number';
+  field.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(form.querySelector('.number-rules input[value="(number)"]').checked, true);
+  preset.click();
+  assert.equal(field.value, '(number)\nPage number');
+  field.value = '[number]';
+  field.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(preview.hidden, false);
+  preset.click();
   assert.equal(preview.hidden, true);
   text.setSelectionRange(0, 3);
   text.dispatchEvent(new dom.window.Event('select'));
@@ -175,7 +192,18 @@ test('PDF review preserves text and undo history while the arrow keys turn pages
   await until(() => !text.disabled && form.elements.page.value === '2');
   assert.equal(press(preview, 'ArrowRight'), true, 'the shortcut stops at the last page');
   assert.equal(undo.disabled, true);
-  input('第二頁。');
+  input('第二頁。★12 [12] (34)');
+  form.querySelector('.number-rules input[value="[number]"]').click();
+  form.querySelector('#pdf-review-remove-symbols').click();
+  assert.equal(form.querySelector('#pdf-pattern-preview p').textContent, '第二頁。12 (34)');
+  assert.equal(form.querySelector('.exclusion-patterns .pattern-count span').textContent, '1');
+  assert.equal(text.value, '第二頁。12 [12] (34)');
+  const outside = form.querySelector('.number-rules input[value="outside(number)"]');
+  outside.click();
+  assert.equal(form.querySelector('#pdf-pattern-preview p').textContent, '第二頁。 (34)');
+  assert.deepEqual([...form.querySelectorAll('.pattern-samples del')].map((el) => el.textContent), ['12', '[12]']);
+  assert.equal(form.querySelector('#pdf-review-remove-numerals').disabled, true);
+  outside.click();
   assert.equal(press(preview, 'ArrowLeft'), false);
   await until(() => !text.disabled && form.elements.page.value === '1');
   shortcut(true);
@@ -198,7 +226,8 @@ test('PDF review preserves text and undo history while the arrow keys turn pages
   form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await until(() => !document.querySelector('#pdf-review-dialog').open);
   assert.equal(press(preview, 'ArrowRight'), true);
-  assert.deepEqual(saved.edits.sort((a, b) => a.page - b.page), [{ page: 1, text: cleaned + '們' }, { page: 2, text: '第二頁。' }]);
+  assert.deepEqual(saved.edits.sort((a, b) => a.page - b.page), [{ page: 1, text: cleaned + '們' }, { page: 2, text: '第二頁。12 [12] (34)' }]);
+  assert.deepEqual(saved.patterns, ['[number]']);
 });
 
 test('Analysis & audio shows the saved summary and file size before details arrive', async (t) => {

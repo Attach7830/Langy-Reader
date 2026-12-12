@@ -1,3 +1,4 @@
+import { maskMatches } from '../shared/exclusion-patterns.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -69,7 +70,9 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
     const words = sections.flatMap((section) => {
       const data = parts.get(section.key);
       if (recording.textSelection && !data) return [];
-      return textWords(section.text, book.language).filter((word) => includesWord(data?.ranges, word) && narrationWord(word.word, data?.cleanup))
+      const spoken = data?.part.textMasks ? maskMatches(section.text, JSON.parse(data.part.textMasks)) : section.text;
+      return textWords(section.text, book.language).filter((word) => includesWord(data?.ranges, word)
+        && narrationWord(spoken.slice(word.from, word.to), data?.cleanup))
         .map((word) => ({ ...word, key: section.key }));
     });
     if (!words.length || words.length > 500000) throw new RequestError(422, 'Rescanning supports books with up to 500,000 selectable words.');
@@ -119,7 +122,7 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
           end: (timings[index].end - segment.start) / segment.scale } : null);
         const local = synchronizeChunk(indices.map((index) => data.words[index]), stamps, part.duration);
         // Keep untimed words in the canonical sequence for reader highlighting.
-        const replacements = part.textRanges || part.textCleanup ? new Map(local.map((word) => [word.from, word])) : null;
+        const replacements = part.textRanges || part.textCleanup || part.textMasks ? new Map(local.map((word) => [word.from, word])) : null;
         const complete = replacements ? JSON.parse(part.timings).map((word) => replacements.get(word.from) || word) : local;
         db.prepare('UPDATE audio SET timings=? WHERE id=?').run(JSON.stringify(complete), part.id);
         for (const marker of markers.filter((item) => item.key === segment.key && item.from > 0)) {

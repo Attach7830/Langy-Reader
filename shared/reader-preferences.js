@@ -8,7 +8,7 @@ export const defaults = {
   uiLanguage: 'en', nativeLanguage: '', cacheAI: true, cacheCovers: true,
   progressSyncEnabled: true, syncDeviceName: 'Langy browser',
   keys: { previous: 'ArrowLeft', next: 'ArrowRight', alternate: 'Space', fullscreen: 'f', summary: 's', playback: 'p', audioToolbar: 'a', pinyin: 'y', returnLocation: 'b', rewindAudio: '[', forwardAudio: ']', bookmarks: 'm', bookmarkSelection: 'k', explainSelection: 'e' },
-  autoHideDocks: false,
+  autoHideDocks: false, fillScreenBackground: true,
   tapToTurn: true, swipeToTurn: true, tapCenterFullscreen: true,
   doubleTapToTurn: true,
   immersionMode: false, quietLibrary: true, showSharedBooks: true, libraryLayout: 'auto', libraryFormat: '', coversOnly: false, processDismissMinutes: 0,

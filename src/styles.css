@@ -469,6 +469,16 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 .epub-narration-dialog select[multiple] option { padding: 5px 6px; }
 .epub-narration-cleanup { min-width: 0; margin: 0; padding: 0; border: 0; }
 .epub-narration-cleanup legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 650; }
+.exclusion-patterns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 10px; min-width: 0; }
+.exclusion-patterns textarea { width: 100%; min-width: 0; resize: vertical; color: var(--ink); background: var(--raised); border: 1px solid var(--border); border-radius: 7px; padding: 7px 10px; font: 14px/1.4 monospace; }
+.exclusion-patterns .field-note { margin: 0; }
+.number-rules { min-width: 0; margin: 0; border: 1px solid var(--border); border-radius: 9px; padding: 3px 12px 7px; }
+.number-rules legend { font-size: 14px; font-weight: 650; padding: 0 4px; margin: 0; }
+.number-rules label { min-height: 36px; cursor: pointer; }
+.number-rules input { margin: 0; width: 16px; height: 16px; flex: none; }
+.number-rules code { margin-left: auto; color: var(--muted); }
+.pattern-samples { display: flex; gap: 5px; flex-wrap: wrap; }
+.pattern-samples del { background: var(--well); padding: 3px 7px; border-radius: 5px; font-size: 13px; overflow-wrap: anywhere; }
 .epub-narration-cleanup [aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); }
 .epub-narration-cleanup details { margin-top: 8px; }
 .epub-narration-cleanup summary { cursor: pointer; font-size: 13px; }
@@ -599,6 +609,13 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
 .auto-hide-docks.docks-hidden .reader-dock-edge { z-index: 3; touch-action: manipulation; height: 24px; display: block; position: absolute; inset-inline: 0; }
 .reader-dock-edge.top-edge { top: 0; }
 .reader-dock-edge.bottom-edge { bottom: 0; }
+:root[data-reader-edge], :root[data-reader-edge] body, :root[data-reader-edge] .reader-stage { background: var(--surface); }
+:root[data-reader-edge] .reader-screen {
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+:root[data-reader-edge] .reader-dock-edge.top-edge { top: env(safe-area-inset-top, 0px); }
+:root[data-reader-edge] .reader-dock-edge.bottom-edge { bottom: env(safe-area-inset-bottom, 0px); }
+:root[data-reader-edge] .pdf-sheet { box-shadow: none; }
 .narration-transport { display: flex; align-items: center; justify-content: center; gap: 7px; }
 .podcast-info { min-width: 0; display: grid; gap: 2px; }
 .podcast-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }

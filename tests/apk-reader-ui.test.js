@@ -124,6 +124,10 @@ test('Android settings keep server controls available without a title bar, while
   const port = { postMessage: (value) => messages.push(value), close: () => { closed = true; } };
   dom.window.dispatchEvent(new dom.window.MessageEvent('message', { data: 'wrong', ports: [port] })); assert.deepEqual(messages, []);
   dom.window.dispatchEvent(new dom.window.MessageEvent('message', { data: '__LANGY_FULLSCREEN_TOKEN__', ports: [port] })); assert.deepEqual(messages, ['exit']);
+  const root = dom.window.document.documentElement;
+  root.dataset.readerEdge = '#f7ead1'; await delay(0); assert.equal(messages.at(-1), 'edge:#f7ead1');
+  root.dataset.readerEdge = '#08090b'; await delay(0); assert.equal(messages.at(-1), 'edge:#08090b');
+  delete root.dataset.readerEdge; await delay(0); assert.equal(messages.at(-1), 'edge:default');
   const controls = dom.window.document.querySelector('[data-settings-panel="devices"] #android-app-controls');
   assert.ok(controls);
   const edges = dom.window.document.querySelector('#android-reader-edges');

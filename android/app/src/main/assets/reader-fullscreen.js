@@ -1,9 +1,14 @@
 (() => {
   window.__langyFullscreenCleanup?.();
-  let port, previous, controls, edges;
+  let port, previous, controls, edges, edgeColor = '';
   const token = '__LANGY_FULLSCREEN_TOKEN__';
   function sync() {
     if (!port) return;
+    const color = document.documentElement.dataset.readerEdge || '';
+    if (color !== edgeColor) {
+      edgeColor = color;
+      port.postMessage('edge:' + (/^#[0-9a-f]{6}$/i.test(color) ? color : 'default'));
+    }
     const state = document.fullscreenElement || document.documentElement.classList.contains('focus-mode') ? 'enter' : 'exit';
     if (previous !== state) { previous = state; port.postMessage(state); }
   }
@@ -41,7 +46,7 @@
       }
       settings.append(controls);
     }
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-reader-edge'] });
     document.addEventListener('fullscreenchange', sync);
     sync();
     window.dispatchEvent(new Event('langy-native-media-ready'));

@@ -1,3 +1,4 @@
+import { maskMatches } from '../shared/exclusion-patterns.js';
 import { cleanupPatterns } from '../shared/text-cleanup.js';
 import { languageChunks } from './book-text.js';
 
@@ -57,7 +58,8 @@ function compact(source, pattern) {
   };
 }
 
-export function* selectedTextParts(section, fallback, { ranges = null, cleanup = [] } = {}) {
+export function* selectedTextParts(section, fallback, { ranges = null, cleanup = [], masks } = {}) {
+  if (masks?.length) section = { ...section, text: maskMatches(section.text, masks) };
   if (!ranges && !cleanup.length) { yield section; return; }
   const pattern = cleanup.length && new RegExp(cleanup.map((kind) => cleanupPatterns[kind].source).join('|'), 'gu');
   const original = languageChunks(section, Math.max(1, section.text.length), fallback);

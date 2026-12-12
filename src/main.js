@@ -9,6 +9,7 @@ import '@fontsource/spectral/latin-400.css';
 import '@fontsource/noto-sans-sc/400.css';
 import '@fontsource/noto-sans-tc/400.css';
 import './styles.css';
+import { readerBackground } from './reader-background.js';
 import { readerDocks } from './reader-docks.js';
 import { $, $$, api, bookFormatLabel, drawIcons, element, message, toast } from './ui.js';
 import { libraryScreen } from './ui-library.js';
@@ -54,6 +55,7 @@ const readerScreen = $('#reader-screen');
 const safeMode = accountSession()?.user?.safeMode === true;
 const processLauncher = $('#open-process-queue');
 const setDockAutoHide = readerDocks(readerScreen);
+const fillBackground = readerBackground(readerScreen);
 const summaryPanel = $('#summary-panel');
 const summaryBody = $('#summary-body');
 const summaryButton = $('#generate-summary');
@@ -150,7 +152,7 @@ const audio = narration({
     audio.apply();
   },
 });
-const audioPeek = temporaryControls({ changed(visible) { temporaryAudioVisible = visible; audio.apply(); syncFullscreen(); } });
+const audioPeek = temporaryControls({ changed(visible, idle) { temporaryAudioVisible = visible; audio.apply(); syncFullscreen(idle); } });
 const audioToolbarGestures = pageNavigation({ host: $('#narration-player'),
   enabled: () => Boolean(activeBook && renderer && !$('#narration-player').hidden && !document.querySelector('dialog[open]')),
   canSwipe: () => false, canDoubleTap: () => false, turn() {},
@@ -249,6 +251,7 @@ function applyAppearance() {
   document.documentElement.dataset.immersion = String(settings.immersionMode);
   $('#immersion-toggle').setAttribute('aria-pressed', String(settings.immersionMode));
   updateAppearance(settings);
+  fillBackground(settings.fillScreenBackground);
   pinyinButton.refresh();
   $('#word-mode-label').textContent = settings.mode === 'translation'
     ? `${languageName(outputPreferences().translationLanguage)} translation` : modes[settings.mode];
@@ -352,6 +355,7 @@ function showScreen(screen) {
     if (link.hash === `#${screen}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
   readerScreen.hidden = screen !== 'reader';
+  fillBackground(settings.fillScreenBackground);
   $('#library-screen').hidden = screen !== 'library';
   $('#about-screen').hidden = screen !== 'about';
   $('#howto-screen').hidden = screen !== 'howto';
@@ -568,13 +572,13 @@ async function generateSummary() {
   }
 }
 
-function syncFullscreen() {
+function syncFullscreen(alreadyIdle = false) {
   const fullscreen = Boolean(document.fullscreenElement) || fallbackFullscreen;
   document.documentElement.classList.toggle('focus-mode', fallbackFullscreen);
   $('#fullscreen').setAttribute('aria-pressed', String(fullscreen));
   $('#fullscreen').setAttribute('aria-label', fullscreen ? 'Exit full screen' : 'Full screen');
   $('#fullscreen').title = fullscreen ? 'Exit full screen' : 'Full screen';
-  setDockAutoHide(Boolean(activeBook && fullscreen && settings.autoHideDocks && !hasReturnLocation && !temporaryAudioVisible));
+  setDockAutoHide(Boolean(activeBook && fullscreen && settings.autoHideDocks && !hasReturnLocation && !temporaryAudioVisible), alreadyIdle === true);
 }
 
 async function toggleFullscreen() {
