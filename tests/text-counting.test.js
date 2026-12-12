@@ -69,6 +69,7 @@ test('an OCR revision reindexes the same PDF and ignores an older analysis finis
   learning.ensure(book); await until(() => oldStarted);
   const output = join(library.uploads, 'ocr.pdf'); await writeFile(output, '%PDF-1.4\nsearchable\n%%EOF');
   await library.replacePDF(book.id, { path: output }, { revision: 'ocr-new', expectedRevision: '' }); const updated = library.getBook(book.id);
+  assert.equal(library.snapshot().books.find((entry) => entry.id === book.id).bytes, (await readFile(library.filePath(updated))).length);
   learning.ensure(updated); release();
   await until(() => learning.info(updated).state === 'ready');
   assert.equal(db.prepare('SELECT contentRevision FROM analyses WHERE book=?').get(book.id).contentRevision, 'ocr-new');

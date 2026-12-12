@@ -36,6 +36,7 @@ export function bookNarration({ db, folder, library, demo, previewAudio = false,
   const sections = (book) => db.prepare(`SELECT key,title,digest,markers,${columns.has('languages') ? 'languages' : "'[]' AS languages"},
     ${columns.has('pdfSourceText') ? 'pdfSourceText IS NOT NULL' : '0'} AS reviewed,length(trim(text)) AS characters,
     has_spoken_text(text) AS narratable FROM chapters WHERE book=? ORDER BY ordinal`).all(book.id);
+  const currentDigest = (book) => digest(db.prepare('SELECT key,digest,markers FROM chapters WHERE book=? ORDER BY ordinal').all(book.id));
   const newest = (book) => db.prepare("SELECT * FROM book_audio WHERE book=? AND kind='generated' ORDER BY created DESC,rowid DESC LIMIT 1").get(book.id);
 
   function publicRecording(row, { textEdition = false } = {}) {
@@ -66,8 +67,7 @@ export function bookNarration({ db, folder, library, demo, previewAudio = false,
   function status(book, selected, options) {
     const latest = () => db.prepare('SELECT * FROM book_audio WHERE book=? ORDER BY created DESC,rowid DESC LIMIT 1').get(book.id);
     const row = selected ? db.prepare("SELECT * FROM book_audio WHERE book=? AND id=? AND state='ready'").get(book.id, selected) || latest() : latest();
-    const current = sections(book);
-    return { connected: Boolean(configuration().baseUrl), previewAudio, audio: publicRecording(row && row.digest === digest(current) ? row : null, options) };
+    return { connected: Boolean(configuration().baseUrl), previewAudio, audio: publicRecording(row && row.digest === currentDigest(book) ? row : null, options) };
   }
 
   function queue(book, replace = false) {

@@ -96,6 +96,15 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
 
   const full = await ready(learning.queueBook(book).id);
   assert.equal(full.segments.length, passages.length);
+  const before = analyzedText.length;
+  for (let visit = 0; visit < 2; visit++) {
+    const details = learning.chapters(book);
+    assert.equal(details.analysis.state, 'ready');
+    assert.ok(details.chapters.every((chapter) => !('audio' in chapter)));
+    assert.equal(details.narration.audio.id, full.id);
+  }
+  assert.ok(learning.unit(book, full.segments[0].key, full.id).audio.timings.length);
+  assert.equal(analyzedText.length, before);
   const legacy = learning.saveEpubAudioText(book, {
     revision: initial.revision,
     start: { key: 'epub:1', offset: passages[1].indexOf('Keep') + 2 },

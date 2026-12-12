@@ -448,14 +448,18 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
 
   function chapters(book, options) {
     const analysis = info(book, options);
-    const selection = indexed(book) ? selectionForAnalysis(book) : null;
+    // The dialog needs counts and availability. Playback loads word timings via unit().
+    const rows = db.prepare(`SELECT key,title,digest,metrics,coalesce(json_array_length(lemmas),0) AS lemmaCount,
+      length(trim(text)) AS characters,has_spoken_text(text) AS narratable FROM chapters WHERE book=? ORDER BY ordinal`).all(book.id);
+    const selection = indexed(book) ? narrationSelection.forBook(book, rows, { reportOutdated: true }) : null;
     return {
       analysis,
       narration: narration(book), rescanAvailable: !demo,
-      chapters: db.prepare('SELECT key, title, lemmas,metrics, length(trim(text)) AS characters,has_spoken_text(text) AS spoken FROM chapters WHERE book=? ORDER BY ordinal').all(book.id)
-        .filter(({ key }) => !selection || selection.included.has(key))
-        .map(({ lemmas, spoken, metrics, ...row }) => ({ ...row, vocabulary: metrics ? JSON.parse(metrics) : null, narratable: Boolean(spoken) && (!demo || row.characters <= 20000),
-          lemmaCount: JSON.parse(lemmas || '[]').length, audio: publicAudio(audioRow(book, row.key)) })),
+      chapters: rows.filter(({ key }) => !selection || selection.included.has(key))
+        .map(({ key, title, characters, lemmaCount, metrics, narratable }) => ({
+          key, title, characters, lemmaCount, vocabulary: metrics ? JSON.parse(metrics) : null,
+          narratable: Boolean(narratable) && (!demo || characters <= 20000),
+        })),
     };
   }
 

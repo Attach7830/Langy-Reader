@@ -18,6 +18,7 @@ test('interface language switches independently, retains select values, and neve
   const button = document.createElement('button'); button.textContent = 'Save offline'; document.body.append(button); await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(button.textContent, '保存以供离线阅读');
   setInterfaceLanguage('en'); assert.equal(document.querySelector('h1').textContent, 'Your library'); assert.equal(button.textContent, 'Save offline');
+  assert.equal(translateUI('File size', 'es'), 'Tamaño del archivo');
   assert.equal(translateUI('Podcast mode', 'pt'), 'Modo podcast');
 });
 test('L1 removes native-language book metrics without mutating analysis or changing literal word counts', () => {
