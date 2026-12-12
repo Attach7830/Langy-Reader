@@ -6,7 +6,7 @@ for (const weight of ['Regular','Bold']) {
   GlobalFonts.registerFromPath(fileURLToPath(new URL(file,import.meta.url)), 'Langy'+weight);
 }
 
-export async function yearPoster({year,days,books,longest,months,ranks}) {
+export async function yearPoster({year,previewDate,days,books,longest,months,ranks}) {
   const canvas = createCanvas(1080,1440), ctx=canvas.getContext('2d');
   const ink='#103e35', paper='#fff5da', lime='#dcff73', coral='#ff976c', mint='#85dcb9';
   function rect(x,y,w,h,color) { ctx.fillStyle=color; ctx.fillRect(x,y,w,h); }
@@ -52,7 +52,7 @@ export async function yearPoster({year,days,books,longest,months,ranks}) {
     type(label,x+2,953,32,ink,282);
   }
   type('Days I read',64,1091,48);
-  const names='Dec Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov'.split(' ');
+  const names='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
   const peak=Math.max(...months,1);
   for (const [i,count] of months.entries()) {
     const x=68+i*80, h=116*count/peak;
@@ -60,7 +60,9 @@ export async function yearPoster({year,days,books,longest,months,ranks}) {
     if (count) type(count,x+9,1256-h,25,paper);
     type(names[i],x,1317,24,paper);
   }
-  type('DEC 1, '+(year-1)+'   /   NOV 30, '+year,66,1391,25,mint);
+  const endDay = previewDate ? Number(previewDate.slice(-2)) : 31;
+  const range = 'JAN 1 – DEC '+endDay+', '+year;
+  type(previewDate ? 'PREVIEW   /   '+range : range,66,1391,25,mint,720);
   type(ranks.length+' '+(ranks.length===1?'language':'languages'),816,1391,25,mint,200);
   return canvas.encode('png');
 }

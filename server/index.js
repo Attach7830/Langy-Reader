@@ -401,11 +401,12 @@ app.put('/api/proficiency', (req,res)=>res.json(proficiency.save(req.body ?? {},
 app.get('/api/proficiency/reviews', async (req,res) => {
   res.set('Cache-Control','private, no-store').json(await reviews.archive(req.visitor,req.query.zone));
 });
-app.get('/api/proficiency/reviews/:year.png', (req,res) => {
+app.get('/api/proficiency/reviews/:year.png', async (req,res) => {
   const year = req.params.year;
-  const image = /^[0-9]{4}$/u.test(year) && reviews.image(req.visitor, Number(year));
+  const image = /^[0-9]{4}$/u.test(year) && await reviews.image(req.visitor, Number(year));
   if (!image) throw new RequestError(404,'This reading review is unavailable.');
-  res.set('Cache-Control','private, no-store').type('png').set('Content-Disposition',`inline; filename="Langy-${year}-Year-in-Review.png"`).send(Buffer.from(image));
+  const suffix = image.previewDate ? '-Preview-' + image.previewDate : '';
+  res.set('Cache-Control','private, no-store').type('png').set('Content-Disposition',`inline; filename="Langy-${year}-Year-in-Review${suffix}.png"`).send(Buffer.from(image.png));
 });
 app.get('/api/reading-time', (req, res) => res.json(readingTime.summary(readingAccount(req.visitor))));
 app.post('/api/books/:id/reading-time', (req, res) => {

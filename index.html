@@ -84,7 +84,7 @@
         </div>
         <button class="button primary" id="import-book" data-full-access type="button"><i data-lucide="plus"></i><span>Import book</span></button>
       </div>
-      <button id="review-feature" type="button" hidden><strong id="review-feature-title"></strong><span>See your reading year →</span></button>
+      <button id="review-feature" type="button" hidden><strong id="review-feature-title"></strong><span>See your early preview →</span></button>
       <p class="field-note" data-safe-mode-notice hidden>Safe mode is on. You can read and listen to the books you have access to, and save your bookmarks and progress.</p>
       <div class="library-view-actions"><label id="shared-books-control" class="checkbox-row shared-books-toggle" hidden><input id="show-shared-books" type="checkbox" checked> Show shared books</label><button id="open-reading-history" class="button quiet small" type="button">Reading history</button><button id="library-details-toggle" class="button quiet small" type="button" aria-pressed="false">Show reading details</button></div>
       <details class="library-view-options"><summary class="button quiet small">View</summary><div class="form-stack"><label class="field">Library layout<select id="library-layout"><option value="auto">Automatic</option><option value="1">1 column</option><option value="2">2 columns</option><option value="3">3 columns</option><option value="4">4 columns</option><option value="list">List</option></select></label><label class="checkbox-row library-sidebar-option"><input id="library-show-sidebar" type="checkbox" aria-controls="library-rail" checked> Show sidebar</label><label class="checkbox-row"><input id="library-covers-only" type="checkbox"> Covers only</label></div></details>
@@ -455,6 +455,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     <header class="modal-header"><h2 id="review-heading">Year in Review</h2><button type="button" class="icon-button" data-close aria-label="Close review"><i data-lucide="x"></i></button></header>
     <div class="modal-body form-stack">
       <div class="button-row"><select aria-label="Review year" id="review-year" hidden></select><a class="button primary" id="review-download" download hidden>Download PNG</a></div>
+      <p id="review-early" class="field-note" hidden>Early access includes reading since January 1. Reopen the preview for updated totals. Your final PNG is saved on January 1 of next year.</p>
       <p id="review-note" role="status"></p><img id="review-preview" hidden alt="">
     </div>
   </dialog>

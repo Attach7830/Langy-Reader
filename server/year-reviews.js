@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
-import { dayKey, activityIn } from '../shared/profile-calendar.js';
+import { dayKey, activityIn, periodBounds } from '../shared/profile-calendar.js';
 
-export function reviewStats(year, languages) {
-  const start = (year-1)+'-12-01', end = year+'-12-01';
+export function reviewStats(year, languages, previewDate = null) {
+  const start = year+'-01-01';
+  const end = previewDate ? periodBounds('day',previewDate).end : (year+1)+'-01-01';
   const days = new Set(), books = new Set(), months = Array(12).fill(0);
   const ranks = [];
   for (const {language,activity} of languages) {
@@ -22,19 +24,26 @@ export function reviewStats(year, languages) {
     streak = time-previous===86400000 ? streak+1 : 1;
     previous=time;
     longest=Math.max(longest,streak);
-    months[Number(date.slice(5,7))%12]++;
+    months[Number(date.slice(5,7))-1]++;
   }
-  return {year,days:days.size,books:books.size,longest,months,ranks};
+  return {year,previewDate,days:days.size,books:books.size,longest,months,ranks};
 }
 
 export function openReviews(dir,{account,visitors,activity,now=Date.now,automatic=true,render, demo=false}) {
   const db = new DatabaseSync(join(dir,'year-reviews.sqlite'));
   db.exec(`PRAGMA journal_mode=WAL;
-    CREATE TABLE IF NOT EXISTS calendars(owner TEXT PRIMARY KEY, zone TEXT NOT NULL, firstYear INTEGER NOT NULL) STRICT;
-    CREATE TABLE IF NOT EXISTS reviews(owner TEXT NOT NULL, year INTEGER NOT NULL, png BLOB NOT NULL,
-      PRIMARY KEY(owner,year)) STRICT, WITHOUT ROWID;`);
+    CREATE TABLE IF NOT EXISTS calendars(owner TEXT PRIMARY KEY, zone TEXT NOT NULL, firstYear INTEGER NOT NULL) STRICT;`);
+  // Existing releases stored December-to-November posters. Keep those originals
+  // intact and build calendar-year editions from the account's dated activity.
+  db.exec(`CREATE TABLE IF NOT EXISTS calendar_reviews(
+    owner TEXT NOT NULL, year INTEGER NOT NULL, previewDate TEXT, fingerprint TEXT, png BLOB NOT NULL,
+    PRIMARY KEY(owner,year)) STRICT, WITHOUT ROWID;`);
   const pending=new Map();
-  const list=db.prepare('SELECT year FROM reviews WHERE owner=? ORDER BY year DESC');
+  const list=db.prepare('SELECT year,previewDate,fingerprint FROM calendar_reviews WHERE owner=? ORDER BY year DESC');
+  const save=db.prepare(`INSERT INTO calendar_reviews(owner,year,previewDate,fingerprint,png) VALUES(?,?,?,?,?)
+    ON CONFLICT(owner,year) DO UPDATE SET previewDate=excluded.previewDate, fingerprint=excluded.fingerprint, png=excluded.png
+    WHERE calendar_reviews.previewDate IS NOT NULL`);
+  const read=db.prepare('SELECT png,previewDate FROM calendar_reviews WHERE owner=? AND year=?');
   const zoneFor = visitor => db.prepare('SELECT zone FROM calendars WHERE owner=?').get(account(visitor).id)?.zone || 'UTC';
   function calendar(owner,zone) {
     const last=db.prepare('SELECT * FROM calendars WHERE owner=?').get(owner);
@@ -43,34 +52,47 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
     const dateOf=dayKey(zone), today=dateOf(now()), year=Number(today.slice(0,4));
     const firstYear=last?.firstYear || year;
     if (last?.zone!==zone) db.prepare('INSERT INTO calendars VALUES (?,?,?) ON CONFLICT(owner) DO UPDATE SET zone=excluded.zone').run(owner,zone,firstYear);
-    return {dateOf,firstYear,year,december:today.slice(5,7)==='12'};
+    return {dateOf,firstYear,year,today,december:today.slice(5,7)==='12'};
   }
-  async function archive(visitor,zone) {
+  async function archive(visitor,zone,requestedYear) {
     if (demo) return {years:[],featured:null};
     const owner=account(visitor).id;
-    const {dateOf,firstYear,year,december}=calendar(owner,zone);
-    const completed=new Set(list.all(owner).map(row=>row.year));
+    const {dateOf,firstYear,year,today,december}=calendar(owner,zone);
+    const saved=new Map(list.all(owner).map(row=>[row.year,row]));
+    const years=[];
     let history;
     for (let y=firstYear;y<year+Number(december);y++) {
-      if (completed.has(y)) continue;
-      const key=owner+'/'+y;
+      years.unshift(y);
+      const existing=saved.get(y);
+      // A null preview date means all of December 31 has elapsed. Never
+      // recalculate that edition, even after a book or its progress is deleted.
+      if (existing?.previewDate===null) continue;
+      const previewDate=y===year ? today : null;
+      if (existing?.previewDate===previewDate && requestedYear!==y) continue;
+      const key=owner+'/'+y+'/'+(previewDate || 'final');
       if (!pending.has(key)) {
         const create=async()=>{
           history ??= activity(visitor,dateOf);
+          const stats=reviewStats(y,history,previewDate);
+          const fingerprint=previewDate ? createHash('sha256').update(JSON.stringify(stats)).digest('hex') : null;
+          if (previewDate && existing?.fingerprint===fingerprint) return;
           const draw=render || (await import('./year-poster.js')).yearPoster;
-          const png=await draw(reviewStats(y,history));
-          db.prepare('INSERT OR IGNORE INTO reviews VALUES(?,?,?)').run(owner,y,png);
+          const png=await draw(stats);
+          save.run(owner,y,previewDate,fingerprint,png);
         };
         pending.set(key,create().finally(()=>pending.delete(key)));
       }
       await pending.get(key);
     }
-    const years=list.all(owner).map(row=>row.year);
-    return {years,featured:december && years.includes(year) ? year : null};
+    return {years,featured:december ? year : null};
   }
-  function image(visitor,year) {
+  async function image(visitor,year) {
     if (demo) return;
-    return db.prepare('SELECT png FROM reviews WHERE owner=? AND year=?').get(account(visitor).id,year)?.png;
+    // Recheck activity when the reader actually opens or downloads a preview.
+    // Ordinary library loads and periodic sweeps reuse the day's saved image.
+    const {years}=await archive(visitor,undefined,year);
+    if (!years.includes(year)) return;
+    return read.get(account(visitor).id,year);
   }
   let running=false;
   async function tick() {
@@ -84,8 +106,7 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
       }
     } finally { running=false; }
   }
-  // The first sweep catches up after downtime. Only the small calendar index
-  // is consulted for accounts that already have their complete collection.
+  // Catch up after downtime, including a missed January 1 rollover.
   const timer=automatic && !demo ? setInterval(tick,15*60000).unref() : null;
   if (timer) setImmediate(tick);
   return {archive,image,tick,zoneFor,close() { clearInterval(timer); db.close(); }};
