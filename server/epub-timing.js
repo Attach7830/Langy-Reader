@@ -62,7 +62,7 @@ function normalizePoints(value) {
   return points.sort((a, b) => a.from - b.from);
 }
 
-export function epubAudioTiming(db, currentRecording) {
+export function epubAudioTiming(db, currentRecording, currentDigest) {
   db.exec(`CREATE TABLE IF NOT EXISTS epub_audio_timing (
     recording TEXT NOT NULL REFERENCES book_audio(id) ON DELETE CASCADE,
     key TEXT NOT NULL, textHash TEXT NOT NULL, points TEXT NOT NULL,
@@ -78,12 +78,15 @@ export function epubAudioTiming(db, currentRecording) {
     const recording = currentRecording(book, id);
     const sections = JSON.parse(recording.segments).filter(({ key, start, end, scale }) =>
       /^epub:\d+$/u.test(key) && Number.isFinite(start) && Number.isFinite(end) && end > start && Number.isFinite(scale) && scale > 0);
-    const segment = key === undefined ? sections[0] : sections.find((part) => part.key === key);
-    if (!segment) throw new RequestError(422, 'Choose a section included in this recording.');
-    const source = wordData.get(book.id, segment.key, segment.textHash, segment.audioId);
-    const timings = JSON.parse(source?.timings || '[]');
-    if (!timings.some(timed)) throw new RequestError(409, 'Sync this section with the audiobook first.');
-    return { recording, sections, segment, timings, text: source.text };
+    const candidates = key === undefined ? sections : sections.filter((part) => part.key === key);
+    if (!candidates.length) throw new RequestError(422, 'Choose a section included in this recording.');
+    for (const segment of candidates) {
+      const source = wordData.get(book.id, segment.key, segment.textHash, segment.audioId);
+      const timings = JSON.parse(source?.timings || '[]');
+      if (timings.some(timed)) return { recording, sections, segment, timings, text: source.text };
+    }
+    throw new RequestError(409, key === undefined ? 'This recording has no word timings. Run a rescan in Analysis & audio.'
+      : 'No word timings for this section. Choose another section or rescan the recording.');
   }
 
   function readTimings(segment, timings, points) {
@@ -110,6 +113,15 @@ export function epubAudioTiming(db, currentRecording) {
 
   return {
     get,
+    list(book) {
+      // A newer failed or pending job must not hide an older usable recording.
+      const rows = db.prepare(`SELECT id,kind,name,created,duration,state,digest,json_array_length(segments) AS parts
+        FROM book_audio WHERE book=? AND state IN ('ready','queued','assembling') ORDER BY created DESC,rowid DESC`).all(book.id);
+      const digest = currentDigest(book);
+      const recordings = rows.filter(row => row.state === 'ready' && row.digest === digest && row.parts && row.duration > 0)
+        .map(({ id, name, kind, created, duration }) => ({ id, name, kind, created, duration }));
+      return { recordings, pending: rows.some(row => row.state !== 'ready'), hasAudio: rows.some(row => row.state === 'ready') };
+    },
     apply(id, segment, timings) {
       return readTimings(segment, timings, pointsFor(id, segment)).timings;
     },

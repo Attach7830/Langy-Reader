@@ -1,3 +1,4 @@
+import { adjustEpubTiming } from '../src/epub-timing.js';
 import { proficiencyPage } from '../src/proficiency.js';
 import { kavitaConnection } from '../src/kavita.js';
 import test from 'node:test';
@@ -1020,4 +1021,69 @@ test('multiple files upload one at a time, support stopping and resume without d
   $('#book-submit').click();
   await until(() => !$('#book-dialog').open);
   assert.deepEqual(uploads, ['1.pdf', '2.pdf']);
+});
+
+test('EPUB timing discovers existing recordings, captures the tapped word and undoes a saved correction', async (t) => {
+  const dom = await browser(t);
+  const field = (name) => document.querySelector('#epub-timing-' + name);
+  const audio = field('audio'), changes = [];
+  let paused = true, saved = 0;
+  const event = name => new dom.window.Event(name, { bubbles: true });
+  Object.defineProperties(audio, { duration: { value: 100 }, readyState: { value: 1 }, paused: { get: () => paused } });
+  audio.pause = () => { paused = true; audio.dispatchEvent(event('pause')); };
+  audio.play = async () => { paused = false; audio.dispatchEvent(event('play')); };
+  audio.load = () => {};
+  const data = { revision: 1, url: '/audio/ready', sections: [{ key: 'epub:2', title: 'Two' }],
+    section: { key: 'epub:2', start: 40, end: 50, text: 'El sol, y la luna.', points: [], words: [[0,2,40],[3,6,41],[13,17,45]] } };
+  globalThis.fetch = async (path, options) => {
+    if (path.endsWith('/epub-timing')) return Response.json({ recordings: [{ id: 'ready', name: 'Original', duration: 100 }, { id: 'two', name: 'Second', duration: 100 }] });
+    if (options.method === 'PUT') {
+      const body = JSON.parse(options.body);
+      changes.push({ path, ...body }); data.section.points = body.points; data.revision++;
+    }
+    return Response.json({ ...data, url: path.endsWith('two') ? '/audio/two' : data.url });
+  };
+  const ui = adjustEpubTiming({ saved() { saved++; } });
+  ui.open({ id: 'test' }, { id: 'failed', state: 'error' });
+  await until(() => !field('play').disabled);
+  audio.dispatchEvent(event('loadedmetadata'));
+  assert.equal(field('recording').value, 'ready');
+  assert.equal(audio.currentTime, 40);
+  assert.equal(field('text').textContent, data.section.text);
+  assert.equal(field('text').querySelectorAll('button').length, 3);
+  field('play').click();
+  audio.currentTime = 42;
+  const word = field('text').querySelectorAll('button')[1];
+  word.dispatchEvent(event('pointerdown')); audio.currentTime = 42.2;
+  word.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, detail: 1 }));
+  assert.equal(paused, true); assert.equal(audio.currentTime, 42);
+  document.querySelector('[data-epub-nudge="-0.1"]').click();
+  field('preview').click(); assert.equal(audio.currentTime, 40.4);
+  audio.currentTime = 43.5; audio.dispatchEvent(event('timeupdate'));
+  assert.equal(audio.currentTime, 41.9); assert.equal(paused, true);
+  field('save').click(); await until(() => saved === 1);
+  assert.deepEqual(changes[0], { path: '/api/books/test/epub-timing/ready', revision: 1, key: 'epub:2', points: [{ from: 3, time: 41.9 }] });
+  field('undo').click(); await until(() => saved === 2);
+  assert.deepEqual(changes[1].points, []); assert.equal(changes[1].revision, 2);
+  field('recording').value = 'two'; field('recording').dispatchEvent(event('change'));
+  await until(() => audio.getAttribute('src') === '/audio/two');
+  assert.equal(field('undo').disabled, true);
+  field('dialog').close();
+});
+
+test('an unsynced EPUB upload can be aligned explicitly without generating another audiobook', async (t) => {
+  await browser(t);
+  const requests = [];
+  globalThis.fetch = async (path, options) => {
+    requests.push([path, options.method || 'GET']);
+    if (options.method === 'POST') return Response.json({ state: 'queued' });
+    return Response.json({ recordings: [], uploads: [{ id: 'file', name: 'My upload', state: requests.length === 1 ? 'uploaded' : 'syncing' }] });
+  };
+  adjustEpubTiming({ saved() {} }).open({ id: 'book' });
+  await until(() => document.querySelector('#epub-timing-uploads button'));
+  assert.equal(requests.length, 1);
+  document.querySelector('#epub-timing-uploads button').click();
+  await until(() => document.querySelector('#epub-timing-status').textContent.includes('Preparing'));
+  assert.deepEqual(requests[1], ['/api/books/book/recordings/file/sync', 'POST']);
+  document.querySelector('#epub-timing-dialog').close();
 });

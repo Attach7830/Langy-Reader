@@ -31,7 +31,19 @@ export function meaningChoices(values, { label = 'meaning', state = { index: 0, 
     if (choices.length > 1 && ['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); event.stopPropagation(); cycle(event.key === 'ArrowDown' ? 1 : -1); }
     else if (event.key === 'Escape' && state.expanded) { event.preventDefault(); event.stopPropagation(); state.expanded = false; update(); toggle.focus({ preventScroll: true }); }
   });
-  if (choices.length > 1) root.append(toggle, list);
+  if (choices.length > 1) {
+    const controls = document.createElement('div');
+    controls.className = 'meaning-controls';
+    function arrow(step, symbol, title) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = symbol;
+      button.title = title; button.setAttribute('aria-label', title);
+      button.addEventListener('click', () => cycle(step));
+      return button;
+    }
+    controls.append(arrow(-1, '↑', 'Previous meaning'), toggle, arrow(1, '↓', 'Next meaning'));
+    root.append(controls, list);
+  }
   update();
   return { root, cycle, count: choices.length };
 }

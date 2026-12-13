@@ -112,9 +112,9 @@ export function bookNarration({ db, folder, library, demo, previewAudio = false,
   }
   const epubTiming = epubAudioTiming(db, (book, id) => {
     const row = readyRecording(book, id);
-    if (row.digest !== digest(sections(book))) throw new RequestError(409, 'Sync an audiobook with the current EPUB text first.');
+    if (row.digest !== currentDigest(book)) throw new RequestError(409, 'Sync an audiobook with the current EPUB text first.');
     return row;
-  });
+  }, currentDigest);
   function segment(book, key, recording) {
     return JSON.parse(readyRecording(book, recording).segments).find((part) => part.key === key);
   }

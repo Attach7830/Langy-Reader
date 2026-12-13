@@ -364,6 +364,12 @@ if (!demo) {
   };
   app.get('/api/books/:id/epub-narration', (req, res) => res.json(learning.epubAudioText(editableEpub(req), req.query.key)));
   app.put('/api/books/:id/epub-narration', (req, res) => res.json(learning.saveEpubAudioText(editableEpub(req), req.body)));
+  app.get('/api/books/:id/epub-timing', (req, res) => {
+    const book = editableEpub(req);
+    const result = learning.epubTiming.list(book);
+    if (!result.recordings.length) result.uploads = learning.recordings.list(book).map(({ id, name, state }) => ({ id, name, state }));
+    res.json(result);
+  });
   app.get('/api/books/:id/epub-timing/:recording', (req, res) => res.json(learning.epubTiming.get(editableEpub(req), req.params.recording, req.query.key)));
   app.put('/api/books/:id/epub-timing/:recording', (req, res) => res.json(learning.epubTiming.save(editableEpub(req), req.params.recording, req.body)));
   const editablePDF = (req) => {

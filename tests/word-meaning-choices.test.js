@@ -79,3 +79,27 @@ test('touch taps cycle popup cards without new requests, while scrolling, contro
   pointer('pointerleave', f.bubble); await delay(220); assert.equal(f.bubble.hidden, false, 'lifting a finger keeps the popup open');
   assert.equal(f.requests(), 1);
 });
+
+test('hover survives a slow crossing to the popup and arrow buttons cycle without a new lookup', async (t) => {
+  const f = fixture(t);
+  const move = (y) => f.root.dispatchEvent(new f.dom.window.MouseEvent('pointermove', { clientX: 10, clientY: y }));
+  f.bubble.getBoundingClientRect = () => ({ left: 5, top: 35, right: 160, bottom: 210 });
+  move(10);
+  await until(() => !f.bubble.hidden);
+  move(30); await delay(500);
+  assert.equal(f.bubble.hidden, false);
+  f.root.dispatchEvent(new f.dom.window.MouseEvent('pointerleave'));
+  f.bubble.dispatchEvent(new f.dom.window.MouseEvent('pointerenter'));
+  await delay(500);
+  assert.equal(f.bubble.hidden, false);
+  const word = () => f.bubble.querySelector('[data-word]').textContent;
+  f.bubble.querySelector('[aria-label="Previous meaning"]').click();
+  assert.equal(word(), '发');
+  f.bubble.querySelector('[aria-label="Next meaning"]').click();
+  assert.equal(word(), '卷发');
+  f.down();
+  assert.equal(word(), '卷');
+  assert.equal(f.requests(), 1);
+  f.bubble.dispatchEvent(new f.dom.window.MouseEvent('pointerleave'));
+  await until(() => f.bubble.hidden);
+});

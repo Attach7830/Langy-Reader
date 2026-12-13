@@ -670,7 +670,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     if (book?.format === 'epub' && book.canEdit !== false && !snapshot.demo) { learningDialog.close(); epubNarration.open(book); }
   });
   $('#adjust-audio-timing').addEventListener('click', () => {
-    showAudioTiming(learningBook, learningParts.result?.narration?.audio);
+    const selected = learningBook.format === 'epub' && preferences().audioRecordings?.[learningBook.id];
+    showAudioTiming(learningBook, selected ? { id: selected } : learningParts.result?.narration?.audio);
   });
 
   $('#analyze-book').addEventListener('click', async () => {

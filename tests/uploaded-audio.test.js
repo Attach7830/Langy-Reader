@@ -115,6 +115,14 @@ test('own recordings sync independently, can be selected and downloaded, reuse t
     assert.equal(rejected.state, 'error');
     assert.match(rejected.error, /Not enough/u);
     assert.equal(learning.narration(book).recordings.length, 1);
+    db.prepare("INSERT INTO book_audio(id,book,digest,options,state,parts,created) VALUES('failed',?,'other','{}','error','[]',?)").run(book.id, Date.now()+100);
+    assert.equal(learning.narration(book).audio.state, 'missing');
+    assert.deepEqual(learning.epubTiming.list(book).recordings.map(item => item.id), [second.id]);
+    assert.equal(learning.epubTiming.get(book, second.id).section.key, 'epub:0');
+    db.prepare("UPDATE audio SET timings='[]' WHERE book=? AND chapter='epub:0'").run(book.id);
+    assert.equal(learning.epubTiming.get(book, second.id).section.key, 'epub:1');
+    db.prepare("UPDATE chapters SET digest='changed' WHERE book=?").run(book.id);
+    assert.deepEqual(learning.epubTiming.list(book).recordings, []);
   } finally {
     globalThis.fetch = original;
     if (learning) await learning.remove(book.id);

@@ -53,7 +53,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
   const lemmaLabel = bubble.querySelector('[data-word-lemma]');
   const cache = new Map();
   const boundRoots = new WeakMap();
-  let active, controller, timer, interacting = false, touch;
+  let active, controller, timer, candidate, interacting = false, touch;
   const selections = new Map();
   let choosers = [], activeChooser;
   function choose(values, label, key = 'word', render) {
@@ -79,18 +79,28 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
       || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 12 || isControl(event.target) || !document.getSelection()?.isCollapsed) return;
     if (!bubble.hidden) cycle(1);
   });
-  bubble.addEventListener('pointerenter', () => { interacting = true; clearTimeout(timer); });
-  bubble.addEventListener('focusin', () => clearTimeout(timer));
+  function cancelHover() {
+    clearTimeout(timer);
+    candidate = undefined;
+  }
+  function dismissLater(delay = 450) {
+    cancelHover();
+    if (!interacting && !bubble.contains(document.activeElement)) timer = setTimeout(clear, delay);
+  }
+  bubble.addEventListener('pointerenter', (event) => {
+    if (event.pointerType !== 'touch') interacting = true;
+    cancelHover();
+  });
+  bubble.addEventListener('focusin', cancelHover);
   bubble.addEventListener('pointerleave', (event) => {
     if (event.pointerType === 'touch') return;
-    interacting = false; clearTimeout(timer);
-    if (!bubble.contains(document.activeElement)) timer = setTimeout(clear, 180);
+    interacting = false; dismissLater();
   });
-  bubble.addEventListener('focusout', (event) => { if (!interacting && !bubble.contains(event.relatedTarget)) { clearTimeout(timer); timer = setTimeout(clear, 180); } });
+  bubble.addEventListener('focusout', (event) => { if (!bubble.contains(event.relatedTarget)) dismissLater(); });
 
   function clear() {
     touch = null;
-    clearTimeout(timer);
+    cancelHover();
     controller?.abort();
     controller = undefined;
     active = undefined;
@@ -259,21 +269,34 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
       if (event.pointerType === 'touch' && !tap) return;
       const { mode } = preferences();
       if (mode === 'off' || event.buttons || !root.ownerDocument.getSelection()?.isCollapsed) return clear();
-      const item = wordAt(root, event, segmenter);
-      if (!item) return clear();
-      if (active?.node === item.node && active.index === item.index) {
-        if (tap) clear();
-        return;
+      // The word may be in an EPUB iframe, but its popup is in the main window.
+      // Protect the gap between them, even when it crosses another line of text.
+      if (!tap && active && !bubble.hidden) {
+        const frame = root.ownerDocument.defaultView.frameElement?.getBoundingClientRect();
+        const x = event.clientX + (frame?.left || 0), y = event.clientY + (frame?.top || 0);
+        const box = bubble.getBoundingClientRect(), word = active.rect;
+        if (x >= Math.min(box.left, word.left) && x <= Math.max(box.right, word.right)
+          && ((y > word.bottom && y <= box.top) || (y < word.top && y >= box.bottom))) return cancelHover();
       }
-      clear();
-      if (event.isTrusted) onWord();
-      active = item;
-      timer = setTimeout(() => show(item, mode, language, getContext), tap ? 0 : 400);
+      const item = wordAt(root, event, segmenter);
+      if (!item) return tap || bubble.hidden ? clear() : dismissLater();
+      if (active?.node === item.node && active.index === item.index) {
+        return tap ? clear() : cancelHover();
+      }
+      if (!tap && candidate?.node === item.node && candidate.index === item.index) return;
+      if (tap) clear(); else cancelHover();
+      candidate = item;
+      timer = setTimeout(() => {
+        clear();
+        if (event.isTrusted) onWord();
+        active = item;
+        void show(item, mode, language, getContext);
+      }, tap ? 0 : 400);
     }
     const options = { signal: listeners.signal };
     root.addEventListener('pointermove', inspect, options);
     root.addEventListener('pointerleave', (event) => {
-      if (event.pointerType !== 'touch') { clearTimeout(timer); timer = setTimeout(clear, 180); }
+      if (event.pointerType !== 'touch') dismissLater(950);
     }, options);
     root.addEventListener('pointerdown', (event) => { if (event.pointerType !== 'touch') clear(); }, options);
     root.addEventListener('pointerup', (event) => { if (event.pointerType === 'touch') inspect(event, true); }, options);
