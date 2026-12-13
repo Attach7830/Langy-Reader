@@ -130,7 +130,7 @@
           <option value="familiar" title="Unique unfamiliar lemmas per 1,000 words, or Mandarin characters per 1,000 characters. Lower comes first.">Unfamiliar ↓</option>
           <option value="known" title="Unique lemmas below the threshold per 1,000 words, or Mandarin characters per 1,000 characters. Lower comes first.">Below threshold ↓</option>
         </select>
-        <select id="book-series-filter" aria-label="Book series"><option value="">All series</option><option value="none">No series</option></select><select id="book-status-filter" aria-label="Reading status"><option value="shelf" selected>On shelf</option><option value="">All books</option><option value="unread">Unread</option><option value="read">Read</option><option value="set-aside">Set aside</option></select></div>
+        <select id="book-series-filter" aria-label="Book series"><option value="">All series</option><option value="none">No series</option></select><select id="book-status-filter" aria-label="Reading status"><option value="shelf" selected>On shelf</option><option value="">All books</option><option value="unread">Unread</option><option value="read">Finished</option><option value="set-aside">Set aside</option></select></div>
         <span class="muted" id="book-count"></span>
       </div>
       <p class="field-note" id="offline-status" role="status" hidden></p>
@@ -273,12 +273,12 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         </div>
       </div>
       <div class="reader-actions">
+        <button class="button secondary" id="switch-format" type="button" hidden>Switch to EPUB</button>
         <button class="button quiet reader-primary-action" id="contents-button" type="button" title="Book sections" aria-label="Book sections" aria-controls="contents-dialog"><i data-lucide="list"></i><span>Sections</span></button>
         <button class="button quiet reader-primary-action" id="audio-toggle" type="button" title="Narration" aria-label="Narration" aria-pressed="false"><i data-lucide="headphones"></i><span>Audio</span></button>
         <button class="icon-button" id="sentence-toggle" type="button" aria-label="Sentence translations" title="Sentence translations" aria-controls="sentence-panel" aria-expanded="false" hidden><i data-lucide="languages"></i></button>
         <button class="icon-button" id="fullscreen" type="button" title="Full screen" aria-label="Full screen" aria-pressed="false"><i data-lucide="maximize"></i></button>
         <details id="reader-more" class="reader-more"><summary class="icon-button" aria-label="More reading tools" title="More reading tools">•••</summary><div class="reader-more-menu">
-        <a class="button quiet" id="reader-format-link" hidden><i data-lucide="book-open"></i><span></span></a>
         <button class="icon-button" id="jump-page" type="button" title="Jump to page" aria-label="Jump to page" aria-controls="page-jump-dialog"><i data-lucide="book-open"></i></button>
         <button class="icon-button" id="sync-progress" type="button" title="Sync reading progress" aria-label="Sync reading progress" aria-controls="sync-position-dialog" hidden><i data-lucide="rotate-ccw"></i></button>
         <a class="icon-button" id="reader-epub-download" aria-label="Download EPUB" hidden><i data-lucide="download"></i></a>
@@ -1024,7 +1024,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       </details>
       <button class="button secondary small" id="review-pdf-text" type="button" hidden>Review PDF text</button>
       <button class="button secondary small" id="adjust-audio-timing" type="button" hidden>Adjust audio sync</button>
-      <a class="button secondary small" id="open-reviewed-epub" hidden>Read simplified EPUB</a>
+      <a class="button secondary small" id="learning-read">Read</a>
       <button class="button quiet small" id="edit-book-languages" type="button">Set book languages</button>
       <div id="learning-vocabulary"></div>
       <button class="button secondary small" id="open-book-vocabulary" type="button" disabled>Words below threshold</button>
@@ -1225,6 +1225,37 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <label class="field">Skip PDF pages <input name="excluded" type="text" placeholder="1–12, 45" spellcheck="false"></label>
         <label class="checkbox-row"><input name="skip" type="checkbox"> Skip this page</label>
         <p id="pdf-review-status" class="field-note" role="status" hidden></p>
+        <details id="pdf-ai" class="pdf-ai" hidden>
+          <summary>AI cleanup</summary>
+          <p class="field-note">Fix OCR errors, split words and broken lines. Selected pages go to your configured AI service. Keep this window open while it works.</p>
+          <div class="pdf-text-actions" id="pdf-ai-options">
+            <select id="pdf-ai-scope" aria-label="Pages to clean">
+              <option value="current">Current page</option>
+              <option value="range">Page range</option>
+              <option value="all">All included pages</option>
+            </select>
+            <input id="pdf-ai-range" type="text" aria-label="Page range" placeholder="1–12, 45" hidden>
+            <label class="checkbox-row"><input id="pdf-ai-headers" type="checkbox"> Remove running headers, footers and page numbers</label>
+            <button class="button secondary" type="button" id="pdf-ai-start">Preview cleanup</button>
+          </div>
+          <button class="button secondary" type="button" id="pdf-ai-cancel" hidden>Stop cleanup</button>
+          <p id="pdf-ai-status" class="field-note" role="status" hidden></p>
+          <section id="pdf-ai-review" class="form-stack" hidden>
+            <label class="field">Review changes <select id="pdf-ai-page"></select></label>
+            <div class="pdf-review-columns">
+              <label class="field">Before cleanup<textarea id="pdf-ai-before" rows="9" readonly dir="auto"></textarea></label>
+              <label class="field">Suggested text<textarea id="pdf-ai-after" rows="9" dir="auto" spellcheck="false"></textarea></label>
+            </div>
+            <div class="pdf-text-actions">
+              <button class="button primary" id="pdf-ai-apply" type="button">Apply page</button>
+              <button class="button secondary" id="pdf-ai-reject" type="button">Skip suggestion</button>
+              <button class="button secondary" id="pdf-ai-all" type="button">Apply all remaining</button>
+              <button class="button quiet" id="pdf-ai-discard" type="button">Discard remaining</button>
+            </div>
+            <p class="field-note">Check the suggestions before applying. Use Save reviewed text to update the EPUB, narration text and vocabulary.</p>
+          </section>
+          <p id="pdf-ai-error" class="form-error" role="alert" hidden></p>
+        </details>
         <div class="pdf-review-columns" id="pdf-review-columns" hidden>
           <div class="form-stack">
             <div id="pdf-review-preview" class="viewer pdf-viewer" tabindex="0" aria-label="Original PDF page"></div>

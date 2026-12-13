@@ -204,14 +204,19 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     return button;
   }
 
+  function readLink(book) {
+    const epub = !snapshot.offline && book.epubRevision && progress[book.id]?.readingFormat === 'epub';
+    return '#read/' + encodeURIComponent(book.id) + (epub ? '/epub' : '');
+  }
+
   function bookCard(book) {
     const card = element('article', 'book-card');
     card.dataset.book = book.id;
     const link = element('a');
-    link.href = `#read/${encodeURIComponent(book.id)}`;
+    link.href = readLink(book);
     const saved = progress[book.id]?.syncDirty || !snapshot.progress?.[book.id]
       ? progress[book.id] : { ...progress[book.id], percent: snapshot.progress[book.id].percentage };
-    link.setAttribute('aria-label', `${saved ? 'Resume' : 'Read'} ${book.title}`);
+    link.setAttribute('aria-label', `${translateUI('Read')} ${book.title}`);
     const cover = bookCover(book);
     const info = element('div', 'book-info');
     const meta = [book.author, languageName(book.language)].filter(Boolean).join(' · ');
@@ -222,9 +227,9 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     else if (book.shared || book.shareWith?.length) actions.append(element('span', 'book-read-badge shared-book-badge', 'Shared'));
     if (book.starredAt) actions.append(element('span', 'book-read-badge', 'Currently reading'));
     if (book.setAsideAt) actions.append(element('span', 'book-read-badge', 'Set aside'));
-    if (saved && book.starredAt) actions.append(element('span', 'button secondary small book-resume-label', 'Resume'));
+    if (!selection.active()) actions.prepend(element('span', 'button secondary book-read-action', 'Read'));
     if (book.readAt) {
-      const badge = element('span', 'book-read-badge', 'Read');
+      const badge = element('span', 'book-read-badge', 'Finished');
       badge.title = `Marked as read on ${new Date(book.readAt).toLocaleDateString()}`;
       actions.append(badge);
     }
@@ -240,16 +245,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     }
     if (selection.active()) return selection.card(card, book, link);
     card.append(link);
-    let epubLink;
-    if (book.epubRevision) {
-      const editions = element('div', 'book-reading-actions book-view-links');
-      const pdfLink = element('a', 'button secondary small', 'Read PDF');
-      pdfLink.href = link.href;
-      epubLink = element('a', 'button secondary small', 'Read simplified EPUB');
-      epubLink.href = link.hash + '/epub';
-      editions.append(pdfLink, epubLink);
-      card.append(editions);
-    }
     const star = element('button', 'icon-button book-star');
     star.type = 'button';
     star.title = book.starredAt ? 'Remove from Currently reading' : 'Mark as Currently reading';
@@ -342,19 +337,19 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     const mobileActions = element('button', 'icon-button book-mobile-menu', '•••'); mobileActions.type = 'button'; mobileActions.setAttribute('aria-label', `Book options for ${book.title}`);
     mobileActions.addEventListener('click', () => {
       const dialog = $('#book-actions-dialog'), content = $('#book-actions-body'); $('#book-actions-title').textContent = book.title;
-      const open = element('a', 'button primary', epubLink ? 'Read PDF' : saved ? 'Resume reading' : 'Read book');
+      const open = element('a', 'button primary', 'Read');
       open.href = link.href;
-      const editions = epubLink ? [open, epubLink.cloneNode(true)] : [open];
+      const links = [open];
       if (!epubDownload.hidden) {
         const download = epubDownload.cloneNode(true);
         download.className = 'button secondary';
-        editions.push(download);
+        links.push(download);
       }
-      for (const edition of editions) edition.addEventListener('click', () => dialog.close());
+      for (const action of links) action.addEventListener('click', () => dialog.close());
       const buttons = [...detail.querySelectorAll('button'), ...(edit ? [edit] : [])].map((source) => {
         const button = element('button', 'button secondary', source === edit ? 'Edit book details' : source.textContent); button.type = 'button'; button.disabled = source.disabled;
         button.addEventListener('click', () => { dialog.close(); source.click(); }); return button;
-      }); content.replaceChildren(...editions, ...buttons); dialog.showModal();
+      }); content.replaceChildren(...links, ...buttons); dialog.showModal();
     }); card.append(mobileActions);
     return card;
   }
@@ -457,9 +452,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   function renderLearning(id) {
     const result = learningParts.result;
     setEpubDownload($('#learning-epub-download'), { ...learningBook, epubRevision: result.epubRevision }, snapshot.offline);
-    const epub = $('#open-reviewed-epub');
-    epub.hidden = !result.epubRevision;
-    if (result.epubRevision) epub.href = `#read/${encodeURIComponent(id)}/epub`;
+    $('#learning-read').href = readLink({ ...learningBook, epubRevision: result.epubRevision });
     const listEntry = snapshot.books.find((book) => book.id === id);
     if (listEntry && result.epubRevision !== undefined && listEntry.epubRevision !== result.epubRevision) {
       listEntry.epubRevision = result.epubRevision;
@@ -706,7 +699,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     const book = learningBook;
     if (editablePdf(book)) { learningDialog.close(); pdfReview.open(book); }
   });
-  $('#open-reviewed-epub').addEventListener('click', () => learningDialog.close());
+  $('#learning-read').addEventListener('click', () => learningDialog.close());
   $('#edit-epub-narration').addEventListener('click', () => {
     const book = learningBook;
     if (book?.format === 'epub' && book.canEdit !== false && !snapshot.demo) { learningDialog.close(); epubNarration.open(book); }

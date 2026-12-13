@@ -15,13 +15,13 @@ import { sampleBook } from '../server/sample.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-async function fixture(t,{demo=false,languageURL='http://127.0.0.1:1'}={}) {
+async function fixture(t,{demo=false,ollamaURL='http://127.0.0.1:1',languageURL='http://127.0.0.1:1'}={}) {
   const folder = await mkdtemp(join(tmpdir(), 'langy-book-upload-'));
   const probe = createServer().listen(0, '127.0.0.1'); await once(probe, 'listening');
   const { port } = probe.address(); await new Promise((resolve) => probe.close(resolve));
   const child = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env,
     PORT: String(port), READER_DATA: folder, READER_STORAGE_ID: '', READER_DEMO: demo?'1':'0', READER_PASSWORD: '',
-    READER_LANGUAGE_URL: languageURL, READER_KOKORO_URL: '',
+    OLLAMA_URL: ollamaURL, READER_LANGUAGE_URL: languageURL, READER_KOKORO_URL: '',
   }, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (value) => { output = (output + value).slice(-10000); });
@@ -125,7 +125,17 @@ test('demo conversion jobs use the visitor cookie and remain hidden from other s
 });
 
 test('simplified EPUB downloads use the reviewed PDF text and omit excluded pages', async (t) => {
-  const worker = httpServer((req, res) => {
+  const prompts = [];
+  const worker = httpServer(async (req, res) => {
+    if (req.url === '/api/chat') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const { messages } = JSON.parse(body);
+      prompts.push(messages);
+      const truncated = messages[1].content.includes('Truncate this');
+      const text = messages[1].content.includes('Replace everything') ? 'X' : 'Revised & corrected.';
+      return res.end(JSON.stringify({ done:true, done_reason: truncated ? 'length' : 'stop', message:{content:JSON.stringify({text})} }));
+    }
     req.resume();
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(req.url.startsWith('/pdf') ? { chapters: [
@@ -135,7 +145,8 @@ test('simplified EPUB downloads use the reviewed PDF text and omit excluded page
   });
   worker.listen(0, '127.0.0.1'); await once(worker, 'listening');
   t.after(() => { worker.closeAllConnections(); worker.close(); });
-  const { base } = await fixture(t, { languageURL: 'http://127.0.0.1:' + worker.address().port });
+  const service = 'http://127.0.0.1:' + worker.address().port;
+  const { base } = await fixture(t, { languageURL: service, ollamaURL: service });
   const data = new FormData();
   data.set('file', new Blob(['%PDF-1.4\n%%EOF\n']), 'pages.pdf');
   data.set('title', 'Lectura / 中文.pdf');
@@ -157,8 +168,21 @@ test('simplified EPUB downloads use the reviewed PDF text and omit excluded page
     assert.fail('Timed out waiting for ' + path);
   }
   const { revision } = await ready('/pdf-review');
+  const cleanup = changes => fetch(url + '/pdf-review/cleanup', { method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({revision,page:2,...changes}) });
+  assert.equal((await cleanup({revision:'stale'})).status,409);
+  assert.equal((await cleanup({page:9})).status,422);
+  assert.equal((await cleanup({text:'a'.repeat(40001)})).status,422);
+  assert.equal(prompts.length,0);
+  const suggestion = await (await cleanup({text:'Revised & cor-\nrected.'})).json();
+  assert.equal(suggestion.text, 'Revised & corrected.');
+  assert.match(prompts[0][0].content,/book content/);
+  assert.match(prompts[0][1].content,/Never translate/);
+  assert.equal((await cleanup({text:'Truncate this text'})).status,502);
+  assert.equal((await cleanup({text:'Replace everything'})).status,502);
+  assert.equal((await (await fetch(url+'/pdf-review?page=2')).json()).page.text,'Original text.');
   const edit = await fetch(url + '/pdf-review', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ revision, excluded: [1], edits: [{ page: 2, text: 'Revised & corrected.' }] }) });
+    body: JSON.stringify({ revision, excluded: [1], edits: [{ page: 2, text: suggestion.text }] }) });
   assert.ok(edit.ok, await edit.text());
   const response = await ready('/download.epub');
   assert.equal(response.headers.get('content-type'), 'application/epub+zip');

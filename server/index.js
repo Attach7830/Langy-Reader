@@ -215,6 +215,8 @@ app.use(async (req, res, next) => {
   if (req.path.startsWith('/opds')) res.set('WWW-Authenticate', 'Basic realm="Langy Reader", charset="UTF-8"');
   res.status(401).json({ error: 'Sign in to Langy Reader.', authenticationRequired: true });
 });
+// A reviewed book can contain corrections to hundreds of pages in one atomic save.
+if (!demo) app.put('/api/books/:id/pdf-review', express.json({ limit: '16mb', strict: true }));
 app.use('/api', parseApiBody);
 app.get('/api/sharing/recipients', (req, res) => {
   if (!req.visitor?.authenticated) throw new RequestError(403, 'Sign in on a self-hosted installation to choose sharing recipients.');
@@ -397,6 +399,21 @@ if (!demo) {
   };
   app.get('/api/books/:id/pdf-review', (req, res) => res.json(learning.pdfReview(editablePDF(req), Number(req.query.page ?? 1))));
   app.put('/api/books/:id/pdf-review', (req, res) => res.json(learning.savePdfReview(editablePDF(req), req.body ?? {})));
+  app.post('/api/books/:id/pdf-review/cleanup', async (req, res) => {
+    const book = editablePDF(req), { page, text, revision, removeHeaders } = req.body ?? {};
+    const review = learning.pdfReview(book, page);
+    if (review.state !== 'ready' || revision !== review.revision)
+      throw new RequestError(409, 'The PDF text changed. Reopen the editor before running cleanup.');
+    const original = text === undefined ? review.page.text : text;
+    if (typeof original !== 'string' || original.length > 40000)
+      throw new RequestError(422, 'Use up to 40,000 characters per page for AI cleanup.');
+    const controller = new AbortController();
+    res.once('close', () => controller.abort());
+    const cleaned = /[\p{L}\p{N}]/u.test(original)
+      ? await ai.cleanOCR({ text: original, language: book.language, removeHeaders: removeHeaders === true }, controller.signal)
+      : original;
+    res.json({ original, text: cleaned });
+  });
   app.get('/api/imports/image-ocr', async (_req, res) => res.json({ languages: await ocr.languages() }));
   const uploadPage = multer({ limits: { files: 1, fields: 1, fileSize: maxPdfBoxImageBytes, fieldSize: 64 } }).single('image');
   const drafts = '/api/imports/image-drafts';

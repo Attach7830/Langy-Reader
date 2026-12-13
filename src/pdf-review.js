@@ -1,6 +1,7 @@
 import { exclusionPatterns } from './exclusion-patterns.js';
 import { $, api, message } from './ui.js';
 import { pdfBoxes, textInPdfBoxes } from './pdf-boxes.js';
+import { pdfAICleanup } from './pdf-ai-cleanup.js';
 import { pdfTextHistory } from './pdf-text-history.js';
 import { cleanupPatterns, cleanText } from '../shared/text-cleanup.js';
 
@@ -49,6 +50,7 @@ export function reviewPdfText({ saved }) {
     else editor.edits.set(number, value);
     updateTextTools(); showPatternPreview();
   });
+  const cleanup = pdfAICleanup({ current: () => editor, controls, parsePageRanges, excluded, history });
   const selectionBoxes = pdfBoxes({ preview, changed(boxes) {
     const { number, boxes: saved = [] } = editor.page;
     if (JSON.stringify(boxes) === JSON.stringify(saved)) editor.boxes.delete(number);
@@ -72,7 +74,9 @@ export function reviewPdfText({ saved }) {
   }
 
   function controls() {
-    const ready = Boolean(editor?.page && !editor.loading && !editor.saving && !editor.extraction);
+    const available = Boolean(editor?.page && !editor.loading && !editor.saving && !editor.extraction);
+    const ready = available && !cleanup.locked;
+    cleanup.update(available && !editor.stale);
     const previewReady = ready && editor.preview && editor.renderedPage === editor.page.number && selectionBoxes.attached;
     number.disabled = excluded.disabled = !ready;
     text.disabled = original.disabled = !ready;
@@ -131,7 +135,7 @@ export function reviewPdfText({ saved }) {
 
   async function load(page) {
     const session = editor;
-    if (!session || session.loading || session.extraction) return;
+    if (!session || session.loading || session.extraction || cleanup.locked) return;
     clearTimeout(poll); session.loading = true; controls(); message('#pdf-review-error');
     message('#pdf-review-status', 'Loading extracted PDF text…');
     try {
@@ -187,7 +191,7 @@ export function reviewPdfText({ saved }) {
   undo.addEventListener('click', () => history.move('undo'));
   redo.addEventListener('click', () => history.move('redo'));
   document.addEventListener('keydown', (event) => {
-    if (!dialog.open || event.defaultPrevented || event.isComposing || history.composing || event.altKey) return;
+    if (!dialog.open || cleanup.locked || event.defaultPrevented || event.isComposing || history.composing || event.altKey) return;
     const field = event.target.closest?.('input, textarea, select, [contenteditable]');
     const command = event.ctrlKey || event.metaKey;
     if (command && event.key.toLowerCase() === 'z' && (!field || field === text)) {
@@ -287,14 +291,14 @@ export function reviewPdfText({ saved }) {
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
     clearTimeout(poll); editor?.controller.abort(); editor?.preview?.destroy(); editor = undefined;
-    history.reset();
+    cleanup.reset(); history.reset();
     selectionBoxes.set([], { reset: true });
     preview.replaceChildren();
   });
   return { open(book) {
     if (dialog.open) return;
     editor = { book, controller: new AbortController(), edits: new Map(), boxes: new Map() };
-    history.reset();
+    cleanup.reset(); history.reset();
     form.reset(); patterns.set(); patternPreview.open = false; patternPreview.hidden = true; controls(); message('#pdf-review-error'); message('#pdf-review-preview-status');
     $('#pdf-review-total').textContent = '';
     dialog.showModal(); void load(1);

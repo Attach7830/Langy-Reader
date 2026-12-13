@@ -548,12 +548,17 @@ test('format and shared-book filters combine, persist in preferences and expose 
     if (path === '/api/library') return Response.json({ books, categories: [], sharingAvailable: true, maxUpload: 1000000, demo: false, storage: { available: false } });
     throw new Error('Unexpected path ' + path);
   };
-  const ui = libraryScreen({ progress: {}, onRemove() {}, preferences: () => preferences, changePreferences(value) { saved = value; preferences = { ...preferences, ...value }; } }); t.after(() => ui.dispose()); await ui.refresh();
+  const progress = { own: {target:2,percent:0.25} };
+  const ui = libraryScreen({ progress, onRemove() {}, preferences: () => preferences, changePreferences(value) { saved = value; preferences = { ...preferences, ...value }; } }); t.after(() => ui.dispose()); await ui.refresh();
   assert.equal(document.querySelector('#shared-books-control').hidden, false); assert.equal(document.querySelectorAll('#books .book-card').length, 2);
   assert.equal(document.querySelector('[aria-label="Edit Received shared book"]'), null);
   const viewLinks = (selector) => [...document.querySelectorAll(selector)].map((link) => [link.textContent, link.hash]);
-  const editions = [['Read PDF', '#read/own'], ['Read simplified EPUB', '#read/own/epub']];
-  assert.deepEqual(viewLinks('[data-book="own"] .book-view-links a'), editions);
+  const editions = [['Read', '#read/own']];
+  const card = () => document.querySelector('[data-book="own"]');
+  assert.equal(card().querySelectorAll('a[href^="#read/"]').length, 1);
+  assert.equal(card().querySelector('.book-read-action').textContent, 'Read');
+  assert.equal(card().querySelector('.book-read-action').closest('a').hash, '#read/own');
+  assert.equal(document.querySelector('#switch-format').closest('header').className, 'reader-top');
   document.querySelector('[data-book="own"] .book-mobile-menu').click();
   assert.deepEqual(viewLinks('#book-actions-body a:not([download])'), editions);
   const simplified = document.querySelector('#book-actions-body a[download]');
@@ -561,6 +566,17 @@ test('format and shared-book filters combine, persist in preferences and expose 
   assert.equal(simplified.pathname, '/api/books/own/download.epub');
   assert.equal(document.querySelector('[data-book="theirs"] .book-learning a[download]').pathname, '/api/books/theirs/download.epub');
   document.querySelector('#book-actions-dialog').close();
+  progress.own.readingFormat = 'epub';
+  books[0].starredAt = Date.now();
+  await ui.refresh();
+  assert.equal(card().querySelector('.book-read-action').closest('a').hash, '#read/own/epub');
+  assert.doesNotMatch(card().textContent, /Resume|Read PDF|Read simplified EPUB/);
+  card().querySelector('.book-mobile-menu').click();
+  assert.deepEqual(viewLinks('#book-actions-body a:not([download])'), [['Read','#read/own/epub']]);
+  document.querySelector('#book-actions-dialog').close();
+  books[0].epubRevision = null;
+  await ui.refresh();
+  assert.equal(card().querySelector('.book-read-action').closest('a').hash, '#read/own');
   const toggle = document.querySelector('#show-shared-books'); toggle.checked = false; toggle.dispatchEvent(new dom.window.Event('change'));
   assert.deepEqual(saved, { showSharedBooks: false }); assert.equal(document.querySelectorAll('#books .book-card').length, 1); assert.match(document.querySelector('#books').textContent, /Own shared book/u);
   assert.equal(document.querySelector('#books .book-format').textContent, 'PDF · OCR');
@@ -1205,4 +1221,65 @@ test('reopening analysis restores the chapter list instantly while audio status 
   assert.equal($('#learning-chapters').firstChild,row);
   $('#learning-dialog').close();
   await delay(10);
+});
+
+test('AI cleanup skips excluded pages, respects unsaved text, previews, and keeps undo per page', async t => {
+  const dom = await browser(t), $ = selector => document.querySelector(selector), calls = [];
+  let saved;
+  globalThis.fetch = async (path, options) => {
+    if (options.method === 'PUT') { saved = JSON.parse(options.body); return Response.json({revision:'new'}); }
+    if (path.endsWith('/cleanup')) {
+      const body = JSON.parse(options.body); calls.push(body);
+      return Response.json({original:body.text ?? 'page ' + body.page, text:'corrected ' + body.page});
+    }
+    const number = Number(path.split('=').at(-1));
+    return Response.json({state:'ready',revision:'current',total:4,excluded:[2],page:{number,original:'page '+number,text:'page '+number,boxes:[]}});
+  };
+  reviewPdfText({ saved() {} }).open({id:'pdf',language:'es'});
+  const form = $('#pdf-review-form'), text = form.elements.text;
+  await until(()=>text.value === 'page 1' && !text.disabled);
+  text.value = 'draft';
+  text.dispatchEvent(new dom.window.Event('input'));
+  $('#pdf-ai').open = true;
+  $('#pdf-ai-scope').value = 'all';
+  $('#pdf-ai-start').click();
+  await until(()=>!$('#pdf-ai-review').hidden);
+  assert.deepEqual(calls.map(c=>c.page),[1,3,4]);
+  assert.equal(calls[0].text,'draft');
+  assert.equal($('#pdf-ai-before').value,'draft');
+  assert.equal(text.value,'draft');
+  assert.equal($('#pdf-review-save').disabled,true);
+  $('#pdf-ai-reject').click();
+  assert.equal($('#pdf-ai-page').value,'3');
+  $('#pdf-ai-after').value = 'my correction';
+  $('#pdf-ai-after').dispatchEvent(new dom.window.Event('input'));
+  $('#pdf-ai-all').click();
+  assert.equal(saved,undefined);
+  form.elements.page.value = '3'; form.elements.page.dispatchEvent(new dom.window.Event('change'));
+  await until(()=>text.value==='my correction' && !text.disabled);
+  $('#pdf-review-undo').click();
+  assert.equal(text.value,'page 3');
+  $('#pdf-review-redo').click();
+  assert.equal(text.value,'my correction');
+  $('#pdf-review-save').click();
+  await until(()=>!$('#pdf-review-dialog').open);
+  assert.deepEqual(saved.edits.sort((a,b)=>a.page-b.page),[{page:1,text:'draft'},{page:3,text:'my correction'},{page:4,text:'corrected 4'}]);
+});
+
+test('stopped AI cleanup cannot overwrite edits when a late response arrives', async t => {
+  await browser(t);
+  const held = Promise.withResolvers(), $ = selector => document.querySelector(selector);
+  globalThis.fetch = async path => {
+    if (path.endsWith('/cleanup')) { await held.promise; return Response.json({original:'A',text:'B'}); }
+    return Response.json({state:'ready',revision:'current',total:1,excluded:[],page:{number:1,original:'A',text:'A',boxes:[]}});
+  };
+  reviewPdfText({saved(){}}).open({id:'pdf',language:'en'});
+  await until(()=>!$('#pdf-ai-start').disabled && !$('#pdf-ai').hidden);
+  $('#pdf-ai-start').click();
+  $('#pdf-ai-cancel').click();
+  held.resolve();
+  await until(()=>!$('#pdf-ai-start').disabled);
+  assert.equal($('#pdf-review-form').elements.text.value,'A');
+  assert.equal($('#pdf-ai-review').hidden,true);
+  $('#pdf-review-dialog').close();
 });

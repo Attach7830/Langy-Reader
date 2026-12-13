@@ -363,7 +363,7 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
       ['GET', '/api/sharing/recipients'], ['GET', '/opds/books'], ['GET', book + '/ocr'],
       ['GET', book + '/offline'], ['GET', book + '/epub-narration'], ['POST', '/api/ai/phrase'], ['POST', '/api/imports/web'],
       ['GET', book + '/epub-timing'], ['GET', book + '/epub-timing/recording'], ['PUT', book + '/epub-timing/recording'],
-      ['POST', '/api/library/bulk'], ['POST', '/api/books'], ['POST', book + '/narration'], ['POST', book + '/pdf-review/ocr'],
+      ['POST', '/api/library/bulk'], ['POST', '/api/books'], ['POST', book + '/narration'], ['POST', book + '/pdf-review/ocr'], ['POST', book + '/pdf-review/cleanup'],
       ['PATCH', book], ['PUT', '/api/settings/kavita'], ['DELETE', book],
     ]) {
       const result = await f.api(path, member, { method, status: 403 });

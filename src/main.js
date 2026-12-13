@@ -323,7 +323,7 @@ function updateActiveBook(snapshot) {
   if (!current) return;
   const pdfChanged = (current.contentRevision || '') !== (activeBook.contentRevision || '');
   const editionChanged = current.epubRevision !== activeBook.epubRevision;
-  if (!readerScreen.hidden && (pdfChanged || readingPdfEpub && editionChanged && current.epubRevision)) {
+  if (!readerScreen.hidden && (pdfChanged || readingPdfEpub && editionChanged)) {
     const epub = readingPdfEpub && Boolean(current.epubRevision);
     if (readingPdfEpub && !epub) history.replaceState(null, '', `#read/${current.id}`);
     void openBook(current, epub); return;
@@ -336,7 +336,7 @@ function updateActiveBook(snapshot) {
   }
   if (!l1Changed && !editionChanged) return;
   activeBook = { ...activeBook, l1Folder: current.l1Folder, epubRevision: current.epubRevision };
-  updateFormatLink();
+  updateFormatControls();
   if (!l1Changed) return;
   updateComprehension(); pinyinButton.refresh(); pinyin.refresh();
   void Promise.resolve(renderer?.apply?.(readingPreferences(comprehensionPreferences()))).catch(reportError);
@@ -404,8 +404,11 @@ function positionChanged(position) {
   readingTime.refresh();
   const saved = { target: position.target, percent: position.percent };
   const previous = progress[activeBook.id];
+  if (activeBook.format === 'pdf' && activeBook.epubRevision && !library.state.offline)
+    saved.readingFormat = readingFormat();
   if (position.editionTarget) saved.epubPosition = { cfi: position.editionTarget, page: position.target, revision: activeBook.epubRevision };
   if (previous?.target !== saved.target || previous?.percent !== saved.percent
+    || saved.readingFormat && previous?.readingFormat !== saved.readingFormat
     || saved.epubPosition && (previous?.epubPosition?.cfi !== saved.epubPosition.cfi || previous?.epubPosition?.revision !== saved.epubPosition.revision)) {
     progress[activeBook.id] = { ...previous, ...saved };
     saveProgress(progress);
@@ -608,7 +611,7 @@ async function toggleFullscreen() {
   syncFullscreen();
 }
 
-function closeReader({ keepPlayback = false } = {}) {
+function closeReader({ keepPlayback = false, keepFullscreen = false } = {}) {
   checkingOpeningPositions = false;
   positionPrompt.reset();
   audioPeek.reset();
@@ -638,41 +641,49 @@ function closeReader({ keepPlayback = false } = {}) {
   moving = false;
   words.clear(); phrases.clear();
   showSummary(false);
-  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-  fallbackFullscreen = false;
+  if (!keepFullscreen) {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    fallbackFullscreen = false;
+  }
   syncFullscreen();
   viewer.replaceChildren();
   viewer.classList.remove('pdf-viewer');
   readerMessage();
 }
 
-function updateFormatLink() {
+const formatButton = $('#switch-format');
+formatButton.addEventListener('click', () => {
+  if (!activeBook || formatButton.hidden) return;
+  const epub = !readingPdfEpub;
+  // Switching views replaces this history entry so Back still returns to the shelf.
+  history.replaceState(null, '', '#read/' + encodeURIComponent(activeBook.id) + (epub ? '/epub' : ''));
+  void openBook(activeBook, epub);
+});
+
+function updateFormatControls() {
   setEpubDownload($('#reader-epub-download'), activeBook, library.state.offline);
-  const link = $('#reader-format-link');
-  link.hidden = !readingPdfEpub && !activeBook?.epubRevision;
-  if (!link.hidden) {
-    link.href = `#read/${activeBook.id}${readingPdfEpub ? '' : '/epub'}`;
-    $('span', link).textContent = readingPdfEpub ? 'Read PDF' : 'Read simplified EPUB';
-  }
+  formatButton.hidden = !readingPdfEpub && (!activeBook?.epubRevision || library.state.offline);
+  formatButton.textContent = readingPdfEpub ? 'Switch to PDF' : 'Switch to EPUB';
 }
 
 async function openBook(book, textEdition = readingPdfEpub && activeBook?.id === book.id) {
   const keepPlayback = activeBook?.id === book.id && activeBook.contentRevision === book.contentRevision
     && textEdition !== readingPdfEpub && Boolean(audio.playbackPosition());
-  closeReader({ keepPlayback });
+  closeReader({ keepPlayback, keepFullscreen: activeBook?.id === book.id && textEdition !== readingPdfEpub });
   checkingOpeningPositions = true;
   hadSavedPosition = Boolean(progress[book.id]?.target);
   const finishOpening = processTasks.begin('Open book', { bookId: book.id, title: book.title, cancel: () => { closeReader(); location.hash = '#library'; } });
   activeBook = book;
   readingPdfEpub = textEdition;
   const isPdf = readingFormat() === 'pdf';
-  updateFormatLink();
+  updateFormatControls();
   updateComprehension();
   setOfflineBook(book.id);
   void bookmarks.load().catch(() => {});
   loadController = new AbortController();
   const { signal } = loadController;
   showScreen('reader');
+  syncFullscreen();
   audio.apply();
   document.title = `${book.title} · Langy Reader`;
   $('#reading-title').textContent = book.title;
@@ -822,10 +833,10 @@ async function route() {
     showScreen('library');
     return message('#library-error', 'This book could not be found. Demo uploads expire after 24 hours.');
   }
-  const textEdition = Boolean(match[2] && book.epubRevision);
+  const textEdition = Boolean(match[2] && book.epubRevision && !library.state.offline);
   if (match[2] && !textEdition) {
     history.replaceState(null, '', `#read/${book.id}`);
-    toast('The simplified EPUB needs indexed PDF text.');
+    toast(library.state.offline ? 'Opening the downloaded PDF.' : 'The simplified EPUB needs indexed PDF text.');
   }
   if (activeBook?.id !== book.id || activeBook?.contentRevision !== book.contentRevision || readingPdfEpub !== textEdition) await openBook(book, textEdition);
 }

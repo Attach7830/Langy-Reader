@@ -1,5 +1,5 @@
-import { getDocument, GlobalWorkerOptions, TextLayer, PasswordResponses } from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { getDocument, GlobalWorkerOptions, TextLayer, PasswordResponses } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { trackText } from './text-tracking.js';
 import { hanPattern } from '../shared/language.js';
 import { pdfLinkLayer } from './book-links.js';

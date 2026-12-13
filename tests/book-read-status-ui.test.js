@@ -43,7 +43,7 @@ test('library read controls show saved status, filter books, prevent duplicate s
   const library = libraryScreen({ progress: {}, onRemove() {}, preferences: () => preferences, changePreferences: (updated) => { preferences = { ...preferences, ...updated }; } }); await library.refresh();
   const card = (id) => document.querySelector(`#books a[href="#read/${id}"]`)?.closest('article');
   assert.equal(card('one').querySelector('.book-read-badge'), null);
-  assert.equal(card('two').querySelector('.book-read-badge').textContent, 'Read');
+  assert.equal(card('two').querySelector('.book-read-badge').textContent, 'Finished');
   assert.equal(card('one').querySelector('.book-word-count').textContent, '3,000 words');
   assert.equal(card('one').querySelector('.book-learning .book-word-count'), null, 'Book options never contains reading statistics');
   assert.equal(card('one').querySelector('.book-reading-details').hidden, false);

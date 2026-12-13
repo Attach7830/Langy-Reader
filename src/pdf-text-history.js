@@ -76,6 +76,16 @@ export function pdfTextHistory(text, changed) {
       apply({ value, start, end, direction });
       record(previous);
     },
+    // Batch suggestions for other pages belong to those pages' own undo stacks.
+    stage(number, original, value) {
+      const snapshot = text => ({ value: text, start: 0, end: 0, direction: 'none' });
+      const target = pages.get(number) || { undo: [], current: snapshot(original) };
+      target.undo.push(target.current);
+      if (target.undo.length > undoLimit) target.undo.shift();
+      target.current = snapshot(value);
+      target.redo = [];
+      pages.set(number, target);
+    },
     move,
     get canUndo() { return Boolean(page?.undo.length); },
     get canRedo() { return Boolean(page?.redo.length); },
