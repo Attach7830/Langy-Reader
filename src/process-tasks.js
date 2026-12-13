@@ -6,7 +6,7 @@ export function requestProcessLabel(path, method = 'GET') {
   if (path === '/api/proficiency' && method === 'GET') return 'Prepare reading profile';
   if (/\/audiobookshelf\/progress(?:\?|$)/u.test(path)) return '';
   if (/^\/api\/(processes|ai\/status)(?:\?|$)/u.test(path)) return '';
-  if (path.endsWith('/pdf-review/cleanup')) return 'AI cleanup';
+  if (path.includes('/pdf-review/cleanup')) return 'AI cleanup';
   if (/\/api\/ai\/phrase$/u.test(path)) return 'Explain selected phrase';
   if (/\/api\/ai\/summary$/u.test(path)) return 'Generate page explanation';
   if (/\/api\/ai\/word$/u.test(path)) return 'Look up word meaning';

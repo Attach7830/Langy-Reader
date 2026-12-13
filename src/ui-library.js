@@ -158,8 +158,13 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       showBook();
       $('#book-source').value = 'images';
       $('#book-source').dispatchEvent(new CustomEvent('change', { detail: { reviewId: job.reviewScan } }));
-    } else if (book) { location.hash = '#library'; if (job.kind === 'ocr') void ocr.show(book); else if (job.kind === 'cover') showBook(book); else void showLearning(book); }
-    else if (job?.kind === 'archive') { location.hash = '#library'; const panel = $('#archive-downloads'); panel.open = true; panel.scrollIntoView?.({ block: 'center' }); }
+    } else if (book) {
+      location.hash = '#library';
+      if (job.kind === 'ocr') void ocr.show(book);
+      else if (job.kind === 'pdf-cleanup' && editablePdf(book)) pdfReview.open(book);
+      else if (job.kind === 'cover') showBook(book);
+      else void showLearning(book);
+    } else if (job?.kind === 'archive') { location.hash = '#library'; const panel = $('#archive-downloads'); panel.open = true; panel.scrollIntoView?.({ block: 'center' }); }
   };
   surface.addEventListener('langy-open-process', openProcess);
   const libraryChanged = () => { if (!disposed) void refresh().catch((error) => message('#library-error', error.message)); };
@@ -220,20 +225,24 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     const cover = bookCover(book);
     const info = element('div', 'book-info');
     const meta = [book.author, languageName(book.language)].filter(Boolean).join(' · ');
-    info.append(element('span', 'book-format', bookFormatLabel(book)), element('span', 'book-title', book.title), element('span', 'book-meta', meta));
+    const format = element('div', 'book-format-row');
+    format.append(element('span', 'book-format', bookFormatLabel(book)));
+    const title = element('span', 'book-title', book.title), byline = element('span', 'book-meta', meta);
+    title.title = book.title; byline.title = meta;
+    info.append(format, title, byline);
     if (book.series) info.append(element('span', 'book-meta book-series', seriesLabel(book)));
     const actions = element('div', 'book-reading-actions');
     if (book.sharedWithMe) actions.append(element('span', 'book-read-badge shared-book-badge', 'Shared with you'));
     else if (book.shared || book.shareWith?.length) actions.append(element('span', 'book-read-badge shared-book-badge', 'Shared'));
     if (book.starredAt) actions.append(element('span', 'book-read-badge', 'Currently reading'));
     if (book.setAsideAt) actions.append(element('span', 'book-read-badge', 'Set aside'));
-    if (!selection.active()) actions.prepend(element('span', 'button secondary book-read-action', 'Read'));
     if (book.readAt) {
       const badge = element('span', 'book-read-badge', 'Finished');
       badge.title = `Marked as read on ${new Date(book.readAt).toLocaleDateString()}`;
       actions.append(badge);
     }
     if (actions.childElementCount) info.append(actions);
+    if (!selection.active()) info.append(element('span', 'button secondary book-read-action', 'Read'));
     link.append(cover, info);
     if (saved) {
       const track = element('span', 'progress-track');
@@ -268,7 +277,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     if (downloaded.has(book.id)) card.append(element('span', 'book-download-badge', 'Downloaded'));
     if (book.audioSynced) {
       const badge = element('span', 'book-read-badge book-audio-badge'); badge.title = 'Audio is ready for synchronized reading.';
-      badge.append(icon('headphones'), element('span', '', 'Audio synced')); card.append(badge);
+      badge.append(icon('headphones'), element('span', '', 'Audio synced'));
+      (preferences().coversOnly ? card : format).append(badge);
     }
     const analysis = book.learning;
     const detail = element('details', 'book-learning'); detail.open = expandedDetails.has(book.id);

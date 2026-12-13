@@ -1228,9 +1228,11 @@ test('AI cleanup skips excluded pages, respects unsaved text, previews, and keep
   let saved;
   globalThis.fetch = async (path, options) => {
     if (options.method === 'PUT') { saved = JSON.parse(options.body); return Response.json({revision:'new'}); }
-    if (path.endsWith('/cleanup')) {
+    if (path.endsWith('/cleanup/jobs')) {
       const body = JSON.parse(options.body); calls.push(body);
-      return Response.json({original:body.text ?? 'page ' + body.page, text:'corrected ' + body.page});
+      return Response.json({job:{id:'cleanup',state:'ready',revision:body.revision,suggestions:body.pages.map(page=>({
+        page, original:body.edits.find(e=>e.page===page)?.text ?? 'page ' + page, text:'corrected ' + page,
+      }))}});
     }
     const number = Number(path.split('=').at(-1));
     return Response.json({state:'ready',revision:'current',total:4,excluded:[2],page:{number,original:'page '+number,text:'page '+number,boxes:[]}});
@@ -1244,8 +1246,9 @@ test('AI cleanup skips excluded pages, respects unsaved text, previews, and keep
   $('#pdf-ai-scope').value = 'all';
   $('#pdf-ai-start').click();
   await until(()=>!$('#pdf-ai-review').hidden);
-  assert.deepEqual(calls.map(c=>c.page),[1,3,4]);
-  assert.equal(calls[0].text,'draft');
+  assert.equal(calls.length,1);
+  assert.deepEqual(calls[0].pages,[1,3,4]);
+  assert.deepEqual(calls[0].edits,[{page:1,text:'draft'}]);
   assert.equal($('#pdf-ai-before').value,'draft');
   assert.equal(text.value,'draft');
   assert.equal($('#pdf-review-save').disabled,true);
@@ -1266,20 +1269,41 @@ test('AI cleanup skips excluded pages, respects unsaved text, previews, and keep
   assert.deepEqual(saved.edits.sort((a,b)=>a.page-b.page),[{page:1,text:'draft'},{page:3,text:'my correction'},{page:4,text:'corrected 4'}]);
 });
 
-test('stopped AI cleanup cannot overwrite edits when a late response arrives', async t => {
-  await browser(t);
-  const held = Promise.withResolvers(), $ = selector => document.querySelector(selector);
-  globalThis.fetch = async path => {
-    if (path.endsWith('/cleanup')) { await held.promise; return Response.json({original:'A',text:'B'}); }
-    return Response.json({state:'ready',revision:'current',total:1,excluded:[],page:{number:1,original:'A',text:'A',boxes:[]}});
+test('closing AI cleanup leaves the job running and reopening restores drafts, suggestions and stop', async t => {
+  const dom = await browser(t), $ = selector => document.querySelector(selector);
+  let job, stops = 0;
+  globalThis.fetch = async (path, options) => {
+    if (path.endsWith('/cleanup/jobs')) {
+      job = {id:'abc',revision:'current',state:'queued',total:2,complete:0,draft:JSON.parse(options.body)};
+      return Response.json({job});
+    }
+    if (path.endsWith('/abc/stop')) {
+      stops++;
+      job.state='stopped'; job.complete=1;
+      job.suggestions=[{page:1,original:'manual',text:'corrected'}];
+      return Response.json({job});
+    }
+    return Response.json({state:'ready',revision:'current',total:2,excluded:[],page:{number:1,original:'A',text:'A',boxes:[]},cleanup:job});
   };
-  reviewPdfText({saved(){}}).open({id:'pdf',language:'en'});
+  const editor = reviewPdfText({saved(){}}), book = {id:'pdf',language:'en'};
+  editor.open(book);
+  const text = $('#pdf-review-form').elements.text;
   await until(()=>!$('#pdf-ai-start').disabled && !$('#pdf-ai').hidden);
+  text.value='manual'; text.dispatchEvent(new dom.window.Event('input'));
+  $('#pdf-ai-scope').value='all';
   $('#pdf-ai-start').click();
+  await until(()=>!$('#pdf-ai-running').hidden);
+  $('#pdf-ai-background').click();
+  await delay(10);
+  assert.equal($('#pdf-review-dialog').open,false);
+  assert.equal(stops,0);
+  editor.open(book);
+  await until(()=>!$('#pdf-ai-running').hidden);
+  assert.equal(text.value,'manual');
   $('#pdf-ai-cancel').click();
-  held.resolve();
-  await until(()=>!$('#pdf-ai-start').disabled);
-  assert.equal($('#pdf-review-form').elements.text.value,'A');
-  assert.equal($('#pdf-ai-review').hidden,true);
+  await until(()=>!$('#pdf-ai-review').hidden);
+  assert.equal(stops,1);
+  assert.equal($('#pdf-ai-after').value,'corrected');
+  assert.equal(text.value,'manual');
   $('#pdf-review-dialog').close();
 });

@@ -908,7 +908,29 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <label class="field">Author <input name="author" maxlength="200" placeholder="Optional"></label>
           <button id="image-download" type="button" class="button secondary small" hidden>Download EPUB</button>
           <div class="form-grid"><label class="field">Series<input name="series" list="book-series-options" maxlength="200" placeholder="Optional series name" autocomplete="off"><datalist id="book-series-options"></datalist></label><label class="field">Book number<input name="seriesIndex" type="number" min="0" max="1000000" step="any" placeholder="Optional · e.g. 1 or 2.5" disabled></label></div>
-          <fieldset class="book-cover-picker"><legend>Book cover</legend><div id="book-cover-options" class="book-cover-options"></div><p class="field-note">Choose a design, or keep Original / automatic to use the stored cover image.</p><label class="field">Cover image URL<input name="coverUrl" type="url" maxlength="4096" placeholder="https://example.org/cover.jpg" autocomplete="off"></label><p class="field-note">Optional direct public HTTPS image URL. Langy saves a local copy, up to 4 MiB. JPEG, PNG, WebP, GIF and AVIF are supported. Leave blank to keep the current or embedded cover.</p><div class="form-grid"><label class="field">Cover search source<select id="book-cover-provider"><option value="auto">Automatic · no key required</option><option value="openlibrary">Open Library</option><option value="google">Google Books</option><option value="amazon">Amazon</option></select></label><button id="find-book-covers" class="button secondary small" type="button">Find covers automatically</button></div><div id="book-cover-search-results" class="cover-search-results"></div><button id="book-import-cover" class="button secondary small" type="button" hidden>Import cover from URL</button><p id="book-cover-error" class="form-error" role="status" hidden></p></fieldset>
+          <fieldset class="book-cover-picker">
+            <legend>Book cover</legend>
+            <div id="book-cover-options" class="book-cover-options"></div>
+            <p class="field-note">Choose a design, or keep Original / automatic to use the stored cover image.</p>
+            <div class="cover-field-row">
+              <label class="field">Cover image URL<input name="coverUrl" type="url" maxlength="4096" placeholder="https://example.org/cover.jpg" autocomplete="off" aria-describedby="cover-url-help"></label>
+              <button id="book-import-cover" class="button secondary small" type="button" hidden>Import cover from URL</button>
+            </div>
+            <p id="cover-url-help" class="field-note">Use a public HTTPS image up to 4 MiB (JPEG, PNG, WebP, GIF or AVIF). Langy saves a copy. Leave blank to keep the current cover.</p>
+            <div class="cover-field-row">
+              <label class="field">Cover search source
+                <select id="book-cover-provider">
+                  <option value="auto">Automatic · no key required</option>
+                  <option value="openlibrary">Open Library</option>
+                  <option value="google">Google Books</option>
+                  <option value="amazon">Amazon</option>
+                </select>
+              </label>
+              <button id="find-book-covers" class="button secondary small" type="button">Find covers automatically</button>
+            </div>
+            <p id="book-cover-error" class="form-error" role="status" hidden></p>
+            <div id="book-cover-search-results" class="cover-search-results"></div>
+          </fieldset>
         </fieldset>
         <div class="form-grid">
           <label class="field">Primary language <input name="language" list="book-languages" maxlength="70" placeholder="Automatic" autocomplete="off"></label>
@@ -1227,7 +1249,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <p id="pdf-review-status" class="field-note" role="status" hidden></p>
         <details id="pdf-ai" class="pdf-ai" hidden>
           <summary>AI cleanup</summary>
-          <p class="field-note">Fix OCR errors, split words and broken lines. Selected pages go to your configured AI service. Keep this window open while it works.</p>
+          <p class="field-note">Fix OCR errors, split words and broken lines. Selected pages go to your configured AI service. You can close the editor and review suggestions later in the process queue.</p>
           <div class="pdf-text-actions" id="pdf-ai-options">
             <select id="pdf-ai-scope" aria-label="Pages to clean">
               <option value="current">Current page</option>
@@ -1236,9 +1258,13 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
             </select>
             <input id="pdf-ai-range" type="text" aria-label="Page range" placeholder="1–12, 45" hidden>
             <label class="checkbox-row"><input id="pdf-ai-headers" type="checkbox"> Remove running headers, footers and page numbers</label>
-            <button class="button secondary" type="button" id="pdf-ai-start">Preview cleanup</button>
+            <button class="button secondary" type="button" id="pdf-ai-start">Start cleanup</button>
           </div>
-          <button class="button secondary" type="button" id="pdf-ai-cancel" hidden>Stop cleanup</button>
+          <div class="pdf-text-actions" id="pdf-ai-running" hidden>
+            <button class="button secondary" type="button" id="pdf-ai-background">Run in background</button>
+            <button class="button quiet" type="button" id="pdf-ai-cancel">Stop cleanup</button>
+          </div>
+          <button class="button quiet" type="button" id="pdf-ai-dismiss" hidden>Dismiss</button>
           <p id="pdf-ai-status" class="field-note" role="status" hidden></p>
           <section id="pdf-ai-review" class="form-stack" hidden>
             <label class="field">Review changes <select id="pdf-ai-page"></select></label>

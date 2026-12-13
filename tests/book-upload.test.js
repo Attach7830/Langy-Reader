@@ -181,9 +181,29 @@ test('simplified EPUB downloads use the reviewed PDF text and omit excluded page
   assert.equal((await cleanup({text:'Truncate this text'})).status,502);
   assert.equal((await cleanup({text:'Replace everything'})).status,502);
   assert.equal((await (await fetch(url+'/pdf-review?page=2')).json()).page.text,'Original text.');
+  const queued = await fetch(url + '/pdf-review/cleanup/jobs', { method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({revision, pages:[1,2], excluded:[1], edits:[{page:2,text:'Revised & cor-\nrected.'}]}) });
+  assert.equal(queued.status,202);
+  const {job} = await queued.json();
+  assert.equal(job.total,1);
+  let result;
+  for(let i=0;i<100;i++) {
+    result = (await (await fetch(url + '/pdf-review/cleanup')).json()).job;
+    if(result.state==='ready' || result.state==='error') break;
+    await delay(30);
+  }
+  assert.equal(result.state,'ready',result.error);
+  assert.deepEqual(result.suggestions,[{page:2,...suggestion}]);
+  assert.equal((await ready('/pdf-review')).cleanup.id,job.id);
+  const queue = await (await fetch(base + '/api/processes')).json();
+  const row = queue.jobs.find(j=>j.id==='pdf-cleanup:'+job.id);
+  assert.equal(row.reviewCleanup,true);
+  assert.equal(row.cancellable,false);
+  assert.ok(!JSON.stringify(row).includes('Revised'));
   const edit = await fetch(url + '/pdf-review', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ revision, excluded: [1], edits: [{ page: 2, text: suggestion.text }] }) });
   assert.ok(edit.ok, await edit.text());
+  assert.equal((await (await fetch(url+'/pdf-review/cleanup')).json()).job,null);
   const response = await ready('/download.epub');
   assert.equal(response.headers.get('content-type'), 'application/epub+zip');
   assert.match(response.headers.get('content-disposition'), /^attachment;.*Simplified\.epub/u);

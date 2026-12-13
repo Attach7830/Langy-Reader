@@ -8,7 +8,7 @@ const state = (value) => ['error', 'failed', 'needs_review'].includes(value) ? '
 
 // A small read-only projection: no NLP, filesystem scans, remote connections or
 // provider calls belong on this polling endpoint.
-export function openProcesses(dir, { library, imageDrafts, translations, archive, webImports, discovery, learning, demo = false, account, scheduler, accounts }) {
+export function openProcesses(dir, { library, imageDrafts, pdfCleanup, translations, archive, webImports, discovery, learning, demo = false, account, scheduler, accounts }) {
   const databases = new Map();
   function rows(file, sql) {
     let db = databases.get(file);
@@ -62,6 +62,20 @@ export function openProcesses(dir, { library, imageDrafts, translations, archive
         progress: row.total ? row.complete / row.total * 100 : 0, detail: row.target,
         counter: { complete: row.complete, total: row.total, unit: row.sentences ? 'sentences' : 'passages' },
       });
+    }
+    for (const row of pdfCleanup?.list() || []) {
+      const own = row.owner === (visitor?.id || '');
+      if (!own && !admin) continue;
+      const review = row.state === 'ready' || row.state === 'stopped' && row.changed;
+      const job = add('pdf-cleanup', { ...row, state: review ? 'needs_action' : row.state }, 'AI cleanup', {
+        progress: row.complete / row.total * 100,
+        detail: review ? row.changed ? 'Ready for review' : 'No changes suggested.' : '',
+        counter: { complete: row.complete, total: row.total, unit: 'pages' },
+      });
+      if (job) {
+        job.cancellable = own && ['queued', 'running'].includes(row.state);
+        job.reviewCleanup = own && review;
+      }
     }
     for (const row of imageDrafts?.list() || []) {
       const own = row.owner === (visitor?.id || '');

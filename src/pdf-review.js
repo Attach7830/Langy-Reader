@@ -50,7 +50,15 @@ export function reviewPdfText({ saved }) {
     else editor.edits.set(number, value);
     updateTextTools(); showPatternPreview();
   });
-  const cleanup = pdfAICleanup({ current: () => editor, controls, parsePageRanges, excluded, history });
+  function draft() {
+    return {
+      revision: editor.revision, excluded: [...parsePageRanges(excluded.value, editor.total)],
+      edits: [...editor.edits].map(([page, text]) => ({ page, text })),
+      boxes: [...editor.boxes].map(([page, boxes]) => ({ page, boxes })),
+      patterns: patterns.values,
+    };
+  }
+  const cleanup = pdfAICleanup({ current: () => editor, controls, parsePageRanges, draft, history });
   const selectionBoxes = pdfBoxes({ preview, changed(boxes) {
     const { number, boxes: saved = [] } = editor.page;
     if (JSON.stringify(boxes) === JSON.stringify(saved)) editor.boxes.delete(number);
@@ -76,7 +84,7 @@ export function reviewPdfText({ saved }) {
   function controls() {
     const available = Boolean(editor?.page && !editor.loading && !editor.saving && !editor.extraction);
     const ready = available && !cleanup.locked;
-    cleanup.update(available && !editor.stale);
+    cleanup.update(available && !editor.stale && patterns.valid);
     const previewReady = ready && editor.preview && editor.renderedPage === editor.page.number && selectionBoxes.attached;
     number.disabled = excluded.disabled = !ready;
     text.disabled = original.disabled = !ready;
@@ -145,8 +153,12 @@ export function reviewPdfText({ saved }) {
       if (data.state !== 'ready') { poll = setTimeout(() => void load(page), 1200); return; }
       if (session.revision === undefined) {
         session.revision = data.revision;
-        excluded.value = formatPageRanges(data.excluded);
-        patterns.set(data.patterns);
+        const pending = data.cleanup?.draft ?? data;
+        excluded.value = formatPageRanges(pending.excluded);
+        patterns.set(pending.patterns);
+        for (const { page, text } of pending.edits ?? []) session.edits.set(page, text);
+        for (const { page, boxes } of pending.boxes ?? []) session.boxes.set(page, boxes);
+        if (data.cleanup) cleanup.restore(data.cleanup);
       } else if (session.revision !== data.revision) {
         session.stale = true;
         throw new Error('The PDF text changed. Copy any unsaved edits, then reopen the editor.');
@@ -156,7 +168,9 @@ export function reviewPdfText({ saved }) {
       message('#pdf-review-box-status');
       number.value = String(data.page.number); number.max = String(data.total);
       $('#pdf-review-total').textContent = `of ${data.total}`;
-      history.open(data.page.number, data.page.text); showPatternPreview();
+      history.open(data.page.number, data.page.text);
+      if (session.edits.has(data.page.number)) history.replace(session.edits.get(data.page.number));
+      showPatternPreview();
       text.lang = session.book.language;
       message('#pdf-review-status'); controls();
       void showPreview(session, data);
@@ -280,10 +294,9 @@ export function reviewPdfText({ saved }) {
     if (save.disabled) return;
     session.saving = true; controls(); message('#pdf-review-error');
     try {
-      const pages = [...parsePageRanges(excluded.value, session.total)];
-      const edits = [...session.edits].map(([page, text]) => ({ page, text }));
-      const boxes = [...session.boxes].map(([page, boxes]) => ({ page, boxes }));
-      await api(`/api/books/${encodeURIComponent(session.book.id)}/pdf-review`, { method: 'PUT', body: { revision: session.revision, excluded: pages, edits, boxes, patterns: patterns.values } });
+      await api(`/api/books/${encodeURIComponent(session.book.id)}/pdf-review`, {
+        method: 'PUT', body: { ...draft(), cleanupId: session.cleanupId },
+      });
       if (editor === session && dialog.open) { dialog.close(); saved(session.book); }
     } catch (error) { if (editor === session) message('#pdf-review-error', error.message); }
     finally { if (editor === session) { session.saving = false; controls(); } }

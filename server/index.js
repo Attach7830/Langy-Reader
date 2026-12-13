@@ -1,6 +1,7 @@
 import { downloadTitle } from './download-filename.js';
 import { pdfEpub } from '../shared/pdf-epub.js';
 import { bookmarkFilename, bookmarkText } from './bookmark-export.js';
+import { openPdfCleanup } from './pdf-cleanup.js';
 import { openReviews } from './year-reviews.js';
 import { randomUUID, timingSafeEqual, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -133,7 +134,8 @@ const kavita = await openKavita(dir, { demo });
 const webImports = await openBookImports(dir,{library,demo,scheduler,connector:kavita,reserveStorage,visitorForOwner:accounts.visitorForOwner,activeOwner:(owner)=>demo||accounts.policyForOwner(owner).active,onImport:(book,details)=>scheduler.outside(() => afterImport(book, details))});
 imageDrafts = demo ? null : openImageDrafts(dir, { ocr, scheduler, reserveStorage, policy: accounts.policyForOwner,
   library, visitorForOwner: accounts.visitorForOwner, onImport: afterImport });
-const processes = openProcesses(dir, { imageDrafts, translations, accounts, library, webImports, archive, discovery, learning, demo, account: readingAccount, scheduler });
+const pdfCleanup = demo ? null : openPdfCleanup(dir, { library, accounts, learning, scheduler, ai, withAI });
+const processes = openProcesses(dir, { pdfCleanup, imageDrafts, translations, accounts, library, webImports, archive, discovery, learning, demo, account: readingAccount, scheduler });
 scheduler.resume();
 const uploadLimit = limits?.upload ?? maxUpload;
 const upload = multer({ dest: library.uploads, limits: { fileSize: uploadLimit, files: 1, fields: 14, fieldSize: 4096 } });
@@ -216,6 +218,7 @@ app.use(async (req, res, next) => {
   res.status(401).json({ error: 'Sign in to Langy Reader.', authenticationRequired: true });
 });
 // A reviewed book can contain corrections to hundreds of pages in one atomic save.
+if (!demo) app.post('/api/books/:id/pdf-review/cleanup/jobs', express.json({ limit: '16mb', strict: true }));
 if (!demo) app.put('/api/books/:id/pdf-review', express.json({ limit: '16mb', strict: true }));
 app.use('/api', parseApiBody);
 app.get('/api/sharing/recipients', (req, res) => {
@@ -397,22 +400,34 @@ if (!demo) {
     if (book.format !== 'pdf') throw new RequestError(422, 'Choose a PDF book.');
     return book;
   };
-  app.get('/api/books/:id/pdf-review', (req, res) => res.json(learning.pdfReview(editablePDF(req), Number(req.query.page ?? 1))));
-  app.put('/api/books/:id/pdf-review', (req, res) => res.json(learning.savePdfReview(editablePDF(req), req.body ?? {})));
-  app.post('/api/books/:id/pdf-review/cleanup', async (req, res) => {
-    const book = editablePDF(req), { page, text, revision, removeHeaders } = req.body ?? {};
-    const review = learning.pdfReview(book, page);
-    if (review.state !== 'ready' || revision !== review.revision)
-      throw new RequestError(409, 'The PDF text changed. Reopen the editor before running cleanup.');
-    const original = text === undefined ? review.page.text : text;
-    if (typeof original !== 'string' || original.length > 40000)
-      throw new RequestError(422, 'Use up to 40,000 characters per page for AI cleanup.');
+  app.get('/api/books/:id/pdf-review', (req, res) => {
+    const book = editablePDF(req), review = learning.pdfReview(book, Number(req.query.page ?? 1));
+    if (review.state === 'ready' && review.page.number === 1) {
+      const job = pdfCleanup.get(book, true);
+      if (job && job.revision !== review.revision) pdfCleanup.forget(book.id, job.id);
+      else review.cleanup = job;
+    }
+    res.json(review);
+  });
+  app.put('/api/books/:id/pdf-review', (req, res) => {
+    const book = editablePDF(req), result = learning.savePdfReview(book, req.body ?? {});
+    if (result.revision !== req.body?.revision) pdfCleanup.forget(book.id);
+    else if (req.body?.cleanupId) pdfCleanup.forget(book.id, req.body.cleanupId);
+    res.json(result);
+  });
+  const cleanupPath = '/api/books/:id/pdf-review/cleanup';
+  app.post(cleanupPath + '/jobs', (req, res) => res.status(202).json({ job: pdfCleanup.queue(editablePDF(req), req.body ?? {}) }));
+  app.get(cleanupPath, (req, res) => res.json({ job: pdfCleanup.get(editablePDF(req)) }));
+  app.post(cleanupPath + '/:job/stop', (req, res) => res.json({ job: pdfCleanup.stop(editablePDF(req), req.params.job) }));
+  app.delete(cleanupPath + '/:job', (req, res) => {
+    pdfCleanup.forget(editablePDF(req).id, req.params.job);
+    res.sendStatus(204);
+  });
+  // Older clients still request a single synchronous page.
+  app.post(cleanupPath, async (req, res) => {
     const controller = new AbortController();
     res.once('close', () => controller.abort());
-    const cleaned = /[\p{L}\p{N}]/u.test(original)
-      ? await ai.cleanOCR({ text: original, language: book.language, removeHeaders: removeHeaders === true }, controller.signal)
-      : original;
-    res.json({ original, text: cleaned });
+    res.json(await pdfCleanup.cleanPage(editablePDF(req), req.body ?? {}, controller.signal));
   });
   app.get('/api/imports/image-ocr', async (_req, res) => res.json({ languages: await ocr.languages() }));
   const uploadPage = multer({ limits: { files: 1, fields: 1, fileSize: maxPdfBoxImageBytes, fieldSize: 64 } }).single('image');
@@ -612,6 +627,7 @@ app.delete('/api/processes/:id', async (req,res) => {
   else if (job.kind === 'discovery') discovery.cancel(req.visitor);
   else if (job.kind === 'translation') translations.cancel(book, id);
   else if (job.kind === 'image-ocr') imageDrafts.discard(id, req.visitor?.id || '');
+  else if (job.kind === 'pdf-cleanup') pdfCleanup.stop(book, id);
   else if (job.kind === 'ocr') ocr.cancel(book,id);
   else if (job.kind === 'audiobookshelf') { if (!usesOwnerAudiobookshelf(req)) throw new RequestError(403,'This Audiobookshelf connection belongs to the instance owner.'); audiobookshelf.cancel(book,id); }
   else if (job.kind === 'ivoox') learning.ivoox.cancel(book);
@@ -753,6 +769,7 @@ app.get('/api/archive/search', (req, res) => {
 app.delete('/api/books/:id', async (req, res) => {
   await library.removeBook(req.params.id, req.visitor);
   translations?.forget(req.params.id);
+  pdfCleanup?.forget(req.params.id);
   await learning.remove(req.params.id);
   bookPinyin.forget(req.params.id);
   if (!demo) progressSync.forgetBook(req.params.id);

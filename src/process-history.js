@@ -13,7 +13,7 @@ export function processHistory({ now = Date.now, storage, key = '' } = {}) {
   return {
     update(jobs, { completeMissing = true } = {}) {
       const next = new Map(jobs.map((job) => [processKey(job), job]));
-      if (completeMissing) for (const [id, job] of previous) if (!next.has(id) && !['failed', 'awaiting_confirmation'].includes(job.state) && !job.decision && !job.reviewScan && !job.retryScan) finished.set(id, { ...job, state: 'completed', detail: '', progress: 100, finished: now() });
+      if (completeMissing) for (const [id, job] of previous) if (!next.has(id) && !['failed', 'awaiting_confirmation'].includes(job.state) && !job.decision && !job.reviewScan && !job.reviewCleanup && !job.retryScan) finished.set(id, { ...job, state: 'completed', detail: '', progress: 100, finished: now() });
       for (const [id, job] of next) {
         if (job.state !== 'failed') dismissed.delete(id);
         if (done(job)) { if (!expired.has(id)) finished.set(id, { ...job, finished: job.finished || finished.get(id)?.finished || now() }); }

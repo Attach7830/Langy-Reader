@@ -376,8 +376,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     }
   }
 
-  function pdfReview(book, page) {
-    ensure(book);
+  function pdfReview(book, page, { startWork = true } = {}) {
+    if (startWork) ensure(book);
     if (indexed(book)) return transcripts.page(book, page);
     const job = textJobs.get(book.id);
     if (job?.state === 'cancelled') return { state: 'error', error: 'PDF text extraction was cancelled. Retry analysis to reopen the editor.' };

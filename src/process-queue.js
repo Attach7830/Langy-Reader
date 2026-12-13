@@ -75,8 +75,8 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           if (job.title) title.setAttribute('data-user-content', ''); card.append(title);
           if (!job.foreign && !job.title && job.kind === 'archive') card.append(archiveTitleActions(job, { refresh }));
         }
-        const state = job.reviewScan ? 'Ready for review' : job.retryScan ? 'Needs attention' : ({ queued: 'Queued', running: 'In progress', waiting: 'Waiting', failed: 'Needs attention', completed: 'Finished', cancelled: 'Cancelled' })[job.state] || job.state;
-        const detail = job.reviewScan && job.detail === 'Ready for review' ? '' : job.detail || (job.nextAttempt ? `Retry at ${new Date(job.nextAttempt).toLocaleTimeString()}` : '');
+        const state = job.reviewScan || job.reviewCleanup ? 'Ready for review' : job.retryScan ? 'Needs attention' : ({ queued: 'Queued', running: 'In progress', waiting: 'Waiting', failed: 'Needs attention', completed: 'Finished', cancelled: 'Cancelled' })[job.state] || job.state;
+        const detail = (job.reviewScan || job.reviewCleanup) && job.detail === 'Ready for review' ? '' : job.detail || (job.nextAttempt ? `Retry at ${new Date(job.nextAttempt).toLocaleTimeString()}` : '');
         const status = element('p', 'field-note');
         status.append(element('span', '', state));
         if (detail) status.append(' · ', element('span', '', detail));
@@ -159,7 +159,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           actions.append(discard);
         }
         if (job.reviewScan || job.bookId || job.kind === 'archive' || job.kind === 'discovery') {
-          const view = element('button', 'button quiet small', job.reviewScan ? 'Review scan' : 'Details'); view.type = 'button'; view.addEventListener('click', () => {
+          const view = element('button', 'button quiet small', job.reviewScan ? 'Review scan' : job.reviewCleanup ? 'Review changes' : 'Details'); view.type = 'button'; view.addEventListener('click', () => {
             dialog.close(); if (job.kind === 'discovery') location.hash = '#discover';
             else window.dispatchEvent(new CustomEvent('langy-open-process', { detail: job }));
           }); actions.append(view);
