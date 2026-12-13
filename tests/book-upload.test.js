@@ -4,6 +4,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { createServer as httpServer } from 'node:http';
+import JSZip from 'jszip';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -13,13 +15,13 @@ import { sampleBook } from '../server/sample.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-async function fixture(t,{demo=false}={}) {
+async function fixture(t,{demo=false,languageURL='http://127.0.0.1:1'}={}) {
   const folder = await mkdtemp(join(tmpdir(), 'langy-book-upload-'));
   const probe = createServer().listen(0, '127.0.0.1'); await once(probe, 'listening');
   const { port } = probe.address(); await new Promise((resolve) => probe.close(resolve));
   const child = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env,
     PORT: String(port), READER_DATA: folder, READER_STORAGE_ID: '', READER_DEMO: demo?'1':'0', READER_PASSWORD: '',
-    READER_LANGUAGE_URL: 'http://127.0.0.1:1', READER_KOKORO_URL: '',
+    READER_LANGUAGE_URL: languageURL, READER_KOKORO_URL: '',
   }, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (value) => { output = (output + value).slice(-10000); });
@@ -72,6 +74,16 @@ test('the actual book form uploads one EPUB/PDF with its language field, while i
     assert.equal((await (await fetch(base + `/api/books/${book.id}/narration`)).json()).scheduled.state, 'cancelled');
     const download = await fetch(base + `/api/books/${book.id}/file`);
     assert.equal(download.status, 200); assert.deepEqual(Buffer.from(await download.arrayBuffer()), bytes);
+    assert.equal(download.headers.get('content-disposition'), null);
+    const exported = await fetch(base + `/api/books/${book.id}/download.epub`);
+    if (book.format === 'epub') {
+      assert.equal(exported.status, 200);
+      assert.equal(exported.headers.get('content-type'), 'application/epub+zip');
+      assert.match(exported.headers.get('content-disposition'), /^attachment; filename="Langy - Upload regression\.epub"$/u);
+      assert.deepEqual(Buffer.from(await exported.arrayBuffer()), bytes);
+    } else {
+      assert.equal(exported.status, 409, 'a PDF without a simplified edition cannot be downloaded as an EPUB');
+    }
   }
   for (const [change, expected] of [
     [(data) => data.append('extra', 'unexpected'), /too many book details/i],
@@ -110,4 +122,49 @@ test('demo conversion jobs use the visitor cookie and remain hidden from other s
   const response=await fetch(base+'/api/imports/convert',{method:'POST',headers:{Cookie:cookie},body:data}),queued=await response.json();assert.equal(response.status,202,JSON.stringify(queued));let job;
   for(let index=0;index<100;index++){job=(await(await fetch(base+'/api/imports/web',{headers:{Cookie:cookie}})).json()).jobs.find((item)=>item.id===queued.id);if(['ready','error'].includes(job?.state))break;await delay(30);}assert.equal(job.state,'ready',job.error);
   const other=await(await fetch(base+'/api/imports/web')).json();assert.deepEqual(other.jobs,[]);const library=await(await fetch(base+'/api/library',{headers:{Cookie:cookie}})).json();assert.ok(library.books.some((item)=>item.id===job.book));
+});
+
+test('simplified EPUB downloads use the reviewed PDF text and omit excluded pages', async (t) => {
+  const worker = httpServer((req, res) => {
+    req.resume();
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(req.url.startsWith('/pdf') ? { chapters: [
+      { key: 'pdf:1', title: 'Page 1', text: 'Exclude this page.' },
+      { key: 'pdf:2', title: 'Page 2', text: 'Original text.' },
+    ] } : { tokens: [], lemmas: [], method: 'contextual' }));
+  });
+  worker.listen(0, '127.0.0.1'); await once(worker, 'listening');
+  t.after(() => { worker.closeAllConnections(); worker.close(); });
+  const { base } = await fixture(t, { languageURL: 'http://127.0.0.1:' + worker.address().port });
+  const data = new FormData();
+  data.set('file', new Blob(['%PDF-1.4\n%%EOF\n']), 'pages.pdf');
+  data.set('title', 'Lectura / 中文.pdf');
+  const book = await (await fetch(base + '/api/books', { method: 'POST', body: data })).json();
+  const url = base + '/api/books/' + book.id;
+  async function ready(path) {
+    for (let attempt = 0; attempt < 150; attempt++) {
+      const response = await fetch(url + path);
+      if (path === '/pdf-review') {
+        const review = await response.json();
+        if (review.state === 'ready') return review;
+        assert.equal(review.state, 'indexing', JSON.stringify(review));
+      } else {
+        if (response.ok) return response;
+        assert.equal(response.status, 409, await response.text());
+      }
+      await delay(40);
+    }
+    assert.fail('Timed out waiting for ' + path);
+  }
+  const { revision } = await ready('/pdf-review');
+  const edit = await fetch(url + '/pdf-review', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revision, excluded: [1], edits: [{ page: 2, text: 'Revised & corrected.' }] }) });
+  assert.ok(edit.ok, await edit.text());
+  const response = await ready('/download.epub');
+  assert.equal(response.headers.get('content-type'), 'application/epub+zip');
+  assert.match(response.headers.get('content-disposition'), /^attachment;.*Simplified\.epub/u);
+  const zip = await JSZip.loadAsync(await response.arrayBuffer());
+  assert.equal(await zip.file('mimetype').async('text'), 'application/epub+zip');
+  assert.equal(zip.file('EPUB/page-1.xhtml'), null);
+  assert.match(await zip.file('EPUB/page-2.xhtml').async('text'), /Revised &amp; corrected\./u);
 });

@@ -1,3 +1,4 @@
+import { setEpubDownload } from './epub-download.js';
 import { importExtensions, importAccept, fileExtension, convertsToEPUB, conversionLimit, pendingImportStates } from '../shared/import-formats.js';
 import { $, api, bookFormatLabel, drawIcons, element, icon, message, toast } from './ui.js';
 import { languageName } from './settings.js';
@@ -292,6 +293,9 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       tools.addEventListener('click', () => void showLearning(book));
       detail.append(tools);
     }
+    const epubDownload = element('a', 'button quiet small');
+    setEpubDownload(epubDownload, book, snapshot.offline);
+    if (!epubDownload.hidden) detail.append(epubDownload);
     if (!safeMode && androidApp()) {
       const download = element('button', 'button quiet small', 'Save offline'); download.type = 'button';
       download.addEventListener('click', () => void offline.open(book)); detail.append(download);
@@ -336,6 +340,11 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       const open = element('a', 'button primary', epubLink ? 'Read PDF' : saved ? 'Resume reading' : 'Read book');
       open.href = link.href;
       const editions = epubLink ? [open, epubLink.cloneNode(true)] : [open];
+      if (!epubDownload.hidden) {
+        const download = epubDownload.cloneNode(true);
+        download.className = 'button secondary';
+        editions.push(download);
+      }
       for (const edition of editions) edition.addEventListener('click', () => dialog.close());
       const buttons = [...detail.querySelectorAll('button'), ...(edit ? [edit] : [])].map((source) => {
         const button = element('button', 'button secondary', source === edit ? 'Edit book details' : source.textContent); button.type = 'button'; button.disabled = source.disabled;
@@ -442,6 +451,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
 
   function renderLearning(id) {
     const result = learningParts.result;
+    setEpubDownload($('#learning-epub-download'), { ...learningBook, epubRevision: result.epubRevision }, snapshot.offline);
     const epub = $('#open-reviewed-epub');
     epub.hidden = !result.epubRevision;
     if (result.epubRevision) epub.href = `#read/${encodeURIComponent(id)}/epub`;

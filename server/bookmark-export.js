@@ -1,10 +1,8 @@
+import { downloadTitle } from './download-filename.js';
 import { isPdfTextBookmark, selectionLabel } from '../shared/bookmark-targets.js';
 
 export function bookmarkFilename(title) {
-  // Leave room for the suffix even on filesystems with a 255-byte component limit.
-  const clean = title.toWellFormed().replace(/[\p{Cc}\p{Bidi_Control}<>:"/\\|?*]/gu, ' ').replace(/\s+/gu, ' ').trim();
-  const name = [...clean].slice(0, 57).join('').replace(/^[. ]+|[. ]+$/gu, '');
-  return 'Langy - ' + (name || 'Book') + ' - Bookmarks.txt';
+  return 'Langy - ' + downloadTitle(title) + ' - Bookmarks.txt';
 }
 
 function location(target) {

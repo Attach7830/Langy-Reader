@@ -251,6 +251,7 @@ test('Analysis & audio shows the saved summary and file size before details arri
   await ui.refresh();
   document.querySelector('[aria-label="Analysis and audio for Story"]').click();
   assert.equal(document.querySelector('#learning-file-size').hidden, false);
+  assert.equal(document.querySelector('#learning-epub-download[download]').pathname, '/api/books/one/download.epub');
   assert.equal(document.querySelector('#learning-file-size').textContent, 'File size: 1.5 MiB · EPUB');
   assert.equal(document.querySelector('#learning-word-count').textContent, '48 words');
   assert.match(document.querySelector('#learning-estimate').textContent, /Intermediate/u);
@@ -287,6 +288,9 @@ test('Analysis & audio reveals ready controls while an unrelated iVoox request r
   books[0].categoryId = ''; books[0].format = 'pdf'; delete books[0].bytes; await ui.refresh();
   document.querySelector('[aria-label="Analysis and audio for My book"]').click();
   assert.equal(size.hidden, true, 'older offline snapshots must not show the previous file size');
+  assert.equal(document.querySelector('#learning-epub-download').hidden, true);
+  assert.equal(document.querySelector('#learning-epub-download').hasAttribute('href'), false);
+  assert.equal(document.querySelector('[data-book="book"] .book-learning a[download]'), null);
   document.querySelector('#learning-dialog').close();
   assert.equal([...document.querySelectorAll('#categories button')].some((item) => item.textContent.includes('Uncategorized')), true);
   window.dispatchEvent(new dom.window.CustomEvent('langy-open-process', { detail: { kind: 'ocr', bookId: 'book' } }));
@@ -520,7 +524,11 @@ test('format and shared-book filters combine, persist in preferences and expose 
   const editions = [['Read PDF', '#read/own'], ['Read simplified EPUB', '#read/own/epub']];
   assert.deepEqual(viewLinks('[data-book="own"] .book-view-links a'), editions);
   document.querySelector('[data-book="own"] .book-mobile-menu').click();
-  assert.deepEqual(viewLinks('#book-actions-body a'), editions);
+  assert.deepEqual(viewLinks('#book-actions-body a:not([download])'), editions);
+  const simplified = document.querySelector('#book-actions-body a[download]');
+  assert.equal(simplified.textContent, 'Download simplified EPUB');
+  assert.equal(simplified.pathname, '/api/books/own/download.epub');
+  assert.equal(document.querySelector('[data-book="theirs"] .book-learning a[download]').pathname, '/api/books/theirs/download.epub');
   document.querySelector('#book-actions-dialog').close();
   const toggle = document.querySelector('#show-shared-books'); toggle.checked = false; toggle.dispatchEvent(new dom.window.Event('change'));
   assert.deepEqual(saved, { showSharedBooks: false }); assert.equal(document.querySelectorAll('#books .book-card').length, 1); assert.match(document.querySelector('#books').textContent, /Own shared book/u);

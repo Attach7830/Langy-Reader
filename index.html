@@ -280,6 +280,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <a class="button quiet" id="reader-format-link" hidden><i data-lucide="book-open"></i><span></span></a>
         <button class="icon-button" id="jump-page" type="button" title="Jump to page" aria-label="Jump to page" aria-controls="page-jump-dialog"><i data-lucide="book-open"></i></button>
         <button class="icon-button" id="sync-progress" type="button" title="Sync reading progress" aria-label="Sync reading progress" aria-controls="sync-position-dialog" hidden><i data-lucide="rotate-ccw"></i></button>
+        <a class="icon-button" id="reader-epub-download" aria-label="Download EPUB" hidden><i data-lucide="download"></i></a>
         <button class="icon-button" id="bookmarks-button" type="button" title="Bookmarks (M)" aria-label="Bookmarks"><i data-lucide="bookmark"></i></button>
         <button class="icon-button" id="book-tools-button" type="button" title="Search book and character guide" aria-label="Search book and character guide"><i data-lucide="search"></i></button>
         <button class="icon-button" id="immersion-toggle" type="button" title="Immersion mode" aria-label="Immersion mode" aria-pressed="false"><i data-lucide="book-open"></i></button>
@@ -984,6 +985,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     <header class="modal-header"><h2 id="learning-title">Book analysis</h2><button class="icon-button" type="button" data-close aria-label="Close book analysis"><i data-lucide="x"></i></button></header>
     <div class="modal-body">
       <p id="learning-file-size" class="field-note" hidden></p>
+      <a class="button secondary small" id="learning-epub-download" hidden>Download EPUB</a>
       <p id="learning-stats"></p>
       <p id="learning-word-count" class="field-note"></p>
       <details id="book-translation" hidden>

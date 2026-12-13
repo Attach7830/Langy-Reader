@@ -346,6 +346,7 @@ const phrases = [
   ['Scan again', 'Volver a escanear', 'Digitalizar novamente', '重新扫描'],
   ['Remove page', 'Eliminar página', 'Remover página', '移除页面'],
   ['Recognized text', 'Texto reconocido', 'Texto reconhecido', '识别的文字'],
+  ['Download simplified EPUB', 'Descargar EPUB simplificado', 'Baixar EPUB simplificado', '下载简化版 EPUB'],
   ['Download EPUB', 'Descargar EPUB', 'Baixar EPUB', '下载 EPUB'],
   ['Scanning page…', 'Escaneando página…', 'Digitalizando página…', '正在扫描页面…'],
   ['Loading OCR languages…', 'Cargando idiomas de OCR…', 'Carregando idiomas de OCR…', '正在加载 OCR 语言…'],

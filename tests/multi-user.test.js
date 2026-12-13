@@ -142,6 +142,14 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
     }
     await f.api(path, third, { method: 'PATCH', body: { shared: true }, status: 403 });
     assert.equal((await download(file, third)).status, 200);
+    const epub = path + '/download.epub';
+    const saved = await download(epub, third);
+    assert.equal(saved.status, 200);
+    assert.equal(saved.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await saved.arrayBuffer(), await (await download(file, member)).arrayBuffer());
+    assert.equal((await download(epub, admin)).status, 404);
+    assert.equal((await download(epub, {})).status, 401);
+    assert.equal((await download(epub + '?account=another', third)).status, 409);
     assert.equal((await download(opds, third)).status, 200);
     assert.equal((await download(opds, admin)).status, 404);
     assert.match(await (await download('/opds/books', third)).text(), new RegExp(book.title, 'u'));
@@ -163,6 +171,7 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
     assert.equal(await byId(third), undefined);
     await f.api(path + '/progress', third, { status: 404 });
     assert.equal((await download(opds, third)).status, 404);
+    assert.equal((await download(epub, third)).status, 404, 'removing access also blocks saved download links');
     assert.equal((await edit({ shared: true })).shared, true);
     assert.equal((await download(file, third)).status, 200);
     assert.deepEqual((await edit({ shareWith: [] })).shareWith, []);
@@ -345,6 +354,7 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
     const mark = await f.api(book + '/bookmarks', member, { body: { target: cfi, label: 'Continue here' } });
     assert.ok(mark);
     assert.equal((await fetch(f.base() + book + '/bookmarks.txt', { headers: member })).status, 200);
+    assert.equal((await fetch(f.base() + book + '/download.epub', { headers: member })).status, 200);
     await f.api(book + '/read-status', member, { method: 'PATCH', body: { read: true } });
     for (const [method, path] of [
       ['GET', '/api/processes'], ['GET', '/api/storage'], ['GET', '/api/kavita/catalogue'],

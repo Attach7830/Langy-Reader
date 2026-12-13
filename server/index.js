@@ -1,3 +1,5 @@
+import { downloadTitle } from './download-filename.js';
+import { pdfEpub } from '../shared/pdf-epub.js';
 import { bookmarkFilename, bookmarkText } from './bookmark-export.js';
 import { openReviews } from './year-reviews.js';
 import { randomUUID, timingSafeEqual, createHash } from 'node:crypto';
@@ -430,11 +432,25 @@ if (!demo) {
   app.get('/api/books/:id/pdf-timing/:recording', (req, res) => res.json(learning.pdfTiming(editablePDF(req), req.params.recording)));
   app.put('/api/books/:id/pdf-timing/:recording', (req, res) => res.json(learning.savePdfTiming(editablePDF(req), req.params.recording, req.body ?? {})));
 }
-app.get('/api/books/:id/bookmarks.txt', (req, res) => {
+function bookForDownload(req) {
   // Native downloads use the active session cookie and cannot set X-Langy-Account.
   if (req.query.account !== undefined && req.query.account !== req.visitor?.userId)
     throw new RequestError(409, 'The active account changed.');
-  const book = library.getBook(req.params.id, req.visitor);
+  return library.getBook(req.params.id, req.visitor);
+}
+app.get('/api/books/:id/download.epub', async (req, res) => {
+  const book = bookForDownload(req);
+  const title = downloadTitle(book.title.replace(/\.(epub|pdf)$/iu, ''));
+  res.set('Cache-Control', 'private, no-store');
+  if (book.format === 'epub') {
+    return res.download(library.filePath(book), 'Langy - ' + title + '.epub', { dotfiles: 'allow' });
+  }
+  // Use the same reviewed text and page selection as the simplified reader.
+  const bytes = await pdfEpub(book, learning.epubText(book));
+  res.attachment('Langy - ' + title + ' - Simplified.epub').send(Buffer.from(bytes));
+});
+app.get('/api/books/:id/bookmarks.txt', (req, res) => {
+  const book = bookForDownload(req);
   const entries = library.bookmarks(book.id, req.visitor, { includeExcerpts: true });
   res.set('Cache-Control', 'private, no-store').attachment(bookmarkFilename(book.title))
     .type('text/plain').send(bookmarkText(book, entries));

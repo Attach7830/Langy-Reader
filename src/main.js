@@ -1,3 +1,4 @@
+import { setEpubDownload } from './epub-download.js';
 import { yearReviews } from './year-reviews.js';
 import { cancelDialog, dismissPopups } from './dialog-backdrop.js';
 import { proficiencyPage } from './proficiency.js';
@@ -634,6 +635,7 @@ function closeReader({ keepPlayback = false } = {}) {
 }
 
 function updateFormatLink() {
+  setEpubDownload($('#reader-epub-download'), activeBook, library.state.offline);
   const link = $('#reader-format-link');
   link.hidden = !readingPdfEpub && !activeBook?.epubRevision;
   if (!link.hidden) {
@@ -907,11 +909,10 @@ async function skipSection(direction) {
 }
 
 $('#previous').addEventListener('click', () => { viewer.focus({ preventScroll: true }); void move(-1); });
-$('#reader-format-link').addEventListener('click', () => { $('#reader-more').open = false; });
 $('#return-location').addEventListener('click', () => { viewer.focus({ preventScroll: true }); void returnHistory.back(); });
 $('#next').addEventListener('click', () => { viewer.focus({ preventScroll: true }); void move(1); });
 $('#contents-button').addEventListener('click', contents);
-$('#reader-more').addEventListener('click', (event) => { if (event.target.closest('button')) $('#reader-more').open = false; });
+$('#reader-more').addEventListener('click', (event) => { if (event.target.closest('button, a')) $('#reader-more').open = false; });
 $('#bookmarks-button').addEventListener('click', () => void bookmarks.open());
 $('#sync-progress').addEventListener('click', () => { if (!positionPrompt.open()) void readingSync.check(); });
 $('#fullscreen').addEventListener('click', toggleFullscreen);
