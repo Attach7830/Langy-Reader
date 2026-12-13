@@ -15,7 +15,11 @@ On a self-hosted server, choose **Import book → Images to EPUB (OCR)**. Set th
 - **Chapter folders** group all the images in each subfolder into a single chapter named after that subfolder. For example, `Story/Chapter 2/1.png` and `Story/Chapter 2/2.png` become two pages in Chapter 2.
 - **Loose images** each become one chapter. For example, `Story/The Arrival.jpg` becomes a chapter named **The Arrival**.
 
-To scan while reading, check **Run OCR in background** before choosing the images or folder. Keep the dialog open until the upload finishes and it closes automatically. You can then close the browser. Langy saves each completed page on the server and resumes interrupted scans after a restart. Open **Process queue → Review scan** when ready. **Retry OCR** continues from the first unfinished page after a service error. Each account can keep up to 20 scans, with up to 2,000 pages and 1 GiB of normalized images per scan, subject to its storage limit.
+To scan while reading, check **Run OCR in background**. Set the book details, destination category and optional chapter numbering before choosing files. Keep the dialog open until the upload finishes. Once it closes automatically, you can close the browser. Langy saves each completed page on the server, resumes after restarts and imports the finished EPUB into your library.
+
+Choose **Review before importing** to edit the text and chapter titles first. Open **Process queue → Review scan** or **Import book → Images to EPUB (OCR) → Saved scans**. Choose **Import all saved scans** to turn existing scans into separate books without redoing OCR. If a page has no text or an import fails, the scan stays available with an explanation. Correct or remove blank pages in the editor before importing.
+
+**Retry OCR** continues from the first unfinished page after a service error. Each account can keep up to 20 scans, with up to 2,000 pages and 1 GiB of normalized images per scan, subject to its storage limit.
 
 Langy sorts chapter and page names in natural order, so 2 comes before 10. Pages scan one at a time. With background scanning off, you can pause and resume in the open dialog. Choose a page under **Page order** to correct its text, rescan it, move it or edit its **Chapter title**. The title applies to every page in that chapter. **Use numbers as chapter titles** names the chapters **1**, **2**, **3** and so on in their current order. Uncheck it to restore the original or edited titles.
 

@@ -60,14 +60,15 @@ function collectImages(files) {
   return { title, chapters };
 }
 
-export function imageBook(form, readingLanguages) {
+export function imageBook(form, readingLanguages, metadata = {}) {
   const language = $('#image-language'), picker = $('#image-file'), folder = $('#image-folder'), order = $('#image-pages');
   const preview = $('#image-preview'), editor = $('#image-text'), download = $('#image-download');
   const heading = $('#image-chapter-title'), pause = $('#image-pause'), progress = $('#image-progress');
   const chapters = [];
   const numbered = $('#image-numbered'), background = $('#image-background');
   const drafts = '/api/imports/image-drafts';
-  let draftId, uploading = false;
+  const saved = $('#image-saved-list'), importAll = $('#image-import-all'), reviewFirst = $('#image-review-first');
+  let draftId, uploading = false, savedIds = [], savedRequest, savedTimer;
   background.addEventListener('change', () => { $('#image-background-help').hidden = !background.checked; });
   const chapterTitle = (chapter, i) => numbered.checked ? String(i + 1) : chapter.title;
   let chapterIndex = 0, pageIndex = 0, controller, previewUrl, previewFile;
@@ -104,7 +105,10 @@ export function imageBook(form, readingLanguages) {
     picker.disabled = folder.disabled = busy || !language.value;
     language.disabled = busy;
     $('#image-background-options').hidden = Boolean(page || draftId);
-    background.disabled = busy;
+    $('#image-saved').hidden = Boolean(page || draftId || uploading || !savedIds.length);
+    background.disabled = reviewFirst.disabled = busy;
+    importAll.disabled = busy;
+    for (const button of saved.querySelectorAll('button')) button.disabled = busy;
     numbered.disabled = uploading;
     $('#image-review').hidden = !page;
     order.disabled = busy;
@@ -143,14 +147,73 @@ export function imageBook(form, readingLanguages) {
       page ? summary.join(' · ') : '');
   }
 
+  function stopListing() {
+    clearTimeout(savedTimer);
+    savedRequest?.abort();
+    savedRequest = null;
+  }
+  async function refreshSaved() {
+    stopListing();
+    const request = savedRequest = new AbortController();
+    try {
+      const { scans, pending } = await api(drafts, { signal: request.signal, process: false });
+      if (request.signal.aborted || current() || uploading || draftId) return;
+      listSaved(scans);
+      $('#image-saved').hidden = !scans.length;
+      if (pending) savedTimer = setTimeout(refreshSaved, 2000);
+    } catch (error) {
+      if (!request.signal.aborted) message('#image-error', error.message);
+    }
+  }
+  function listSaved(scans) {
+    savedIds = scans.map(scan => scan.id);
+    saved.replaceChildren(...scans.map(scan => {
+      const row = document.createElement('div'), title = document.createElement('span'), button = document.createElement('button');
+      row.className = 'button-row';
+      title.dataset.userContent = '';
+      title.textContent = scan.title + ' · ' + scan.total + ' ' + translateUI('Pages');
+      button.type = 'button'; button.className = 'button quiet small'; button.textContent = translateUI('Review scan');
+      button.addEventListener('click', () => void show(true, scan.id));
+      row.append(title, button);
+      if (scan.error) {
+        const note = document.createElement('p');
+        note.className = 'form-error'; note.textContent = scan.error;
+        row.append(note);
+      }
+      return row;
+    }));
+  }
+  importAll.addEventListener('click', async () => {
+    if (controller || !savedIds.length || current()) return;
+    stopListing();
+    const job = controller = new AbortController();
+    render();
+    message('#image-status', 'Importing EPUB…');
+    try {
+      await api(drafts + '/import', { method: 'POST', body: { ids: savedIds }, signal: job.signal, process: false });
+      if (controller !== job) return;
+      controller = null;
+      $('#book-dialog').close();
+      toast(translateUI('EPUB import queued. Follow progress in Process queue.'));
+    } catch (error) {
+      if (controller !== job) return;
+      controller = null; render(); message('#image-error', error.message);
+    }
+  });
+
   async function show(active, reviewId) {
     $('#image-book').hidden = download.hidden = !active;
+    stopListing();
     if (!active) {
       controller?.abort();
       if (!current()) { controller = null; uploading = false; }
       return;
     }
-    if (language.options.length || controller) return;
+    if (controller || current()) return;
+    if (!reviewId) {
+      void refreshSaved();
+      if (language.options.length) return;
+    }
     const job = controller = new AbortController();
     render();
     try {
@@ -162,6 +225,7 @@ export function imageBook(form, readingLanguages) {
         draftId = reviewId;
         form.elements.title.value = data.title;
         for (const [key, value] of Object.entries(data.fields)) form.elements[key].value = value;
+        metadata.restore?.(data.importFields || {});
         form.elements.seriesIndex.disabled = !form.elements.series.value.trim();
         form.elements.categoryId.dispatchEvent(new Event('change'));
         numbered.checked = data.numbered;
@@ -208,6 +272,13 @@ export function imageBook(form, readingLanguages) {
     progress.max = pages.length;
     message('#image-status', 'Uploading pages…');
     try {
+      body.autoImport = !reviewFirst.checked;
+      if (body.autoImport) {
+        const code = parseLanguage(fields.language);
+        if (fields.language.trim() && !code) throw new Error('Choose a language or enter a valid language code.');
+        fields.language = code || '';
+        body.importFields = metadata.options?.() || {};
+      }
       const { id } = await api(drafts, { ...options, body });
       path = drafts + '/' + encodeURIComponent(id);
       for (const [i, page] of pages.entries()) {
@@ -222,7 +293,8 @@ export function imageBook(form, readingLanguages) {
       if (controller !== job) return;
       controller = null; uploading = false;
       $('#book-dialog').close();
-      toast(translateUI('Upload complete. Review the scan in Process queue when OCR finishes.'));
+      toast(translateUI(body.autoImport ? 'Upload complete. The EPUB will appear in your library after OCR.' :
+        'Upload complete. Review the scan in Process queue when OCR finishes.'));
     } catch (error) {
       // A lost response after /start must never delete accepted work.
       if (path) void api(path + '?incomplete=1', { method: 'DELETE', process: false, keepalive: true }).catch(() => {});
@@ -386,6 +458,7 @@ export function imageBook(form, readingLanguages) {
     } catch (error) { message('#image-error', error.message); }
   });
   function dispose() {
+    stopListing();
     draftId = null; uploading = false;
     controller?.abort(); controller = null; chapters.length = 0; chapterIndex = pageIndex = 0;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -394,7 +467,8 @@ export function imageBook(form, readingLanguages) {
   }
   function reset() {
     dispose();
-    background.checked = false; $('#image-background-help').hidden = true;
+    listSaved([]);
+    background.checked = reviewFirst.checked = false; $('#image-background-help').hidden = true;
     language.replaceChildren(); picker.value = folder.value = ''; numbered.checked = false; void show(false); render();
   }
   return { show, reset, dispose, epub, get draftId() { return draftId; } };

@@ -550,7 +550,9 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
 #image-book .file-field { min-width: 0; }
 #image-book .file-field:has(input:disabled) { opacity: .6; }
 #image-batch progress { flex: 1; min-width: 0; accent-color: var(--focus); }
-#image-status, #image-error { overflow-wrap: anywhere; }
+#image-status, #image-error, #image-saved-list { overflow-wrap: anywhere; }
+#image-saved-list .button-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+#image-saved-list .form-error { flex-basis: 100%; }
 #image-preview { width: 100%; max-height: 30dvh; object-fit: contain; background: var(--well); border-radius: 8px; }
 #image-text { resize: vertical; width: 100%; min-height: 8em; padding: 10px; border: 1px solid var(--border); border-radius: 7px; color: var(--ink); background: var(--raised); font: 400 16px/1.5 var(--ui-font, sans-serif); }
 .file-field strong { overflow-wrap: anywhere; }

@@ -20,6 +20,7 @@ async function setup(t, results, drafts) {
   t.mock.method(dom.window.HTMLCanvasElement.prototype, 'getContext', () => ({ fillRect() {}, drawImage() {} }));
   t.mock.method(dom.window.HTMLCanvasElement.prototype, 'toBlob', (resolve) => resolve(new Blob(['page'], { type: 'image/jpeg' })));
   t.mock.method(globalThis, 'fetch', async (path, { body, method }) => {
+    if (path === '/api/imports/image-drafts' && !method) return Response.json({ scans: drafts?.saved || [] });
     if (drafts && path.startsWith('/api/imports/image-drafts')) return drafts(path.slice('/api/imports/image-drafts'.length), method, body);
     assert.equal(path, '/api/imports/image-ocr');
     if (!body) return Response.json({ languages: ['eng', 'spa'] });
@@ -59,6 +60,36 @@ async function setup(t, results, drafts) {
     zip: async () => JSZip.loadAsync(await (await ui.epub()).arrayBuffer()) };
 }
 
+test('background OCR defaults to automatic import and keeps the selected chapter numbering', async t => {
+  let manifest, closed = false;
+  const { click, upload, field } = await setup(t, [], async (path, method, body) => {
+    if (path === '') { manifest = JSON.parse(body); return Response.json({ id: 'job' }); }
+    return new Response(null, { status: 204 });
+  });
+  field('#book-dialog').close = () => { closed = true; };
+  click('#image-background'); click('#image-numbered');
+  await upload(['Story/Ten.png']);
+  assert.equal(manifest.autoImport, true);
+  assert.equal(manifest.numbered, true);
+  assert.equal(closed, true);
+});
+
+test('saved scans can be imported together without choosing files or sending new images', async t => {
+  const calls = [];
+  const api = async (path, method, body) => {
+    calls.push([path, method, JSON.parse(body)]);
+    return Response.json({ queued: true });
+  };
+  api.saved = [{ id: 'a', title: 'Book One', total: 10 }, { id: 'b', title: 'Book Two', total: 6 }];
+  const { field, click } = await setup(t, [], api);
+  field('#book-dialog').close = () => {};
+  assert.equal(field('#image-saved').hidden, false);
+  assert.match(field('#image-saved').textContent, /Book One/);
+  click('#image-import-all');
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [['/import', 'POST', { ids: ['a', 'b'] }]]);
+});
+
 test('background uploads pages in order, closes after acceptance and reopens for editing', async t => {
   const calls = [];
   let manifest, closed = false;
@@ -72,10 +103,11 @@ test('background uploads pages in order, closes after acceptance and reopens for
     return new Response(null, { status: 204 });
   });
   field('#book-dialog').close = () => { closed = true; };
-  click('#image-background'); click('#image-numbered');
+  click('#image-background'); click('#image-review-first'); click('#image-numbered');
   await upload(['Story/Ten/10.png', 'Story/Ten/2.png']);
   assert.deepEqual(calls, ['', '/job/pages/0', '/job/pages/1', '/job/start']);
   assert.equal(closed, true);
+  assert.equal(manifest.autoImport, false);
   assert.deepEqual(manifest.chapters, [{ title: 'Ten', names: ['2.png', '10.png'] }]);
   ui.reset();
   await ui.show(true, 'job');

@@ -121,7 +121,8 @@ const audiobookshelf = await openAudiobookshelf(dir, { library, learning, demo, 
 const kavita = await openKavita(dir, { demo });
 const webImports = await openBookImports(dir,{library,demo,scheduler,connector:kavita,reserveStorage,visitorForOwner:accounts.visitorForOwner,activeOwner:(owner)=>demo||accounts.policyForOwner(owner).active,onImport:(book,details)=>scheduler.outside(()=>{learning.ensure(library.getBook(book.id));learning.scheduleAudiobook(library.getBook(book.id),details);})});
 const translations = demo ? null : openTranslations(dir, { accounts, library, learning, scheduler });
-imageDrafts = demo ? null : openImageDrafts(dir, { ocr, scheduler, reserveStorage, policy: accounts.policyForOwner });
+imageDrafts = demo ? null : openImageDrafts(dir, { ocr, scheduler, reserveStorage, policy: accounts.policyForOwner,
+  library, visitorForOwner: accounts.visitorForOwner, onImport: (book, fields) => learning.scheduleAudiobook(book, fields) });
 const processes = openProcesses(dir, { imageDrafts, translations, accounts, library, webImports, archive, discovery, learning, demo, account: readingAccount, scheduler });
 scheduler.resume();
 const uploadLimit = limits?.upload ?? maxUpload;
@@ -374,6 +375,15 @@ if (!demo) {
   const uploadPage = multer({ limits: { files: 1, fields: 1, fileSize: maxPdfBoxImageBytes, fieldSize: 64 } }).single('image');
   const drafts = '/api/imports/image-drafts';
   const owner = req => req.visitor?.id || '';
+  app.get(drafts, (req, res) => {
+    const account = owner(req);
+    const pending = imageDrafts.list().some(row => row.owner === account && ['queued', 'running', 'importing'].includes(row.state));
+    res.json({ scans: imageDrafts.saved(account), pending });
+  });
+  app.post(drafts + '/import', (req, res) => {
+    imageDrafts.importSaved(req.body?.ids, owner(req));
+    res.status(202).json({ queued: true });
+  });
   app.post(drafts, (req, res) => res.status(201).json(imageDrafts.create(owner(req), req.body)));
   app.post(drafts + '/:id/pages/:index', (req, res, next) => {
     req.imagePageUpload = true;

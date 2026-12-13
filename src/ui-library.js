@@ -69,9 +69,28 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const coverPicker = bookCoverPicker(bookForm, $('#book-cover-options'));
   const bulkImport = archiveBulk(bookForm);
   const ocr = pdfOCR({ changed: refresh, readingLanguages });
-  const images = imageBook(bookForm, readingLanguages);
   const languagePicker = bookLanguagePicker(bookForm);
   const sharing = bookSharing(bookForm);
+  const images = imageBook(bookForm, readingLanguages, {
+    options() {
+      const data = new FormData();
+      sharing.apply(data, false);
+      const fields = bookForm.elements;
+      return { ...Object.fromEntries(data), languages: languagePicker.value(), coverStyle: fields.coverStyle.value,
+        coverUrl: fields.coverUrl.value.trim(), autoAudiobook: fields.autoAudiobook.checked,
+        audiobookDelayMinutes: fields.audiobookDelayMinutes.value };
+    },
+    restore(options) {
+      sharing.set(options, snapshot.sharingAvailable);
+      languagePicker.set(options.languages);
+      coverPicker.set(options);
+      const fields = bookForm.elements;
+      fields.coverUrl.value = options.coverUrl || '';
+      fields.autoAudiobook.checked = Boolean(options.autoAudiobook);
+      fields.audiobookDelayMinutes.value = options.audiobookDelayMinutes ?? 10;
+      fields.audiobookDelayMinutes.disabled = !fields.autoAudiobook.checked;
+    },
+  });
   const vocabularyUI = vocabularyLibrary({ changed: refresh });
   const bookVocabularyUI = bookVocabulary();
   const categoryDialog = $('#category-dialog');

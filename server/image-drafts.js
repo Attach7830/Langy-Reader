@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
-import { RequestError } from './books.js';
+import { rm, writeFile } from 'node:fs/promises';
+import { maxUpload, normalizeBookLanguages, RequestError } from './books.js';
+import { importNarrationOptions } from './import-narration.js';
+import { pdfEpub } from '../shared/pdf-epub.js';
+import { ocrLanguage } from '../shared/ocr-languages.js';
 import { pdfBoxImages } from './pdf-box-images.js';
 import { PROCESS_YIELD } from './process-scheduler.js';
 
@@ -24,12 +28,24 @@ function manifest(input) {
     const value = input.fields?.[key];
     if (typeof value === 'string') fields[key] = value.slice(0, 1024);
   }
-  return { title: name(input.title), language: name(input.language), total, chapters, fields, numbered: input.numbered === true };
+  const options = {};
+  if (input.autoImport === true) {
+    options.autoImport = true;
+    options.importFields = {
+      ...importNarrationOptions(input.importFields ?? {}),
+      languages: normalizeBookLanguages(input.importFields?.languages),
+    };
+    for (const key of ['coverStyle', 'coverUrl', 'shared', 'shareWith']) {
+      const value = input.importFields?.[key];
+      if (typeof value === 'string' && value.length <= 4096) options.importFields[key] = value;
+    }
+  }
+  return { title: name(input.title), language: name(input.language), total, chapters, fields, numbered: input.numbered === true, ...options };
 }
 
 // All page bytes, text and checkpoints live in the same database. The queue
 // projection deliberately excludes images and OCR text, including for admins.
-export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage }) {
+export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage, library, visitorForOwner, onImport }) {
   const db = new DatabaseSync(join(dir, 'image-drafts.sqlite'));
   db.exec(`PRAGMA auto_vacuum=FULL; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS drafts(
@@ -42,7 +58,7 @@ export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage })
       PRIMARY KEY(id, ordinal)
     ) STRICT;
     DELETE FROM drafts WHERE state='uploading';
-    UPDATE drafts SET state='queued' WHERE state='running'`);
+    UPDATE drafts SET state='queued' WHERE state IN ('running','importing')`);
   const controllers = new Map();
   const expire = setInterval(() => db.prepare("DELETE FROM drafts WHERE state='uploading' AND updated<?").run(Date.now() - 3600000), 600000);
   expire.unref();
@@ -78,13 +94,62 @@ export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage })
       db.prepare('UPDATE drafts SET updated=?,bytes=bytes+? WHERE id=?').run(Date.now(), image.length, id);
     } finally { release(); }
   }
+  function saved(owner) {
+    return db.prepare("SELECT id,title,total,error FROM drafts WHERE state='ready' AND owner=? ORDER BY created DESC").all(owner);
+  }
+  function importSaved(ids, owner) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 20 || ids.some(id => typeof id !== 'string'))
+      throw new RequestError(422, 'Choose saved scans to import.');
+    const rows = [...new Set(ids)].map(id => get(id, owner));
+    if (rows.some(row => row.state !== 'ready')) throw new RequestError(409, 'A scan has already been queued. Reopen saved scans.');
+    const update = db.prepare("UPDATE drafts SET state='queued',metadata=?,error=NULL WHERE id=?");
+    for (const row of rows) {
+      update.run(JSON.stringify({ ...JSON.parse(row.metadata), autoImport: true }), row.id);
+      schedule(row);
+    }
+  }
+  const texts = id => db.prepare('SELECT text FROM pages WHERE id=? ORDER BY ordinal').all(id).map(p => p.text);
+  async function importScan({ id, owner }, data, signal) {
+    const access = policy(owner);
+    if (!access.active || access.safeMode) throw new RequestError(403, 'Import is unavailable for this account.');
+    const visitor = visitorForOwner(owner);
+    // A restart after library commit must not create a duplicate or overwrite an EPUB.
+    let existing;
+    try { existing = library.getBook(id, visitor); }
+    catch (error) { if (error.status !== 404) throw error; }
+    const fields = { ...data.fields, ...data.importFields, title: data.title,
+      language: data.fields.language?.trim() || ocrLanguage(data.language) };
+    if (!existing) {
+      const results = texts(id);
+      const blank = results.findIndex(text => !text?.trim());
+      if (blank !== -1) throw new RequestError(422, 'Page ' + (blank + 1) + ' has no text. Review the scan before importing.');
+      let offset = 0;
+      const pages = data.chapters.map(({ title, names }, i) => ({
+        number: i + 1, title: data.numbered ? String(i + 1) : title.trim(),
+        text: names.map(() => results[offset++].trim()).join('\n\n'),
+      }));
+      const bytes = Buffer.from(await pdfEpub({ ...fields, id, updatedAt: Date.now() }, { pages, chapterHeadings: true }));
+      if (bytes.length > maxUpload) throw new RequestError(413, 'The scanned EPUB exceeds the book size limit.');
+      const path = join(library.uploads, 'scan-' + id + '.epub');
+      try {
+        signal.throwIfAborted();
+        await writeFile(path, bytes, { mode: 0o600 });
+        signal.throwIfAborted();
+        await library.importBook(id, { originalname: 'scan.epub', size: bytes.length, path }, fields, visitor);
+      } finally { await rm(path, { force: true }).catch(() => {}); }
+    }
+    signal.throwIfAborted();
+    // Once the library owns the EPUB, ancillary analysis must never offer a second import.
+    db.prepare('DELETE FROM drafts WHERE id=?').run(id);
+    scheduler.outside(() => onImport?.(library.getBook(id, visitor), fields));
+  }
   const queued = id => Boolean(db.prepare("SELECT 1 FROM drafts WHERE id=? AND state='queued'").get(id));
   function schedule({ id, owner, created }) {
     void scheduler.run('image-ocr:' + id, async () => {
       const controller = new AbortController();
       controllers.set(id, controller);
       try {
-        const row = get(id, owner), { language } = JSON.parse(row.metadata);
+        const row = get(id, owner), data = JSON.parse(row.metadata), { language } = data;
         db.prepare("UPDATE drafts SET state='running' WHERE id=?").run(id);
         for (let index = row.complete; index < row.total; index++) {
           const access = policy(owner);
@@ -97,7 +162,7 @@ export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage })
           db.exec('BEGIN');
           try {
             db.prepare('UPDATE pages SET text=? WHERE id=? AND ordinal=?').run(text, id, index);
-            db.prepare('UPDATE drafts SET complete=?,state=? WHERE id=?').run(index + 1, index + 1 === row.total ? 'ready' : 'running', id);
+            db.prepare('UPDATE drafts SET complete=? WHERE id=?').run(index + 1, id);
             db.exec('COMMIT');
           } catch (error) { db.exec('ROLLBACK'); throw error; }
           if (index + 1 < row.total && scheduler.shouldYield()) {
@@ -105,6 +170,16 @@ export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage })
             return PROCESS_YIELD;
           }
         }
+        if (data.autoImport) {
+          db.prepare("UPDATE drafts SET state='importing' WHERE id=?").run(id);
+          try { await importScan(row, data, controller.signal); }
+          catch (error) {
+            if (controller.signal.aborted) return;
+            // Keep pages available for correction if the library rejected the import.
+            db.prepare("UPDATE drafts SET state='ready',error=? WHERE id=?")
+              .run(error instanceof RequestError ? error.message : 'EPUB import failed. Review the saved scan and try again.', id);
+          }
+        } else db.prepare("UPDATE drafts SET state='ready' WHERE id=?").run(id);
       } catch (error) {
         if (!controller.signal.aborted) db.prepare("UPDATE drafts SET state='error',error=? WHERE id=?")
           .run(error instanceof RequestError ? error.message : 'OCR interrupted. Retry to continue.', id);
@@ -121,7 +196,7 @@ export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage })
   function review(id, owner) {
     const row = get(id, owner);
     if (row.state !== 'ready') throw new RequestError(409, 'Wait for OCR to finish.');
-    return { ...JSON.parse(row.metadata), texts: db.prepare('SELECT text FROM pages WHERE id=? ORDER BY ordinal').all(id).map(p => p.text) };
+    return { ...JSON.parse(row.metadata), texts: texts(id) };
   }
   function page(id, owner, index) {
     if (get(id, owner).state !== 'ready') throw new RequestError(409, 'Wait for OCR to finish.');
@@ -132,12 +207,13 @@ export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage })
   function discard(id, owner, incompleteOnly = false) {
     const row = get(id, owner);
     if (incompleteOnly && row.state !== 'uploading') return;
+    if (row.state === 'importing') throw new RequestError(409, 'Wait for the EPUB import to finish.');
     controllers.get(id)?.abort();
     db.prepare('DELETE FROM drafts WHERE id=?').run(id);
     scheduler.wake(true);
   }
   for (const row of list()) if (row.state === 'queued') schedule(row);
-  return { create, upload, start, list, review, page, discard,
+  return { create, upload, start, list, saved, importSaved, review, page, discard,
     bytes: owner => db.prepare('SELECT coalesce(sum(bytes),0) AS n FROM drafts WHERE owner=?').get(owner).n,
     close() { clearInterval(expire); for (const controller of controllers.values()) controller.abort(); db.close(); },
   };

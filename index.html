@@ -827,10 +827,18 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <input id="book-file" name="file" type="file" accept=".epub,.pdf,.txt,.md,.markdown,.html,.htm,.xhtml,.docx,.odt,.rtf,.fb2">
         </label>
         <section id="image-book" class="form-stack" hidden>
+          <section id="image-saved" class="form-stack" hidden>
+            <strong>Saved scans</strong>
+            <div id="image-saved-list" class="form-stack"></div>
+            <button type="button" id="image-import-all" class="button secondary small">Import all saved scans</button>
+          </section>
           <label class="field">OCR language<select id="image-language"></select></label>
           <div id="image-background-options">
             <label class="checkbox-row"><input id="image-background" type="checkbox"> Run OCR in background</label>
-            <p class="field-note" id="image-background-help" hidden>Keep this dialog open while pages upload. It will close automatically. Review the scan later in Process queue.</p>
+            <div id="image-background-help" hidden>
+              <label class="checkbox-row"><input id="image-review-first" type="checkbox"> Review before importing</label>
+              <p class="field-note">Set book details before choosing files. Keep this window open until the upload finishes. Langy imports the EPUB automatically unless you choose to review it first.</p>
+            </div>
           </div>
           <div class="form-grid">
             <label class="file-field">

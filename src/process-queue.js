@@ -76,7 +76,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           if (!job.foreign && !job.title && job.kind === 'archive') card.append(archiveTitleActions(job, { refresh }));
         }
         const state = job.reviewScan ? 'Ready for review' : job.retryScan ? 'Needs attention' : ({ queued: 'Queued', running: 'In progress', waiting: 'Waiting', failed: 'Needs attention', completed: 'Finished', cancelled: 'Cancelled' })[job.state] || job.state;
-        const detail = job.reviewScan ? '' : job.detail || (job.nextAttempt ? `Retry at ${new Date(job.nextAttempt).toLocaleTimeString()}` : '');
+        const detail = job.reviewScan && job.detail === 'Ready for review' ? '' : job.detail || (job.nextAttempt ? `Retry at ${new Date(job.nextAttempt).toLocaleTimeString()}` : '');
         const status = element('p', 'field-note');
         status.append(element('span', '', state));
         if (detail) status.append(' · ', element('span', '', detail));
@@ -183,7 +183,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
         if (libraryRevision && result.libraryRevision && libraryRevision !== result.libraryRevision) window.dispatchEvent(new CustomEvent('langy-library-changed'));
         libraryRevision = result.libraryRevision || libraryRevision;
         if (result.jobs.some((job) => job.kind === 'ocr' && job.state === 'completed' && !jobs.some((previous) => previous.id === job.id && previous.state === 'completed'))) window.dispatchEvent(new CustomEvent('langy-library-changed'));
-        if (!result.unavailable && jobs.some((job) => ['ocr','conversion','web-import','kavita-import'].includes(job.kind) && active(job) && !result.jobs.some((next) => next.id === job.id))) window.dispatchEvent(new CustomEvent('langy-library-changed'));
+        if (!result.unavailable && jobs.some((job) => ['ocr','image-ocr','conversion','web-import','kavita-import'].includes(job.kind) && active(job) && !result.jobs.some((next) => next.id === job.id))) window.dispatchEvent(new CustomEvent('langy-library-changed'));
         if (!result.unavailable) for (const job of jobs) if ((['narration', 'recording'].includes(job.kind) && active(job) || job.kind === 'audiobookshelf' && job.phase === 'syncing') && !result.jobs.some((next) => next.id === job.id)) window.dispatchEvent(new CustomEvent('langy-audio-updated', { detail: { book: job.bookId } }));
         if (result.unavailable) jobs = [...result.jobs, ...jobs.filter((job) => !result.jobs.some((next) => next.id === job.id))];
         else jobs = result.jobs;

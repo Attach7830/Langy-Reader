@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createCanvas } from '@napi-rs/canvas';
+import { openLibrary } from '../server/books.js';
+import { extractBook } from '../server/book-text.js';
 import { openImageDrafts } from '../server/image-drafts.js';
 import { openProcessScheduler } from '../server/process-scheduler.js';
 
@@ -16,18 +18,21 @@ async function until(check) {
   for (let i = 0; i < 250; i++) { if (check()) return; await delay(10); }
   assert.fail('Timed out waiting for scan');
 }
-async function setup(t, extractPage) {
+async function setup(t, extractPage, options = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'langy-scans-'));
   const scheduler = openProcessScheduler(dir, { paused: true });
   const ocr = { extractPage, fingerprint: () => 'same' };
-  const open = () => openImageDrafts(dir, { ocr, scheduler, policy: () => ({ active: true }), reserveStorage: async () => () => {} });
+  const library = await openLibrary(dir);
+  const imported = [];
+  const open = () => openImageDrafts(dir, { ocr, scheduler, library, visitorForOwner: id => ({ id }),
+    onImport: (book, fields) => imported.push({ book, fields }), policy: () => ({ active: true }), reserveStorage: async () => () => {} });
   let service = open();
   t.after(async () => {
     await until(() => !scheduler.snapshot().active);
     await scheduler.close(); service.close(); await rm(dir, { recursive: true, force: true });
   });
-  const { id } = service.create(owner, input);
-  return { id, service, scheduler, ocr,
+  const { id } = service.create(owner, { ...input, ...options });
+  return { id, service, scheduler, ocr, library, imported,
     async start() {
       for (let i = 0; i < 2; i++) await service.upload(id, owner, i, jpeg);
       service.start(id, owner);
@@ -102,4 +107,70 @@ test('background OCR yields between pages and cancelling aborts the current page
   service.discard(id, owner);
   assert.deepEqual(events, ['first', 'other', 'second', 'abort']);
   assert.deepEqual(service.list(), []);
+});
+
+test('background OCR imports an owned, numbered EPUB with its metadata and releases draft storage', async t => {
+  const text = ['A first paragraph.', 'End of the story.'];
+  const { service, id, library, scheduler, start, imported } = await setup(t, async () => text.shift(), {
+    autoImport: true, language: 'spa', fields: { author: 'Author', categoryId: 'novels', series: 'Books', seriesIndex: '2' },
+    importFields: { autoAudiobook: true, audiobookDelayMinutes: 7 },
+    chapters: [{ title: 'A', names: ['1.png'] }, { title: 'B', names: ['2.png'] }],
+  });
+  library.saveCategory('novels', { name: 'Novels' }, true, { id: owner });
+  await start(); scheduler.resume();
+  await until(() => !service.list().length);
+  const book = library.getBook(id, { id: owner });
+  assert.equal(book.format, 'epub');
+  assert.equal(book.language, 'es');
+  assert.equal(book.author, 'Author');
+  assert.equal(book.categoryId, 'novels');
+  assert.equal(book.seriesIndex, 2);
+  assert.equal(imported.length, 1);
+  assert.equal(imported[0].fields.audiobookDelayMinutes, 7);
+  assert.throws(() => library.getBook(id, { id: 'someone-else' }), { status: 404 });
+  assert.equal(service.bytes(owner), 0);
+  const chapters = await extractBook(book, library.filePath(book));
+  assert.deepEqual(chapters.map(c => c.title), ['1', '2']);
+  assert.match(chapters[0].text, /first paragraph/);
+  assert.match(chapters[1].text, /End of the story/);
+});
+
+test('a single bulk request recovers legacy saved scans without rescanning, crossing accounts or duplicating books', async t => {
+  let calls = 0;
+  const { service, id, library, scheduler, start } = await setup(t, async () => 'Page ' + (++calls));
+  const second = service.create(owner, { ...input, title: 'Another', numbered: false }).id;
+  await start();
+  for (const index of [0, 1]) await service.upload(second, owner, index, jpeg);
+  service.start(second, owner);
+  scheduler.resume();
+  await until(() => service.saved(owner).length === 2);
+  assert.deepEqual(service.saved('other'), []);
+  assert.throws(() => service.importSaved([id], 'other'), { status: 404 });
+  assert.throws(() => service.importSaved([id, 'missing'], owner), { status: 404 });
+  assert.equal(service.saved(owner).length, 2);
+  service.importSaved([id, second, id], owner);
+  assert.throws(() => service.importSaved([id], owner), { status: 409 });
+  await until(() => !service.list().length);
+  assert.equal(calls, 4);
+  assert.deepEqual(library.snapshot({ id: owner }).books.map(book => book.title).sort(), ['Another', 'Story']);
+  const book = library.getBook(second, { id: owner });
+  const chapters = await extractBook(book, library.filePath(book));
+  assert.equal(chapters[0].title, 'Chapter 2');
+  assert.match(chapters[0].text, /Page \d.*Page \d/s);
+});
+
+test('blank OCR pages stay reviewable and failed imports preserve their scans', async t => {
+  const { service, id, scheduler, start, library, ocr } = await setup(t, async () => '', { autoImport: true });
+  const badFolder = service.create(owner, { ...input, autoImport: true, fields: { categoryId: 'deleted' } }).id;
+  await start(); scheduler.resume();
+  await until(() => service.saved(owner).length === 1);
+  assert.match(service.saved(owner)[0].error, /Page 1/);
+  assert.deepEqual(service.review(id, owner).texts, ['', '']);
+  assert.throws(() => library.getBook(id), { status: 404 });
+  ocr.extractPage = async () => 'Text saved';
+  for (const index of [0, 1]) await service.upload(badFolder, owner, index, jpeg);
+  service.start(badFolder, owner);
+  await until(() => service.saved(owner).length === 2);
+  assert.match(service.saved(owner).find(row => row.id === badFolder).error, /category/i);
+  assert.equal(service.review(badFolder, owner).texts[0], 'Text saved');
 });

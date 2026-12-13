@@ -68,10 +68,10 @@ export function openProcesses(dir, { library, imageDrafts, translations, archive
       if (!admin && !own) continue;
       const ready = row.state === 'ready', retry = row.state === 'error';
       const job = add('image-ocr', { ...row, state: ready || retry ? 'needs_action' : row.state }, 'Images to EPUB (OCR)', {
-        progress: row.complete / row.total * 100, detail: ready ? 'Ready for review' : '',
+        progress: row.complete / row.total * 100, detail: ready ? 'Ready for review' : row.state === 'importing' ? 'Importing EPUB…' : '',
         counter: { complete: row.complete, total: row.total, unit: 'pages' },
       });
-      job.cancellable = own && !ready && !retry;
+      job.cancellable = own && ['queued', 'running'].includes(row.state);
       if (own && ready) job.reviewScan = row.id;
       if (own && retry) job.retryScan = row.id;
     }
