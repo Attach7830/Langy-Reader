@@ -546,6 +546,40 @@ test('a touch passage stays highlighted during extension and can be bookmarked a
   assert.equal(document.querySelector('#selection-handles').hidden, true);
 });
 
+test('library PDF tools find editable PDFs in covers-only view, independent of filters', async (t) => {
+  const dom = await browser(t);
+  const books = [
+    { id: 'mine', title: 'Los días', author: 'María', language: 'es', format: 'pdf', canEdit: true },
+    { id: 'received', title: 'Shared', author: 'María', language: 'es', format: 'pdf', canEdit: false, sharedWithMe: true },
+    { id: 'other', title: 'Novel', author: 'María', language: 'es', format: 'epub', canEdit: true },
+  ];
+  let demo = false;
+  globalThis.fetch = async path => {
+    if (path === '/api/library') return Response.json({ books, categories: [], demo, storage: { available: false } });
+    if (path === '/api/books/mine/ocr') return Response.json({ available: true, languages: ['spa'] });
+    throw new Error('Unexpected path ' + path);
+  };
+  const ui = libraryScreen({ progress: {}, onRemove() {}, preferences: () => ({ coversOnly: true, libraryFormat: 'epub' }) });
+  t.after(() => ui.dispose());
+  await ui.refresh();
+  const picker = document.querySelector('#pdf-picker'), trigger = document.querySelector('#library-pdf-tools');
+  assert.equal(trigger.hidden, false);
+  trigger.click();
+  assert.equal(picker.open, true);
+  const search = document.querySelector('#pdf-picker-search');
+  search.value = 'missing'; search.dispatchEvent(new dom.window.Event('input'));
+  assert.equal(document.querySelector('#pdf-picker-empty').hidden, false);
+  search.value = 'MARÍA'; search.dispatchEvent(new dom.window.Event('input'));
+  const options = picker.querySelectorAll('#pdf-picker-books button');
+  assert.equal(options.length, 1);
+  options[0].click();
+  assert.equal(picker.open, false);
+  assert.equal(document.querySelector('#ocr-book-title').textContent, 'Los días');
+  document.querySelector('#ocr-dialog').close();
+  demo = true; await ui.refresh();
+  assert.equal(trigger.hidden, true);
+});
+
 test('format and shared-book filters combine, persist in preferences and expose completed OCR labels', async (t) => {
   const dom = await browser(t); let preferences = { quietLibrary: true, showSharedBooks: true }, saved;
   const books = [{ id: 'own', title: 'Own shared book', author: '', language: 'es', format: 'pdf', ocrComplete: true, epubRevision: 'reviewed', shared: true, sharedWithMe: false, canEdit: true },

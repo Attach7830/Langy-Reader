@@ -2,6 +2,12 @@
 // meanings keep their independently selected languages.
 const phrases = [
   ['PDF tools', 'Herramientas PDF', 'Ferramentas PDF', 'PDF 工具'],
+  ['PDF tools are unavailable in safe mode.', 'Las herramientas PDF no están disponibles en el modo seguro.', 'As ferramentas PDF não estão disponíveis no modo seguro.', '安全模式下无法使用 PDF 工具。'],
+  ['PDF tools are unavailable in the demo.', 'Las herramientas PDF no están disponibles en la demostración.', 'As ferramentas PDF não estão disponíveis na demonstração.', '演示版无法使用 PDF 工具。'],
+  ['Connect to Langy to use PDF tools.', 'Conéctate a Langy para usar las herramientas PDF.', 'Conecte-se ao Langy para usar as ferramentas PDF.', '请连接到 Langy 以使用 PDF 工具。'],
+  ['EPUB reflow', 'Reorganización del EPUB', 'Reorganização do EPUB', 'EPUB 重排'],
+  ['Choose a PDF to rebuild an EPUB, run OCR, split or rotate pages, or clean up text with AI.', 'Elige un PDF para regenerar el EPUB, aplicar OCR, dividir o girar páginas o corregir el texto con IA.', 'Escolha um PDF para gerar o EPUB novamente, aplicar OCR, separar ou girar páginas ou revisar o texto com IA.', '选择 PDF 以重新生成 EPUB、运行 OCR、拆分或旋转页面，或用 AI 清理文本。'],
+  ['There are no PDFs you can edit. Import a PDF to get started.', 'No hay ningún PDF que puedas editar. Importa uno para empezar.', 'Não há PDFs que você possa editar. Importe um PDF para começar.', '没有可编辑的 PDF。请先导入 PDF。'],
   ['Sentence translations', 'Traducciones por oración', 'Traduções por frase', '逐句翻译'],
   ['Save sentence translations in my native language (L1)', 'Guardar traducciones por oración en mi lengua materna (L1)', 'Salvar traduções por frase na minha língua materna (L1)', '保存逐句母语翻译（L1）'],
   ['Save sentence translations', 'Guardar traducciones por oración', 'Salvar traduções por frase', '保存逐句翻译'],

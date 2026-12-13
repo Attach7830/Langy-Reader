@@ -4,7 +4,7 @@ export function startupScreen({ document = globalThis.document, now = Date.now, 
   if (!root) return { start() {}, report() {}, finish() {}, fail() {} };
   const find = (id) => document.getElementById(id);
   const progress = find('startup-progress'), count = find('startup-count'), elapsed = find('startup-elapsed');
-  let active = true, started = now(), timer;
+  let active = false, started, timer;
   try {
     const theme = JSON.parse(globalThis.localStorage?.getItem('langy-settings-v1') || '{}').theme;
     if (['paper', 'sepia', 'dark', 'dusk', 'midnight'].includes(theme)) document.documentElement.dataset.theme = theme;
@@ -28,12 +28,18 @@ export function startupScreen({ document = globalThis.document, now = Date.now, 
     tick();
   }
   function start(label = 'Starting Langy…') {
-    clearInterval(timer); active = true; started = now(); root.hidden = false;
+    // Count the initial module download, but exclude time spent on the login form.
+    if (!active) {
+      started = root.stopStartupGuard?.() ?? now();
+      timer = setInterval(tick, 1000); timer.unref?.();
+    }
+    active = true; root.hidden = false;
+    find('startup-recover').hidden = true;
+    elapsed.parentElement.hidden = false;
     document.body.dataset.startup = 'loading'; root.setAttribute('aria-busy', 'true');
     find('startup-title').textContent = 'Opening your library';
     find('startup-error').textContent = ''; find('startup-error').hidden = find('startup-retry').hidden = true;
     progress.hidden = false; report({ label });
-    timer = setInterval(tick, 1000); timer.unref?.();
   }
   function finish() {
     active = false; clearInterval(timer); root.hidden = true;
@@ -41,7 +47,7 @@ export function startupScreen({ document = globalThis.document, now = Date.now, 
   }
   function fail(error) {
     if (!active) return;
-    clearInterval(timer); root.setAttribute('aria-busy', 'false');
+    active = false; clearInterval(timer); root.setAttribute('aria-busy', 'false');
     find('startup-title').textContent = 'Your library could not be opened';
     find('startup-stage').textContent = 'Connect to your Langy server and try again.';
     find('startup-detail').textContent = ''; count.hidden = progress.hidden = true;

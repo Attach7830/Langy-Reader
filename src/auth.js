@@ -69,7 +69,7 @@ async function changeAccount(action, body, { removeDownloads = false } = {}) {
 export const signOut = ({ all = false, ...options } = {}) => changeAccount('logout', { all }, options);
 export const addAccount = (form, options) => changeAccount('login', { ...credentials(form), keepCurrent: true }, options);
 export const switchAccount = (id, options) => changeAccount('switch', { id }, options);
-export async function authenticationGate() {
+export async function authenticationGate(onSignInRequired) {
   let session;
   try { session = await request('/api/account'); }
   catch {
@@ -81,6 +81,7 @@ export async function authenticationGate() {
   }
   if (session?.authenticated) return accept(session);
   document.body.dataset.auth = 'signed-out'; document.querySelector('#login-screen').hidden = false;
+  onSignInRequired?.();
   const form = document.querySelector('#login-form'), status = document.querySelector('#login-status');
   return new Promise((resolve) => {
     const button = form.querySelector('button[type="submit"]');

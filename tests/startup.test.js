@@ -5,6 +5,36 @@ import { JSDOM } from 'jsdom';
 import { startupScreen } from '../src/startup.js';
 import { processElapsed, processProgress } from '../src/process-progress.js';
 
+test('a delayed module offers recovery, hands off one clock and excludes time waiting for a password', async (t) => {
+  const dom = new JSDOM(await readFile('index.html', 'utf8'), { url: 'https://langy.test/#read/book42', runScripts: 'outside-only' });
+  const { document } = dom.window;
+  const recovery = document.querySelector('#startup-recover'), elapsed = document.querySelector('#startup-elapsed');
+  assert.equal(elapsed.parentElement.hidden, true, 'no static elapsed time when scripting is unavailable');
+  assert.equal(recovery.hidden, false);
+  let now = 1000, tick;
+  dom.window.Date.now = () => now;
+  dom.window.setInterval = fn => { tick = fn; return 1; };
+  dom.window.clearInterval = () => { tick = undefined; };
+  dom.window.eval(document.querySelector('#startup-guard').textContent);
+  const loading = startupScreen({ document, now: () => now });
+  t.after(() => { loading.finish(); dom.window.close(); });
+  assert.equal(recovery.hidden, true);
+  now += 12000; tick();
+  assert.equal(elapsed.textContent, '0:12');
+  assert.equal(recovery.hidden, false);
+  assert.equal(recovery.hash, '#read/book42');
+  assert.equal(recovery.pathname, '/open-reader');
+  loading.start('Checking your sign-in…');
+  assert.equal(tick, undefined);
+  assert.equal(recovery.hidden, true);
+  assert.equal(document.querySelector('#startup-detail').textContent, '');
+  now += 2000; loading.start('Loading the reader…');
+  assert.equal(elapsed.textContent, '0:14');
+  loading.finish();
+  now += 60000; loading.start('Loading the reader…');
+  assert.equal(elapsed.textContent, '0:00');
+});
+
 test('startup stays visible through cache progress, offers retry on failure, and cannot reopen after completion', async (t) => {
   const dom = new JSDOM(await readFile('index.html', 'utf8'), { url: 'https://langy.test' });
   const document = dom.window.document; let now = 1000, retries = 0;

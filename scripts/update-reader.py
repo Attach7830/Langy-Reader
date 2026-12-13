@@ -54,7 +54,8 @@ def main():
     os.environ["COMPOSE_IGNORE_ORPHANS"] = "true"
     project = json.loads(output("docker", "compose", "config", "--format", "json"))["name"]
     plans = {}
-    for service in ("language", "paddle-ocr", "reader"):
+    services = ("reader",) if "--reader-only" in sys.argv else ("language", "paddle-ocr", "reader")
+    for service in services:
         ids = output("docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={project}",
                      "--filter", f"label=com.docker.compose.service={service}").splitlines()
         if not ids and service != "reader":
@@ -84,10 +85,22 @@ def main():
     verify_storage(reader_config, mounts)
     for service, cmd in plans.items():
         subprocess.run([*cmd, "up", "-d", "--no-build", "--no-deps", "--wait", service], check=True)
-    subprocess.run([*plans["reader"], "exec", "-T", "reader", "node", "--input-type=module", "-e", """
+    subprocess.run([*plans["reader"], "exec", "-T", "reader", "node", "--input-type=module", "-e", r"""
+import { createHash } from 'node:crypto';
 const page = await fetch('http://127.0.0.1:8080/open-reader');
-if (!page.ok || !(await page.text()).includes('id="ocr-reflow"')) process.exit(1);
+const html = await page.text();
+if (!page.ok || !html.includes('id="ocr-reflow"') || !html.includes('id="library-pdf-tools"'))
+  throw new Error('The current reader page is missing.');
 console.log('PDF tools update verified');
+const guard = html.match(/<script id="startup-guard">([\s\S]*?)<\/script>/u)?.[1];
+const entry = html.match(/<script\b[^>]*\bsrc="(\/assets\/index-[\w-]+\.js)"/u)?.[1];
+if (!guard || !entry) throw new Error('The startup update is missing.');
+const hash = createHash('sha256').update(guard.replace(/\r\n?/gu, '\n')).digest('base64');
+if (!page.headers.get('content-security-policy')?.includes(`'sha256-${hash}'`)) throw new Error('The startup timer is blocked.');
+const script = await fetch(new URL(entry, page.url));
+if (!script.ok || !/^(text|application)\/javascript\b/iu.test(script.headers.get('content-type')) || !(await script.text()).trim())
+  throw new Error('Could not load the reader startup script.');
+console.log('Startup files verified');
 """], check=True)
 
 

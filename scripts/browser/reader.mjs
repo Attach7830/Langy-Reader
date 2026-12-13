@@ -224,7 +224,22 @@ try {
     });
     await page.route('**/api/processes', async (route) => { const response = await route.fetch(), result = await response.json(); await route.fulfill({ json: { ...result, jobs: [...result.jobs, ...(job ? [{ id: 'ocr:browser-ocr', kind: 'ocr', label: 'Scan PDF with OCR', state: 'queued', bookId: pdf.id, title: pdf.title, created: Date.now() }] : [])] } }); });
     try {
-      await page.reload(); await page.locator(`[data-book="${pdf.id}"] .book-mobile-menu`).click(); await page.locator('#book-actions-body button').filter({ hasText: /^Scan PDF with OCR$/ }).click();
+      await page.goto(base + '/open-reader#pdf-tools');
+      await page.locator('#pdf-picker').waitFor();
+      assert.equal(new URL(page.url()).hash, '#library');
+      await page.locator('#pdf-picker-search').fill('no such PDF');
+      await page.locator('#pdf-picker-empty').waitFor();
+      await page.locator('#pdf-picker-search').fill('browser pdf');
+      await page.locator('#pdf-picker-books button').getByText('OCR browser PDF', { exact: true }).click();
+      await page.locator('#ocr-reflow').click();
+      await page.locator('#ocr-reuse-note').waitFor();
+      for (const control of ['sections', 'split', 'view', 'numbers', 'headers']) {
+        assert.ok(await page.locator(`#ocr-layout [data-layout-${control}]`).isVisible(), control);
+      }
+      await page.getByRole('button', { name: 'Close OCR', exact: true }).click();
+      await page.locator('#library-pdf-tools').click();
+      await page.locator('#pdf-picker [data-close]').click();
+      await page.locator(`[data-book="${pdf.id}"] .book-mobile-menu`).click(); await page.locator('#book-actions-body button').filter({ hasText: /^Scan PDF with OCR$/ }).click();
       await page.locator('#ocr-submit').click(); await page.locator('#ocr-dialog').waitFor({ state: 'hidden' });
       await page.locator('#mobile-navigation [data-open-processes]').click(); await page.locator('[data-process="ocr:browser-ocr"]').getByRole('button', { name: 'Details', exact: true }).click();
       await page.locator('#ocr-dialog').waitFor({ state: 'visible' }); await page.locator('#ocr-progress').filter({ hasText: 'queued' }).waitFor();

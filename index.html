@@ -28,17 +28,65 @@
     <div class="startup-card">
       <img src="/src/assets/langy-icon.png?no-inline" alt="" width="56" height="56">
       <h1 id="startup-title">Opening your library</h1>
-      <p id="startup-stage" class="startup-stage" role="status" aria-live="polite">Starting Langy…</p>
+      <p id="startup-stage" class="startup-stage" role="status" aria-live="polite">Loading reader files…</p>
       <progress id="startup-progress" aria-label="Library loading progress"></progress>
       <p id="startup-count" class="startup-note" data-user-content hidden></p>
       <p id="startup-detail" class="startup-note"></p>
-      <p class="startup-note"><span>Elapsed</span> · <span id="startup-elapsed" data-user-content>0:00</span></p>
+      <p class="startup-note" hidden><span>Elapsed</span> · <span id="startup-elapsed" data-user-content></span></p>
+      <a id="startup-recover" class="button secondary" href="/open-reader?reader-retry=1#library">Reload reader</a>
       <p id="startup-slow" class="startup-note" hidden>Large libraries can take longer to open. Keep Langy open while loading finishes.</p>
       <p id="startup-error" class="startup-error" role="alert" hidden></p>
       <button id="startup-retry" class="button secondary" type="button" hidden>Try again</button>
       <noscript><p>Enable JavaScript to open Langy Reader.</p></noscript>
     </div>
   </section>
+  <script id="startup-guard">
+    // The entry module and all its imports must load before startup.js can run.
+    (() => {
+      const find = id => document.getElementById(id);
+      const screen = find('startup-loading'), elapsed = find('startup-elapsed');
+      const recovery = find('startup-recover'), started = Date.now();
+      const url = new URL(location.href);
+      const retried = url.searchParams.has('reader-retry');
+      url.pathname = '/open-reader';
+      url.searchParams.set('reader-retry', '1');
+      url.searchParams.set('refresh', String(started));
+      recovery.href = url.href;
+      recovery.hidden = true;
+      function tick() {
+        const seconds = Math.max(0, Math.floor((Date.now() - started) / 1000));
+        elapsed.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+        if (seconds >= 12 && recovery.hidden) {
+          find('startup-detail').textContent = 'Still waiting for the reader files. You can keep waiting or reload.';
+          recovery.hidden = false;
+        }
+      }
+      function stop() {
+        clearInterval(timer);
+        window.removeEventListener('error', failed, true);
+        delete screen.stopStartupGuard;
+        return started;
+      }
+      function failed(event) {
+        const entry = event.target instanceof HTMLScriptElement && event.target.type === 'module';
+        if (!entry && !event.filename?.startsWith(location.origin + '/assets/')) return;
+        stop();
+        screen.setAttribute('aria-busy', 'false');
+        find('startup-title').textContent = 'Langy could not start';
+        find('startup-stage').textContent = 'The reader files could not load. Check your connection and reload.';
+        find('startup-detail').textContent = '';
+        find('startup-progress').hidden = true;
+        elapsed.parentElement.hidden = true;
+        recovery.hidden = false;
+        if (entry && !retried && navigator.onLine) location.replace(url.href);
+      }
+      screen.stopStartupGuard = stop;
+      window.addEventListener('error', failed, true);
+      const timer = setInterval(tick, 1000);
+      tick();
+      elapsed.parentElement.hidden = false;
+    })();
+  </script>
   <main id="login-screen" class="auth-screen" hidden>
     <section class="auth-card"><a class="brand" href="#library">Langy Reader</a><h1>Welcome back.</h1><p class="field-note">Sign in to your library.</p>
       <section id="login-accounts" hidden>
@@ -94,6 +142,7 @@
       <p class="field-note" data-safe-mode-notice hidden>Safe mode is on. You can read and listen to the books you have access to, and save your bookmarks and progress.</p>
       <div class="library-view-actions"><label id="shared-books-control" class="checkbox-row shared-books-toggle" hidden><input id="show-shared-books" type="checkbox" checked> Show shared books</label><button id="open-reading-history" class="button quiet small" type="button">Reading history</button><button id="library-details-toggle" class="button quiet small" type="button" aria-pressed="false">Show reading details</button></div>
       <div class="library-selection-row">
+        <button type="button" class="button secondary small" id="library-pdf-tools" aria-haspopup="dialog" aria-controls="pdf-picker" data-full-access hidden>PDF tools</button>
         <button type="button" class="button secondary small" id="select-books" title="Shift-click the first and last books to select a range." data-full-access hidden>Select books</button>
         <details class="library-view-options"><summary class="button quiet small">View</summary><div class="form-stack"><label class="field">Library layout<select id="library-layout"><option value="auto">Automatic</option><option value="1">1 column</option><option value="2">2 columns</option><option value="3">3 columns</option><option value="4">4 columns</option><option value="list">List</option></select></label><label class="checkbox-row library-sidebar-option"><input id="library-show-sidebar" type="checkbox" aria-controls="library-rail" checked> Show sidebar</label><label class="checkbox-row"><input id="library-covers-only" type="checkbox"> Covers only</label></div></details>
       </div>
@@ -1462,6 +1511,20 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     </div>
     <p class="field-note" data-layout-images-note hidden>Set options before adding images. Use Rescan to update an existing page.</p>
   </template>
+  <dialog class="modal" id="pdf-picker" aria-labelledby="pdf-picker-title">
+    <header class="modal-header">
+      <h2 id="pdf-picker-title">PDF tools</h2>
+      <button type="button" class="icon-button" data-close aria-label="Close"><i data-lucide="x"></i></button>
+    </header>
+    <div class="modal-body">
+      <p class="field-note">Choose a PDF to rebuild an EPUB, run OCR, split or rotate pages, or clean up text with AI.</p>
+      <input type="search" id="pdf-picker-search" placeholder="Search title or author" aria-label="Search title or author" autocomplete="off">
+      <div id="pdf-picker-books"></div>
+      <p id="pdf-picker-empty" class="field-note" role="status" hidden>No matching books</p>
+      <p id="pdf-picker-import-note" class="field-note" hidden>There are no PDFs you can edit. Import a PDF to get started.</p>
+    </div>
+    <footer class="modal-footer"><button id="pdf-picker-import" type="button" class="button secondary">Import book</button></footer>
+  </dialog>
   <dialog class="modal" id="ocr-dialog" aria-labelledby="ocr-book-title">
     <form id="ocr-form">
       <header class="modal-header"><h2 id="ocr-book-title">Scan PDF with OCR</h2><button type="button" class="icon-button" data-close aria-label="Close OCR"><i data-lucide="x"></i></button></header>
@@ -1478,7 +1541,10 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
             <option value="redo" selected>Replace existing OCR</option>
           </select>
         </label>
-        <p class="field-note" id="ocr-reuse-note" hidden>Rebuild the EPUB from selectable text without running OCR or changing the PDF. Reviewed pages keep your edits. Image-only pages need OCR.</p>
+        <div id="ocr-reuse-note" hidden>
+          <strong>EPUB reflow</strong>
+          <p class="field-note">Rebuild the EPUB from selectable text without running OCR or changing the PDF. Reviewed pages keep your edits. Image-only pages need OCR.</p>
+        </div>
         <fieldset id="ocr-layout" class="ocr-layout"></fieldset>
         <label class="field" data-new-ocr>Languages in this PDF <select id="ocr-languages" multiple required size="7" aria-describedby="ocr-language-note"></select></label>
         <p class="field-note" id="ocr-language-note" data-new-ocr>The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.</p>

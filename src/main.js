@@ -38,6 +38,7 @@ import { discoveryScreen } from './ui-discovery.js';
 import { locationHistory } from './location-history.js';
 import { readingShortcut } from './reader-shortcuts.js';
 import { accountSession, beforeSignOut } from './auth.js';
+import { accountPanel } from './ui-accounts.js';
 import { userFonts } from './user-fonts.js';
 import { accountSettings } from './account-settings.js';
 import { readingBookmarks } from './bookmarks.js';
@@ -54,6 +55,7 @@ import { refreshOfflineReader } from './offline-downloads.js';
 import { bookLanguages } from '../shared/language.js';
 import { getProgress, getSettings, keyLabel, languageName, modes, saveProgress, saveSettings, subscribeSettings, syncDeviceId, updateAppearance } from './settings.js';
 
+if (accountSession()?.enabled) accountPanel(accountSession());
 const viewer = $('#viewer');
 const stage = $('#stage');
 const readerScreen = $('#reader-screen');
@@ -826,6 +828,13 @@ async function route() {
       await readingTime.flush();
       await vocabulary.flush();
       await library.refresh().catch((error) => message('#library-error', error.message));
+    }
+    if (location.hash === '#pdf-tools') {
+      history.replaceState(history.state, '', '#library');
+      const tools = $('#library-pdf-tools');
+      if (!tools.hidden) tools.click();
+      else message('#library-error', safeMode ? 'PDF tools are unavailable in safe mode.'
+        : library.state.demo ? 'PDF tools are unavailable in the demo.' : 'Connect to Langy to use PDF tools.');
     }
     return;
   }

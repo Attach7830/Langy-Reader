@@ -6,7 +6,7 @@ import { openReviews } from './year-reviews.js';
 import { randomUUID, timingSafeEqual, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve, join } from 'node:path';
-import { rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import express from 'express';
 import multer from 'multer';
 import { maxUpload, openLibrary, RequestError } from './books.js';
@@ -54,6 +54,17 @@ import { maxPdfBoxes, maxPdfBoxImageBytes, maxPdfBoxUpload } from '../shared/pdf
 import { demoUploadLimit, demoBookLimit, demoStorageLimit, limitJobs, visitorMiddleware } from './demo.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+// Only the built-in startup guard may run inline. API-only tests can run without a build.
+const readerHtml = await readFile(join(root, 'dist/index.html'), 'utf8').catch(error => {
+  if (error.code !== 'ENOENT') throw error;
+  return '';
+});
+const guard = readerHtml.match(/<script id="startup-guard">([\s\S]*?)<\/script>/u)?.[1];
+const guardHash = guard && createHash('sha256').update(guard.replace(/\r\n?/gu, '\n')).digest('base64');
+function allowStartupGuard(res) {
+  if (guardHash) res.setHeader('Content-Security-Policy', res.getHeader('Content-Security-Policy')
+    .replace("script-src 'self'", `script-src 'self' 'sha256-${guardHash}'`));
+}
 const demo = process.env.READER_DEMO === '1';
 const dir = resolve(process.env.READER_DATA || join(root, 'data'));
 await verifyStorage(dir);
@@ -905,12 +916,21 @@ app.use('/assets', express.static(join(root, 'dist/assets'), { immutable: true, 
 });
 // A distinct, uncached entry URL for clients stuck on a previous home page.
 // This serves only the public shell. The same account gate still runs.
-app.get('/open-reader', (_req, res) => {
-  res.set('Cache-Control', 'no-store').sendFile(join(root, 'dist/index.html'));
+app.get('/open-reader', (req, res) => {
+  allowStartupGuard(res);
+  res.set('Cache-Control', 'no-store');
+  if (readerHtml && req.query['reader-retry'] === '1') {
+    // A first visit has no service worker to bypass a cached entry-script failure.
+    return res.type('html').send(readerHtml.replace(/src="(\/assets\/index-[\w-]+\.js)"/u, `src="$1?langy-retry=${Date.now()}"`));
+  }
+  res.sendFile(join(root, 'dist/index.html'));
 });
 app.use(express.static(join(root, 'dist'), {
   setHeaders(res, path) {
-    if (path.endsWith('index.html')) res.setHeader('X-Langy-Reader', '1');
+    if (path.endsWith('index.html')) {
+      res.setHeader('X-Langy-Reader', '1');
+      allowStartupGuard(res);
+    }
     if (/[/\\](index\.html|service-worker\.js|offline-assets\.json)$/u.test(path)) res.setHeader('Cache-Control', 'no-cache');
   },
 }));

@@ -128,6 +128,38 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const selection = librarySelection({ render, refresh, safeMode });
   const editableTiming = (book) => !safeMode && !snapshot.demo && ['pdf', 'epub'].includes(book?.format) && book.canEdit !== false;
   const editablePdf = (book) => book?.format === 'pdf' && editableTiming(book);
+  const pdfPicker = $('#pdf-picker'), pdfSearch = $('#pdf-picker-search');
+  const pdfTools = $('#library-pdf-tools');
+  function listPdfs() {
+    const candidates = snapshot.books.filter(editablePdf);
+    const query = pdfSearch.value.trim().toLocaleLowerCase();
+    const matches = candidates.filter(book => [book.title, book.author].some(value => value?.toLocaleLowerCase().includes(query)))
+      .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+    pdfSearch.hidden = !candidates.length;
+    $('#pdf-picker-import-note').hidden = Boolean(candidates.length);
+    $('#pdf-picker-empty').hidden = !candidates.length || Boolean(matches.length);
+    $('#pdf-picker-books').replaceChildren(...matches.map(book => {
+      const option = element('button', 'pdf-choice');
+      option.type = 'button';
+      option.dataset.userContent = '';
+      option.append(element('strong', '', book.title), element('span', 'field-note', [book.author, bookFormatLabel(book)].filter(Boolean).join(' · ')));
+      option.addEventListener('click', () => {
+        const current = snapshot.books.find(item => item.id === book.id);
+        if (!editablePdf(current)) return listPdfs();
+        pdfPicker.close();
+        ocr.show(current);
+      });
+      return option;
+    }));
+  }
+  pdfSearch.addEventListener('input', listPdfs);
+  pdfTools.addEventListener('click', () => {
+    if (pdfTools.hidden) return;
+    pdfSearch.value = '';
+    listPdfs();
+    pdfPicker.showModal();
+  });
+  $('#pdf-picker-import').addEventListener('click', () => { pdfPicker.close(); showBook(); });
   function showAudioTiming(book, recording, position) {
     if (!editableTiming(book)) return;
     if (book.format === 'pdf') void pdfTiming.open(book, recording, { pageKey: position?.key });
@@ -371,6 +403,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   }
 
   function render() {
+    pdfTools.hidden = Boolean(safeMode || snapshot.demo || snapshot.offline);
+    if (pdfPicker.open && pdfTools.hidden) pdfPicker.close();
     const libraryBooks = snapshot.books.filter((book) => preferences().showSharedBooks !== false || !book.sharedWithMe);
     const seriesNames = new Map();
     for (const book of libraryBooks) if (book.series) seriesNames.set(seriesKey(book.series), book.series);

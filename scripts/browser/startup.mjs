@@ -28,6 +28,63 @@ try {
   // the exact main chunk. No API call should be repeated to fix an asset miss.
   const edge = await browser.newContext({ extraHTTPHeaders: headers, serviceWorkers: 'allow' });
   const assets = (await (await edge.request.get(base + '/offline-assets.json')).json()).assets;
+  const entry = assets.find(path => /^\/assets\/index-[\w-]+\.js$/u.test(path));
+  assert.ok(entry);
+  // A new phone has no service worker or cached reader to start the clock.
+  const phoneOptions = { extraHTTPHeaders: headers, serviceWorkers: 'block',
+    viewport: { width: 393, height: 851 }, isMobile: true, hasTouch: true };
+  const cold = await browser.newContext(phoneOptions);
+  const phone = await cold.newPage();
+  phone.setDefaultTimeout(8000);
+  const script = gate(), account = gate();
+  await phone.route(url => url.pathname === entry, async route => { await script.promise; await route.continue(); });
+  await phone.route('**/api/account', async route => { await account.promise; await route.continue(); });
+  await phone.goto(base + '/#library', { waitUntil: 'commit' });
+  await phone.getByText('Loading reader files…', { exact: true }).waitFor();
+  await phone.waitForFunction(() => /^0:0[1-9]$/u.test(document.querySelector('#startup-elapsed').textContent));
+  assert.equal(await phone.locator('#startup-recover').isVisible(), false);
+  script.release();
+  await phone.getByText('Checking your sign-in…', { exact: true }).waitFor();
+  assert.notEqual(await phone.locator('#startup-elapsed').innerText(), '0:00');
+  account.release();
+  await phone.locator('#library-screen').waitFor();
+  await cold.close();
+  results.push({ name: 'the phone timer starts before the entry script arrives and stays running into sign-in', pass: true });
+  for (const permanent of [false, true]) {
+    const first = await browser.newContext(phoneOptions);
+    const tab = await first.newPage();
+    tab.setDefaultTimeout(8000);
+    let broken = permanent, accounts = 0;
+    const attempts = [];
+    tab.on('request', req => { if (new URL(req.url()).pathname === '/api/account') accounts++; });
+    await tab.route(url => url.pathname === entry, route => {
+      const url = new URL(route.request().url());
+      attempts.push(url.search);
+      if (broken || !url.searchParams.has('langy-retry')) return route.fulfill({ status: 404, body: 'Missing script' });
+      return route.continue();
+    });
+    await tab.goto(base + '/?view=all#library', { waitUntil: 'commit' });
+    if (permanent) {
+      await tab.waitForURL(/reader-retry=1/u);
+      await tab.getByText('Langy could not start', { exact: true }).waitFor();
+      await tab.screenshot({ path: 'browser-results/startup-retry.png', animations: 'disabled' });
+      assert.equal(await tab.locator('#startup-elapsed').isVisible(), false);
+      assert.equal(accounts, 0);
+      assert.equal(attempts.length, 2);
+      broken = false;
+      await tab.getByRole('link', { name: 'Reload reader' }).click();
+    }
+    await tab.locator('#library-screen').waitFor();
+    assert.equal(attempts.length, permanent ? 3 : 2);
+    assert.equal(attempts[0], '');
+    assert.match(attempts[1], /^\?langy-retry=\d+$/u);
+    assert.equal(accounts, 1);
+    assert.equal(new URL(tab.url()).hash, '#library');
+    assert.equal(new URL(tab.url()).searchParams.get('view'), 'all');
+    assert.equal(new URL(tab.url()).searchParams.has('reader-retry'), false);
+    await first.close();
+  }
+  results.push({ name: 'a missing first script retries once, then offers manual recovery without repeating sign-in', pass: true });
   const chunk = assets.find(path => /^\/assets\/main-[^/]+\.js$/u.test(path));
   assert.ok(chunk);
   for (const path of ['/', '/index.html', '/service-worker.js', '/offline-assets.json']) {
