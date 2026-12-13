@@ -231,6 +231,19 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
     assert.equal((await f.api('/api/library', member)).books.find((book) => book.id === sharedBook.id).readAt, null);
     await f.api(`/api/books/${sharedBook.id}/bookmarks`, third, { body: { target: cfi, label: 'Private bookmark', note: 'Private note' } });
     assert.equal((await f.api(`/api/books/${sharedBook.id}/bookmarks`, member)).bookmarks.length, 0);
+    const path = f.base() + '/api/books/' + sharedBook.id + '/bookmarks.txt';
+    const own = await fetch(path, { headers: third });
+    assert.equal(own.status, 200);
+    assert.match(own.headers.get('content-type'), /text\/plain; charset=utf-8/iu);
+    assert.match(own.headers.get('content-disposition'), /^attachment;.*Bookmarks\.txt/u);
+    assert.equal(own.headers.get('cache-control'), 'private, no-store');
+    assert.match(await own.text(), /Private note/u);
+    const other = await fetch(path, { headers: member });
+    assert.equal(other.status, 200);
+    assert.doesNotMatch(await other.text(), /Private (?:bookmark|note)/u);
+    assert.equal((await fetch(path)).status, 401);
+    assert.equal((await fetch(path + '?account=other', { headers: third })).status, 409);
+    assert.equal((await fetch(f.base() + '/api/books/' + privateBook.id + '/bookmarks.txt', { headers: third })).status, 404);
     const settings = await f.api('/api/settings/reader', third);
     await f.api('/api/settings/reader', third, { method: 'PATCH', body: { revision: settings.revision, changes: { showSharedBooks: false, theme: 'dusk', cacheCovers: false } } });
     assert.equal((await f.api('/api/settings/reader', third)).preferences.showSharedBooks, false);
@@ -331,6 +344,7 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
     await f.api(book + '/narration', member);
     const mark = await f.api(book + '/bookmarks', member, { body: { target: cfi, label: 'Continue here' } });
     assert.ok(mark);
+    assert.equal((await fetch(f.base() + book + '/bookmarks.txt', { headers: member })).status, 200);
     await f.api(book + '/read-status', member, { method: 'PATCH', body: { read: true } });
     for (const [method, path] of [
       ['GET', '/api/processes'], ['GET', '/api/storage'], ['GET', '/api/kavita/catalogue'],

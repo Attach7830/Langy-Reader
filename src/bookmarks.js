@@ -1,13 +1,52 @@
 import { $, element, message, toast } from './ui.js';
-import { bookmarkTargetKey } from '../shared/bookmark-targets.js';
+import { accountSession } from './auth.js';
+import { offlineChanges, offlineOwner } from './offline-store.js';
+import { flushOfflineChanges } from './offline.js';
+import { bookmarkTargetKey, maxBookmarkExcerpt, selectionLabel } from '../shared/bookmark-targets.js';
 
 const freshFor = 15_000;
 
 export function readingBookmarks({ book, position, go, request }) {
   const dialog = $('#bookmarks-dialog'), form = $('#bookmark-form'), list = $('#bookmark-list'), save = $('#bookmark-save');
   const { label, note } = form.elements;
-  const excerpt = $('#bookmark-excerpt');
-  let collection, version = 0, target, dirty = false, selection = false;
+  const excerpt = $('#bookmark-excerpt'), download = $('#bookmark-export');
+  let collection, version = 0, target, passage, dirty = false, selection = false;
+  function updateDownload() {
+    download.hidden = selection;
+    download.disabled = !collection?.entries?.length || Boolean(collection.saving || collection.exporting);
+  }
+  download.addEventListener('click', async () => {
+    const data = collection, epoch = version;
+    if (selection || !dialog.open || download.disabled || !data) return;
+    message('#bookmark-error');
+    data.exporting = true;
+    updateDownload();
+    try {
+      if (navigator.onLine === false) throw new Error('Connect to Langy to export bookmarks.');
+      // The Android download manager fetches the file directly from the server.
+      // Avoid exporting an older set while this book has unsynced notes.
+      if (globalThis.indexedDB && offlineOwner()) {
+        const pending = async () => (await offlineChanges.all()).some(item => item.owner === offlineOwner() && item.base === data.path);
+        if (await pending()) {
+          await flushOfflineChanges();
+          if (await pending()) throw new Error('Sync this book’s offline bookmarks before exporting.');
+        }
+      }
+      if (epoch !== version || !dialog.open || collection !== data || data.saving) return;
+      const account = accountSession()?.user?.id;
+      const link = element('a');
+      link.href = data.path + '.txt' + (account ? '?account=' + encodeURIComponent(account) : '');
+      link.download = '';
+      dialog.append(link);
+      link.click();
+      link.remove();
+    } catch (error) {
+      if (epoch === version && dialog.open) message('#bookmark-error', error.message);
+    } finally {
+      data.exporting = false;
+      updateDownload();
+    }
+  });
   form.addEventListener('input', () => { dirty = true; });
   note.addEventListener('keydown', (event) => {
     if (!selection || event.key !== 'Enter' || event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -38,6 +77,7 @@ export function readingBookmarks({ book, position, go, request }) {
   }
   async function change(data, path, body) {
     data.saving = true;
+    updateDownload();
     try {
       const result = await request(data.path + path, { method: 'POST', body });
       data.pending?.controller.abort();
@@ -45,9 +85,10 @@ export function readingBookmarks({ book, position, go, request }) {
       remember(data, result.bookmarks);
       if (collection === data && dialog.open && !selection) render(data.entries);
       return result;
-    } finally { data.saving = false; }
+    } finally { data.saving = false; updateDownload(); }
   }
   function render(entries) {
+    updateDownload();
     list.replaceChildren(...entries.map((entry) => {
       const row = element('div', 'bookmark-entry'), open = element('button', 'button quiet bookmark-open', entry.label); open.type = 'button';
       open.dir = 'auto';
@@ -81,6 +122,7 @@ export function readingBookmarks({ book, position, go, request }) {
     if (!dialog.open || save.disabled || !data || data.saving || target == null) return;
     const epoch = version; save.disabled = true; message('#bookmark-error');
     const body = { target, label: label.value };
+    if (selection) body.excerpt = passage;
     if (!selection || note.value.trim()) body.note = note.value;
     try {
       const result = await change(data, '', body);
@@ -96,6 +138,8 @@ export function readingBookmarks({ book, position, go, request }) {
     if (!active || location?.target == null || document.querySelector('dialog[open]')) return false;
     collection ||= { path: `/api/books/${active.id}/bookmarks` };
     version++; target = location.target; dirty = false; selection = fromSelection;
+    passage = location.excerpt;
+    updateDownload();
     $('#bookmarks-title').textContent = selection ? 'Bookmark selection' : 'Bookmarks';
     label.closest('label').hidden = list.hidden = selection;
     label.value = location.label || 'Bookmark'; note.value = '';
@@ -124,9 +168,13 @@ export function readingBookmarks({ book, position, go, request }) {
       }
     },
     openSelection(target, text) {
-      const label = text.replace(/\s+/gu, ' ').trim();
-      return show({ target, label: label.length > 200 ? `${label.slice(0, 199).replace(/[\uD800-\uDBFF]$/u, '').trimEnd()}…` : label }, true);
+      const excerpt = text.trim();
+      if (excerpt.length > maxBookmarkExcerpt) {
+        toast('Choose a shorter passage to bookmark.');
+        return false;
+      }
+      return show({ target, label: selectionLabel(excerpt), excerpt }, true);
     },
-    reset() { version++; collection?.pending?.controller.abort(); collection = undefined; target = null; if (dialog.open) dialog.close(); },
+    reset() { version++; collection?.pending?.controller.abort(); collection = undefined; target = null; passage = undefined; updateDownload(); if (dialog.open) dialog.close(); },
   };
 }

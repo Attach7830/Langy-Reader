@@ -7,3 +7,10 @@ export function bookmarkTargetKey(target) {
   // Keep PDF text destinations independent of the order of incoming JSON fields.
   return JSON.stringify(isPdfTextBookmark(target) ? { text: true, key: target.key, from: target.from } : target);
 }
+
+export const maxBookmarkExcerpt = 32_000;
+
+export function selectionLabel(text) {
+  const label = text.replace(/\s+/gu, ' ').trim();
+  return label.length > 200 ? label.slice(0, 199).replace(/[\uD800-\uDBFF]$/u, '').trimEnd() + '…' : label;
+}

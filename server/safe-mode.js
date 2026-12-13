@@ -5,7 +5,7 @@ const allowed = {
     /^\/api\/proficiency\/reviews(?:\/[0-9]{4}(?:\.png|\/languages))?$/u,
     /^\/api\/(?:library|categories|reading-time|proficiency|settings\/reader|vocabulary(?:\/settings)?|fonts)$/u,
     /^\/api\/fonts\/[^/]+\/file$/u,
-    /^\/api\/books\/[^/]+\/(?:file|cover|progress|bookmarks|learning|search|narration|epub-text|chapters\/[^/]+|audio\/[^/]+)$/u,
+    /^\/api\/books\/[^/]+\/(?:file|cover|progress|bookmarks(?:\.txt)?|learning|search|narration|epub-text|chapters\/[^/]+|audio\/[^/]+)$/u,
     /^\/api\/books\/[^/]+\/vocabulary\/(?:below-threshold|sections\/[^/]+)$/u,
   ],
   POST: [

@@ -184,6 +184,8 @@ Open **Settings → Language → My reading languages** to save the languages yo
 
 Open **Bookmarks** in the reader toolbar, or press **M** (customizable), to save the current EPUB/PDF position with a label and optional note. Saved bookmarks follow your library across browsers; opening one uses the same page/audio navigation and allows returning with the previous-location control. Repeatedly saving the same source position updates its note instead of adding duplicates. Demo bookmarks are private to each visitor.
 
+Choose **Bookmarks → Export bookmarks (.txt)** while connected to download your saved bookmarks for the open book in one UTF-8 text file. The export follows the list order and includes the title, author, locations, timestamps, saved passages and notes. Save any edits first. Shared books export only your own bookmarks. New selections keep up to 32,000 characters separately from the short label. Earlier selections retain only the label and notes Langy originally saved.
+
 Select text and choose the bookmark icon or press **K** to save that passage. Type a note if you want one, then press **Enter** to save. **Shift+Enter** adds a line break in a note.
 
 While reading, **[** rewinds audio ten seconds and **]** skips forward ten seconds, including with the toolbar hidden. Both shortcuts are customizable in Settings. Scroll over the playback speed control to change speed in **0.05×** steps between 0.5× and 2×; ordinary page scrolling is unchanged.

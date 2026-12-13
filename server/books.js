@@ -9,7 +9,7 @@ import { downloadCover } from './cover-images.js';
 import { baseLanguage } from '../shared/language.js';
 import { archivePath, bookText, epubMetadataValues, filenameTitle, inferBookLanguage, parseEpubContainer, parseEpubPackage } from '../shared/book-metadata.js';
 import { validCoverStyle } from '../shared/book-covers.js';
-import { bookmarkTargetKey, isPdfTextBookmark } from '../shared/bookmark-targets.js';
+import { bookmarkTargetKey, isPdfTextBookmark, maxBookmarkExcerpt } from '../shared/bookmark-targets.js';
 
 export const maxUpload = 120 * 1024 * 1024;
 
@@ -192,6 +192,9 @@ export async function openLibrary(dir, limits = null, {
   `);
   db.prepare('INSERT OR IGNORE INTO library_meta VALUES (?, ?)').run('instanceId', randomUUID());
   const instanceId = db.prepare('SELECT value FROM library_meta WHERE key = ?').get('instanceId').value;
+  if (!db.prepare('PRAGMA table_info(bookmarks)').all().some(({ name }) => name === 'excerpt')) {
+    db.exec("ALTER TABLE bookmarks ADD COLUMN excerpt TEXT NOT NULL DEFAULT ''");
+  }
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'updatedAt')) {
     db.exec('ALTER TABLE books ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0; UPDATE books SET updatedAt = addedAt;');
   }
@@ -343,9 +346,9 @@ export async function openLibrary(dir, limits = null, {
     processBooks: () => db.prepare('SELECT id,title,owner FROM books').all(),
     ownedBooks: (owner) => db.prepare('SELECT * FROM books WHERE owner=?').all(owner),
     storageFiles(owner) { return db.prepare('SELECT * FROM books WHERE owner=?').all(owner).flatMap((book) => [filePath(book), filePath({ ...book, contentRevision: '' }), coverPath(book), coverPath({ ...book, coverRevision: '' })]); },
-    bookmarks(id, visitor) {
+    bookmarks(id, visitor, { includeExcerpts = false } = {}) {
       getBook(id, visitor);
-      return db.prepare('SELECT id,target,label,note,created FROM bookmarks WHERE book=? AND owner=? AND (expires IS NULL OR expires>?) ORDER BY created DESC,id')
+      return db.prepare(`SELECT id,target,label,note,created${includeExcerpts ? ',excerpt' : ''} FROM bookmarks WHERE book=? AND owner=? AND (expires IS NULL OR expires>?) ORDER BY created DESC,id`)
         .all(id, editable(visitor), Date.now())
         .map((row) => ({ ...row, target: JSON.parse(row.target) }));
     },
@@ -354,12 +357,16 @@ export async function openLibrary(dir, limits = null, {
       const valid = book.format === 'pdf' ? isPdfTextBookmark(target) || (Number.isSafeInteger(target) && target >= 1 && target <= 1_000_000)
         : typeof target === 'string' && target.length <= 8192 && /^epubcfi\([^<>\x00-\x1f]+\)$/u.test(target);
       if (!valid || typeof body.label !== 'string' || body.label.length > 200 || typeof (body.note ?? '') !== 'string' || (body.note || '').length > 2000) throw new RequestError(422, 'Choose a reading position, a label of up to 200 characters and an optional note of up to 2,000 characters.');
+      if (body.excerpt !== undefined && (typeof body.excerpt !== 'string' || body.excerpt.length > maxBookmarkExcerpt))
+        throw new RequestError(422, 'Choose a shorter passage to bookmark.');
       const owner = editable(visitor), serialized = bookmarkTargetKey(target);
       const existing = db.prepare('SELECT id FROM bookmarks WHERE book=? AND owner=? AND target=?').get(id, owner, serialized);
       if (!existing && db.prepare('SELECT count(*) AS n FROM bookmarks WHERE book=? AND owner=?').get(id, owner).n >= 1000) throw new RequestError(422, 'This book already has 1,000 bookmarks. Remove one to add another.');
-      db.prepare(`INSERT INTO bookmarks VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(book,owner,target) DO UPDATE SET
-        label=excluded.label,note=CASE WHEN ? THEN bookmarks.note ELSE excluded.note END`)
-        .run(randomUUID(), id, owner, serialized, body.label.trim() || 'Bookmark', (body.note || '').trim(), Date.now(), visitor?.expires ?? null, Number(body.note === undefined));
+      db.prepare(`INSERT INTO bookmarks(id,book,owner,target,label,note,created,expires,excerpt)
+        VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(book,owner,target) DO UPDATE SET
+        label=excluded.label,note=CASE WHEN ? THEN bookmarks.note ELSE excluded.note END,
+        excerpt=CASE WHEN excluded.excerpt='' THEN bookmarks.excerpt ELSE excluded.excerpt END`)
+        .run(randomUUID(), id, owner, serialized, body.label.trim() || 'Bookmark', (body.note || '').trim(), Date.now(), visitor?.expires ?? null, body.excerpt?.trim() || '', Number(body.note === undefined));
       return { bookmarks: this.bookmarks(id, visitor) };
     },
     removeBookmark(id, bookmark, visitor) {

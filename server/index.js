@@ -1,3 +1,4 @@
+import { bookmarkFilename, bookmarkText } from './bookmark-export.js';
 import { openReviews } from './year-reviews.js';
 import { randomUUID, timingSafeEqual, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -429,6 +430,15 @@ if (!demo) {
   app.get('/api/books/:id/pdf-timing/:recording', (req, res) => res.json(learning.pdfTiming(editablePDF(req), req.params.recording)));
   app.put('/api/books/:id/pdf-timing/:recording', (req, res) => res.json(learning.savePdfTiming(editablePDF(req), req.params.recording, req.body ?? {})));
 }
+app.get('/api/books/:id/bookmarks.txt', (req, res) => {
+  // Native downloads use the active session cookie and cannot set X-Langy-Account.
+  if (req.query.account !== undefined && req.query.account !== req.visitor?.userId)
+    throw new RequestError(409, 'The active account changed.');
+  const book = library.getBook(req.params.id, req.visitor);
+  const entries = library.bookmarks(book.id, req.visitor, { includeExcerpts: true });
+  res.set('Cache-Control', 'private, no-store').attachment(bookmarkFilename(book.title))
+    .type('text/plain').send(bookmarkText(book, entries));
+});
 app.get('/api/books/:id/bookmarks', (req, res) => res.json({ bookmarks: library.bookmarks(req.params.id, req.visitor) }));
 app.get('/api/books/:id/search', (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
