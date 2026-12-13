@@ -24,6 +24,39 @@ try {
     await delay(100);
   }
   browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
+  // Exercise a real service worker against an edge that has negatively cached
+  // the exact main chunk. No API call should be repeated to fix an asset miss.
+  const edge = await browser.newContext({ extraHTTPHeaders: headers, serviceWorkers: 'allow' });
+  const assets = (await (await edge.request.get(base + '/offline-assets.json')).json()).assets;
+  const chunk = assets.find(path => /^\/assets\/main-[^/]+\.js$/u.test(path));
+  assert.ok(chunk);
+  for (const path of ['/', '/index.html', '/service-worker.js', '/offline-assets.json']) {
+    assert.equal((await edge.request.get(base + path)).headers()['cache-control'], 'no-cache', path);
+  }
+  const missing = await edge.request.get(base + '/assets/main-missing.js');
+  assert.equal(missing.status(), 404);
+  assert.equal(missing.headers()['cache-control'], 'no-store');
+  assert.match((await edge.request.get(base + chunk)).headers()['cache-control'], /immutable/u);
+  const recovery = await edge.newPage();
+  recovery.setDefaultTimeout(12000);
+  await recovery.goto(base + '/#library');
+  await recovery.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await recovery.locator('#library-screen').waitFor();
+  const requests = [];
+  await edge.route(url => url.pathname === chunk, async route => {
+    const url = new URL(route.request().url());
+    requests.push(url.search);
+    if (url.searchParams.has('langy-retry')) await route.continue();
+    else await route.fulfill({status:404, contentType:'text/html', body:'Cached missing chunk'});
+  });
+  await recovery.reload();
+  await recovery.locator('#library-screen').waitFor();
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0], '');
+  assert.match(requests[1], /^\?langy-retry=\d+$/u);
+  assert.equal(await recovery.evaluate(async path => (await (await caches.open('langy-shell-v1')).match(path))?.status, chunk), 200);
+  await edge.close();
+  results.push({ name: 'a cached script 404 recovers once and keeps the original offline key', pass: true });
   const zip = new JSZip(); zip.file('mimetype', 'application/epub+zip');
   zip.file('META-INF/container.xml', '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>');
   zip.file('book.opf', '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">startup-fixture</dc:identifier><dc:title>Startup fixture</dc:title><dc:language>es</dc:language></metadata><manifest><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/></spine></package>');

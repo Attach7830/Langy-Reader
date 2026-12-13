@@ -1007,7 +1007,6 @@ window.addEventListener('focus', () => void account.resume());
 setInterval(() => { if (!document.hidden) { void account.resume(); void flushOfflineChanges(); void readingSync.flushSaved(); } }, 30_000);
 
 drawIcons();
-if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/service-worker.js', { type: 'module' }).catch(() => {});
 applyAppearance();
 void checkAI();
 setInterval(checkAI, 30_000);

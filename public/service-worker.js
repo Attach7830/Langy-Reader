@@ -23,7 +23,17 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   event.respondWith((async () => {
     try {
-      const response = await fetch(request);
+      let response = await fetch(request);
+      // An edge cache can retain a 404 even when the new release is live.
+      // Retry only static code, once, without changing the canonical offline key.
+      if (response.status === 404 && /^\/assets\/[^/]+\.(js|css)$/u.test(url.pathname) && !request.headers.has('Range')) {
+        const fresh = new URL(url);
+        fresh.searchParams.set('langy-retry', String(Date.now()));
+        const retry = await fetch(fresh, { mode: 'same-origin', redirect: 'error', cache: 'no-store' });
+        const mime = retry.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+        if (retry.status === 200 && (url.pathname.endsWith('.css') ? mime === 'text/css'
+          : mime === 'text/javascript' || mime === 'application/javascript')) response = retry;
+      }
       if (response.headers.get('X-Langy-Offline') === '1') return fallback(request);
       if (response.ok && !request.headers.has('Range') && (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/pdf-assets/'))) {
         const copy = response.clone(); event.waitUntil(caches.open(shell).then((cache) => cache.put(url.pathname === '/' ? '/' : url.href, copy)));

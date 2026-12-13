@@ -769,8 +769,16 @@ for (const [path, generate] of [['word', ai.word], ['summary', ai.summary], ['ph
 for (const name of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
   app.use(`/pdf-assets/${name}`, express.static(join(root, 'node_modules/pdfjs-dist', name), { maxAge: '1d' }));
 }
-app.use('/assets', express.static(join(root, 'dist/assets'), { immutable: true, maxAge: '1y' }));
-app.use(express.static(join(root, 'dist')));
+// Only a successfully served, fingerprinted file is immutable. A temporary
+// miss during a deployment must not become a cached CDN or browser response.
+app.use('/assets', express.static(join(root, 'dist/assets'), { immutable: true, maxAge: '1y' }), (_req, res) => {
+  res.set('Cache-Control', 'no-store').status(404).type('text/plain').send('Reader asset not found.');
+});
+app.use(express.static(join(root, 'dist'), {
+  setHeaders(res, path) {
+    if (/[/\\](index\.html|service-worker\.js|offline-assets\.json)$/u.test(path)) res.setHeader('Cache-Control', 'no-cache');
+  },
+}));
 app.use('/api', (_, res) => res.status(404).json({ error: 'Endpoint not found.' }));
 
 app.use((err, _req, res, next) => {
