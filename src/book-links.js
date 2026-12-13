@@ -28,11 +28,14 @@ export function bindBookLinks(doc, { section, spine, follow, error = () => {} })
 export function pdfLinkLayer(annotations, viewport, follow) {
   const layer = document.createElement('div'); layer.className = 'pdf-links';
   for (const annotation of annotations) {
-    if (annotation.subtype !== 'Link' && annotation.annotationType !== 2 || !Array.isArray(annotation.rect)) continue;
-    const rect = viewport.convertToViewportRectangle(annotation.rect);
-    if (!rect.every(Number.isFinite)) continue;
+    if (annotation.subtype !== 'Link' && annotation.annotationType !== 2) continue;
+    const { rect } = annotation;
+    if (!Array.isArray(rect) || rect.length !== 4 || !rect.every(Number.isFinite)) continue;
+    const [x1, y1] = viewport.convertToViewportPoint(rect[0], rect[1]);
+    const [x2, y2] = viewport.convertToViewportPoint(rect[2], rect[3]);
+    if (![x1, y1, x2, y2].every(Number.isFinite)) continue;
     const link = document.createElement('a'); link.className = 'pdf-book-link';
-    link.style.cssText = `left:${Math.min(rect[0], rect[2])}px;top:${Math.min(rect[1], rect[3])}px;width:${Math.abs(rect[2] - rect[0])}px;height:${Math.abs(rect[3] - rect[1])}px`;
+    link.style.cssText = `left:${Math.min(x1, x2)}px;top:${Math.min(y1, y2)}px;width:${Math.abs(x2 - x1)}px;height:${Math.abs(y2 - y1)}px`;
     link.setAttribute('aria-label', annotation.contentsObj?.str || 'Follow book link');
     if (annotation.dest != null) {
       link.href = '#book-link';

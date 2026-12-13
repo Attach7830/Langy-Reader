@@ -44,18 +44,28 @@ test('navigation history never queues repeated jumps and ignores an outstanding 
   history.reset(); release(); assert.equal(await following, false); assert.equal(state.count, 0); assert.equal(state.busy, false);
 });
 
-test('PDF internal annotations follow destinations and external links open separately without executing unsafe actions', (t) => {
+test('PDF internal annotations follow destinations and external links open separately without executing unsafe actions', async (t) => {
   const dom = new JSDOM('<main></main>', { url: 'https://langy.test' });
   const original = Object.getOwnPropertyDescriptor(globalThis, 'document'); Object.defineProperty(globalThis, 'document', { configurable: true, value: dom.window.document });
   t.after(() => { dom.window.close(); if (original) Object.defineProperty(globalThis, 'document', original); else delete globalThis.document; });
   const followed = [], destination = [{ num: 10, gen: 0 }, { name: 'Fit' }];
+  const { XfaLayer } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  // Use the installed PDF.js PageViewport instead of stubbing its conversion methods.
+  const viewport = XfaLayer.getPageViewport({ attributes: { style: { width: '100px', height: '200px' } } }, { scale: 2 });
   const layer = pdfLinkLayer([
+    { subtype: 'Link', rect: [10, 20], dest: destination },
+    { subtype: 'Link', rect: [10, 20, NaN, 30], dest: destination },
     { annotationType: 2, rect: [10, 20, 40, 30], dest: destination },
     { subtype: 'Link', rect: [10, 20, 40, 30], url: 'https://publisher.example/book' },
     { subtype: 'Link', rect: [10, 20, 40, 30], url: 'javascript:alert(1)' },
-  ], { convertToViewportRectangle: (rect) => rect.map((value) => value * 2) }, (target) => followed.push(target));
+  ], viewport, (target) => followed.push(target));
   document.querySelector('main').append(layer);
-  assert.equal(layer.children.length, 2); assert.equal(layer.firstChild.style.width, '60px');
+  assert.equal(layer.children.length, 2);
+  const bounds = node => ['left', 'top', 'width', 'height'].map(key => node.style[key]);
+  assert.deepEqual(bounds(layer.firstChild), ['20px', '340px', '60px', '20px']);
+  const rotated = pdfLinkLayer([{ subtype: 'Link', rect: [40, 30, 10, 20], dest: destination }],
+    viewport.clone({ rotation: 90, offsetX: 5, offsetY: 10 }), () => {});
+  assert.deepEqual(bounds(rotated.firstChild), ['45px', '30px', '20px', '60px']);
   const click = new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }); layer.firstChild.dispatchEvent(click);
   assert.equal(click.defaultPrevented, true); assert.deepEqual(followed, [destination]); assert.equal(layer.lastChild.target, '_blank'); assert.equal(layer.lastChild.rel, 'noopener noreferrer');
 });
