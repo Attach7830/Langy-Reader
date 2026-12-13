@@ -24,14 +24,33 @@ export function ocrLanguageOptions(available, reading, bookLanguages = []) {
 export function pdfOCR({ changed, readingLanguages = () => defaults.readingLanguages }) {
   const dialog = $('#ocr-dialog'), form = $('#ocr-form'), languages = $('#ocr-languages'), submit = $('#ocr-submit');
   const layout = ocrLayout($('#ocr-layout'), { pdf: true });
-  let book, epoch = 0, poll, loaded = false, current;
+  let book, epoch = 0, poll, loaded = false, current, available = false, languageError;
+  const reuse = () => form.elements.mode.value === 'reflow';
+  function updateMode() {
+    const existing = reuse();
+    for (const field of form.querySelectorAll('[data-new-ocr]')) field.hidden = existing;
+    languages.disabled = existing;
+    $('#ocr-reuse-note').hidden = !existing;
+    submit.textContent = existing ? 'Rebuild EPUB' : 'Update PDF';
+    submit.disabled = !available || (!existing && !loaded) || active(current);
+    layout.update();
+  }
+  form.elements.mode.addEventListener('change', () => {
+    updateMode();
+    message('#ocr-error', reuse() ? '' : languageError);
+  });
   const active = (job) => ['queued', 'running', 'importing'].includes(job?.state);
   function render(job) {
     current = job;
-    $('#ocr-layout').disabled = !book || active(job);
-    submit.disabled = !loaded || active(job);
+    form.elements.mode.disabled = $('#ocr-layout').disabled = !available || active(job);
+    updateMode();
     $('#ocr-result').hidden = job?.state !== 'ready';
     if (job?.state === 'ready') $('#ocr-result').href = `#read/${encodeURIComponent(job.book.id)}`;
+    if (job?.mode === 'reflow') {
+      if (job.state === 'ready') $('#ocr-result').href += '/epub';
+      message('#ocr-progress', job.error || (job.state === 'ready' ? 'EPUB rebuilt from existing PDF text.' : active(job) ? 'Rebuilding EPUB…' : ''));
+      return;
+    }
     if (job?.mode === 'rotate') {
       message('#ocr-progress', job.error || (job.state === 'ready' ? 'PDF rotation saved.' : active(job) ? 'Rotating PDF…' : ''));
       return;
@@ -48,6 +67,10 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
     try {
       const result = await api(`/api/books/${encodeURIComponent(book.id)}/ocr`);
       if (version !== epoch) return;
+      // A scan may finish before the library card refreshes. Prefer the
+      // completed in-place job when deciding whether to reuse its text.
+      const completed = result.job?.state === 'ready' && result.job.inPlace && result.job.book?.ocrComplete;
+      if (completed && (initial || active(current))) form.elements.mode.value = 'reflow';
       if (initial) {
         book = { ...book, contentRevision: result.revision ?? book.contentRevision ?? '' };
         layout.reset(result.job?.layout, book, result.job);
@@ -57,9 +80,14 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
         for (const option of choices) option.selected = preferred.has(option.value);
         languages.replaceChildren(...choices);
         if (!languages.selectedOptions.length && choices.length) choices[0].selected = true;
-        loaded = result.available && choices.length > 0;
+        available = result.available;
+        loaded = available && choices.length > 0;
+        if (result.job?.mode === 'reflow' || !loaded || (book.ocrComplete && !active(result.job))) form.elements.mode.value = 'reflow';
+        else if (!completed && result.job?.mode === 'skip') form.elements.mode.value = 'skip';
       }
-      message('#ocr-error', result.error || (!loaded ? 'No OCR languages installed.' : '')); const before = current?.state; render(result.job);
+      languageError = result.error || (!loaded ? 'No OCR languages installed.' : '');
+      message('#ocr-error', reuse() ? '' : languageError);
+      const before = current?.state; render(result.job);
       if (result.job?.state === 'ready' && before !== 'ready') {
         if (!initial) {
           book = { ...book, contentRevision: result.revision };
@@ -73,27 +101,32 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
   form.addEventListener('submit', event => { event.preventDefault(); void queue(false); });
   layout.save.addEventListener('click', () => void queue(true));
   async function queue(rotationOnly) {
-    if (active(current) || $('#ocr-layout').disabled || (!rotationOnly && (!loaded || !form.reportValidity()))) return;
+    if (active(current) || $('#ocr-layout').disabled || (!rotationOnly && ((!reuse() && !loaded) || !form.reportValidity()))) return;
     const version = epoch, turns = layout.turns();
     if (rotationOnly && !turns) return;
     submit.disabled = true; message('#ocr-error');
     try {
       const body = { turns, sourceRevision: book.contentRevision, mode: rotationOnly ? 'rotate' : form.elements.mode.value };
-      if (!rotationOnly) Object.assign(body, { languages: [...languages.selectedOptions].map(option => option.value),
-        rotate: !turns && form.elements.rotate.checked, layout: layout.value(), headerMode: layout.headerMode() });
-      $('#ocr-layout').disabled = true;
+      if (!rotationOnly) {
+        Object.assign(body, { layout: layout.value(), headerMode: layout.headerMode(), sectionHeadings: layout.sectionHeadings() });
+        if (!reuse()) Object.assign(body, { languages: [...languages.selectedOptions].map(option => option.value),
+          rotate: !turns && form.elements.rotate.checked });
+      }
+      form.elements.mode.disabled = $('#ocr-layout').disabled = true;
       const job = await api(`/api/books/${encodeURIComponent(book.id)}/ocr`, { method: 'POST', body });
       if (version !== epoch) return;
       render(job);
       if (active(job) || job.state === 'ready') {
-        dialog.close(); toast(job.state === 'ready' ? 'PDF updated' : rotationOnly ? 'PDF rotation queued.' : 'PDF queued for OCR. Follow its progress in Process queue.');
+        dialog.close();
+        toast(body.mode === 'reflow' ? 'EPUB formatting queued.' : job.state === 'ready' ? 'PDF updated'
+          : rotationOnly ? 'PDF rotation queued.' : 'PDF queued for OCR. Follow its progress in Process queue.');
       } else void load(version);
     } catch (error) { if (version === epoch) { message('#ocr-error', error.message); render(current); } }
   }
   const stop = () => { epoch++; clearTimeout(poll); layout.close(); };
   dialog.addEventListener('close', stop);
   $('#ocr-result').addEventListener('click', () => dialog.close());
-  return { dispose() { stop(); dialog.removeEventListener('close', stop); }, show(value) { layout.reset(); book = value; epoch++; clearTimeout(poll); current = null; loaded = false;
-    $('#ocr-book-title').textContent = `Scan ${book.title}`; languages.replaceChildren(); form.elements.rotate.checked = true; form.elements.mode.value = 'redo';
+  return { dispose() { stop(); dialog.removeEventListener('close', stop); }, show(value) { layout.reset(); book = value; epoch++; clearTimeout(poll); current = null; available = loaded = false;
+    $('#ocr-book-title').textContent = `Scan ${book.title}`; languages.replaceChildren(); form.elements.rotate.checked = true; form.elements.mode.value = book.ocrComplete ? 'reflow' : 'redo';
     message('#ocr-error'); render(null); $('#ocr-layout').disabled = true; dialog.showModal(); void load(epoch, true); } };
 }

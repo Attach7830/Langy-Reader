@@ -47,7 +47,7 @@ export function ocrLayout(root, { pdf = false } = {}) {
       for (const button of buttons) button.disabled = !renderer;
       save.disabled = !manual;
       field('reset').disabled = !whole && !offsets.size;
-      field('manual').hidden = !manual;
+      field('manual').hidden = !manual || root.form.elements.mode.value === 'reflow';
       const rotate = root.form.elements.rotate;
       if (manual && !rotate.disabled) { automatic = rotate.checked; rotate.checked = false; }
       if (!manual && rotate.disabled) rotate.checked = automatic;
@@ -172,6 +172,7 @@ export function ocrLayout(root, { pdf = false } = {}) {
     whole = 0; offsets.clear();
     view.checked = Boolean(pdf && job?.turns);
     if (view.checked) [...job.turns].forEach((n, i) => { if (n !== '0') offsets.set(i + 1, Number(n)); });
+    field('sections').checked = Boolean(job?.sectionHeadings ?? source?.sectionHeadings);
     headers.value = job?.headerMode ?? (source?.separateRunningHeaders ? 'separate'
       : (job?.detectHeaders ?? source?.removeRunningHeaders) ? 'remove' : 'off');
     book = source; current = pdf ? 1 : 0;
@@ -189,5 +190,6 @@ export function ocrLayout(root, { pdf = false } = {}) {
     if (!url && image.parentNode) { image.removeAttribute('src'); sample.replaceChildren(); }
     update();
   }
-  return { value, reset, close, showImage, turns, save, headerMode: () => headers.value };
+  return { value, reset, close, showImage, turns, save, update,
+    headerMode: () => headers.value, sectionHeadings: () => field('sections').checked };
 }

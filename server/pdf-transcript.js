@@ -36,6 +36,7 @@ export function pdfTranscripts(db) {
   function revision(book, field = 'revision') {
     const source = contentRevision(book);
     const row = book.format === 'pdf' && findRevision.get(book.id, source);
+    if (book.pdfLayoutRevision) return JSON.stringify([book.pdfLayoutRevision, field === 'revision' ? book.contentRevision : null, row?.[field] || '']);
     if (field === 'revision' && book.pdfTextSource != null) return JSON.stringify([book.contentRevision, row?.revision]);
     return row?.[field] ? `pdf-review:${JSON.stringify([source, row[field]])}` : source;
   }

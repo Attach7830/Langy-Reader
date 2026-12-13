@@ -125,7 +125,7 @@ export function openProcesses(dir, { library, imageDrafts, pdfCleanup, translati
         created: row.due - row.minutes * 60000, detail: row.due > Date.now() ? `Starts after ${new Date(row.due).toLocaleString()}` : 'Waiting for Kokoro, analysis and a generation slot',
       }));
       for (const row of admin ? archive.processRows() : archive.list(visitor)) add('archive', row, 'Download book', { book: row.book?.id, progress: row.total ? row.bytes / row.total * 100 : null, detail: row.notice || '' });
-      read('pdf-ocr.sqlite', 'SELECT json FROM jobs ORDER BY rowid DESC', (value) => { const row = JSON.parse(value.json); add('ocr', row, row.mode === 'rotate' ? 'Rotate PDF' : 'Scan PDF with OCR', {
+      read('pdf-ocr.sqlite', 'SELECT json FROM jobs ORDER BY rowid DESC', (value) => { const row = JSON.parse(value.json); add('ocr', row, row.mode === 'rotate' ? 'Rotate PDF' : row.mode === 'reflow' ? 'Rebuild EPUB from PDF text' : 'Scan PDF with OCR', {
         book: row.source, detail: row.notice || '',
         progress: row.scanProgress?.total > 0 ? row.scanProgress.complete / row.scanProgress.total * 100 : null,
         counter: row.scanProgress?.total > 0 ? { ...row.scanProgress, unit: 'pages' } : undefined,

@@ -162,6 +162,9 @@ export async function openLibrary(dir, limits = null, {
       thumbnailType TEXT, addedAt INTEGER NOT NULL,
       owner TEXT NOT NULL, expires INTEGER, bytes INTEGER NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS pdf_layout_text (
+      book TEXT PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE, revision TEXT NOT NULL, chapters TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS book_read_status (
       book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
       owner TEXT NOT NULL, readAt INTEGER NOT NULL, expires INTEGER,
@@ -206,7 +209,8 @@ export async function openLibrary(dir, limits = null, {
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'coverRevision')) db.exec("ALTER TABLE books ADD COLUMN coverRevision TEXT NOT NULL DEFAULT ''");
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'contentRevision')) db.exec("ALTER TABLE books ADD COLUMN contentRevision TEXT NOT NULL DEFAULT ''");
   for (const [column, type] of [['pdfTextSource', 'TEXT'], ['pdfTurns', 'TEXT'], ['removeRunningHeaders', 'INTEGER NOT NULL DEFAULT 0'],
-    ['separateRunningHeaders', 'INTEGER NOT NULL DEFAULT 0']]) {
+    ['separateRunningHeaders', 'INTEGER NOT NULL DEFAULT 0'], ['pdfLayoutRevision', 'TEXT'],
+    ['sectionHeadings', 'INTEGER NOT NULL DEFAULT 0']]) {
     if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === column)) db.exec(`ALTER TABLE books ADD COLUMN ${column} ${type}`);
   }
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'ocrComplete')) db.exec('ALTER TABLE books ADD COLUMN ocrComplete INTEGER NOT NULL DEFAULT 0');
@@ -339,6 +343,16 @@ export async function openLibrary(dir, limits = null, {
     return { categoryId: id, language: folderLanguage, languages: contained };
   }
 
+  function savePDFLayout(id, options) {
+    if (options.rotationOnly) return;
+    const revision = options.chapters ? options.revision : null;
+    if (revision) {
+      db.prepare('INSERT OR REPLACE INTO pdf_layout_text(book,revision,chapters) VALUES(?,?,?)')
+        .run(id, revision, JSON.stringify(options.chapters));
+    } else db.prepare('DELETE FROM pdf_layout_text WHERE book=?').run(id);
+    db.prepare('UPDATE books SET pdfLayoutRevision=?,sectionHeadings=?,removeRunningHeaders=?,separateRunningHeaders=? WHERE id=?')
+      .run(revision, Number(Boolean(options.sectionHeadings)), Number(options.headerMode === 'remove'), Number(options.headerMode === 'separate'), id);
+  }
   function filePath(book) { return join(folder, `${book.id}${book.contentRevision ? '.' + book.contentRevision : ''}.${book.format}`); }
   function coverPath(book) { return join(folder, `${book.id}${book.coverRevision ? '.' + book.coverRevision : ''}.cover`); }
 
@@ -522,6 +536,28 @@ export async function openLibrary(dir, limits = null, {
         release();
       }
     },
+    pdfLayout(book) {
+      if (!book.pdfLayoutRevision) return;
+      const row = db.prepare('SELECT chapters FROM pdf_layout_text WHERE book=? AND revision=?').get(book.id, book.pdfLayoutRevision);
+      if (!row) throw new RequestError(409, 'The PDF layout changed. Reopen the book.');
+      return JSON.parse(row.chapters);
+    },
+    reflowPDF(id, options, visitor) {
+      const book = getBook(id, visitor);
+      if (limits || book.format !== 'pdf' || book.owner !== editable(visitor)) throw new RequestError(403, 'Only the book owner can reformat this PDF.');
+      if (book.contentRevision !== options.expectedRevision || book.pdfLayoutRevision !== options.expectedLayout) {
+        throw new RequestError(409, 'The PDF changed. Reopen the layout preview.');
+      }
+      // Keep the source file, its text layer, and the revision used for
+      // hand-edited pages and boxes. Only the generated text gets a new version.
+      db.exec('BEGIN');
+      try {
+        savePDFLayout(id, options);
+        db.prepare('UPDATE books SET updatedAt=?,ocrComplete=1 WHERE id=?').run(Date.now(), id);
+        touch(); db.exec('COMMIT');
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
+      return publicBook(getBook(id, visitor), visitor);
+    },
     async replacePDF(id, file, options, visitor) {
       const original = getBook(id, visitor), revision = options.revision;
       if (limits) throw new RequestError(403, 'PDF OCR is available on self-hosted installations.');
@@ -550,11 +586,11 @@ export async function openLibrary(dir, limits = null, {
           // A rotation changes the file version, but existing transcript edits and
           // analysis still refer to the same text. Track box orientation relative to it.
           const turns = options.rotationOnly ? [...options.turns].map((n, i) => (Number(n) + Number(current.pdfTurns?.[i] || 0)) % 4).join('') : null;
-          db.prepare('UPDATE books SET contentRevision=?,bytes=?,updatedAt=?,language=?,languages=?,ocrComplete=?,pdfTextSource=?,pdfTurns=?,removeRunningHeaders=?,separateRunningHeaders=? WHERE id=?')
+          db.prepare('UPDATE books SET contentRevision=?,bytes=?,updatedAt=?,language=?,languages=?,ocrComplete=?,pdfTextSource=?,pdfTurns=? WHERE id=?')
             .run(revision, size, Date.now(), assignment.language, JSON.stringify(assignment.languages),
               options.rotationOnly ? Number(current.ocrComplete) : 1, options.rotationOnly ? current.pdfTextSource ?? current.contentRevision : null,
-              turns, options.rotationOnly ? current.removeRunningHeaders : Number(options.headerMode === 'remove'),
-              options.rotationOnly ? current.separateRunningHeaders : Number(options.headerMode === 'separate'), id);
+              turns, id);
+          savePDFLayout(id, options);
           touch(); db.exec('COMMIT'); published = true;
         } catch (error) { db.exec('ROLLBACK'); throw error; }
         // Keep the original upload as a private backup, retaining only the

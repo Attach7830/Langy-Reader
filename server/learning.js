@@ -276,8 +276,19 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const revision = epubRevision(book);
     if (!revision) throw new RequestError(409, 'The simplified EPUB needs indexed OCR or revised PDF text.');
     const { total } = db.prepare('SELECT count(*) AS total FROM chapters WHERE book=?').get(book.id);
+    const layout = book.sectionHeadings ? library.pdfLayout(book) : null;
     const pages = db.prepare('SELECT key,title,text FROM chapters WHERE book=? AND has_spoken_text(text) ORDER BY ordinal').all(book.id)
-      .map(({ key, title, text }) => ({ number: Number(key.slice(4)), title, text }));
+      .map(({ key, title, text }) => {
+        const number = Number(key.slice(4)), page = { number, title, text };
+        const original = layout?.[number - 1];
+        if (original?.headings.length) {
+          // A manual edit can move paragraphs. Never style unrelated text
+          // just because it occupies a former heading's position.
+          const parts = original.text.split('\n\n'), reviewed = text.split(/\r?\n\s*\r?\n/u);
+          page.headings = original.headings.filter(i => parts[i] === reviewed[i]);
+        }
+        return page;
+      });
     return { revision, total, pages };
   }
   function prepareText(book, retry = false) {
@@ -301,7 +312,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const extract = async () => {
       if (!current()) return false;
       job.state = 'running';
-      const extracted = await workerContext.run(job.controller, () => extractBook(book, library.filePath(book), languageCall));
+      const extracted = await workerContext.run(job.controller, () => extractBook(book, library.filePath(book), languageCall, book.pdfLayoutRevision ? library.pdfLayout(book) : undefined));
       if (!current()) return false;
       const sections = transcripts.apply(book, extracted);
       // Persist selectable text before calling NLP. Illustrations and a failed

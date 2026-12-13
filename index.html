@@ -1405,7 +1405,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     <label class="checkbox-row" data-layout-toggle hidden><input type="checkbox" data-layout-view> Preview and rotate PDF</label>
     <label class="checkbox-row"><input type="checkbox" data-layout-split> Two-page spreads</label>
     <div data-layout-options hidden>
-      <p class="field-note" data-split-only>Move the divider to the fold. Each side is scanned separately, in reading order.</p>
+      <p class="field-note" data-split-only>Move the divider to the fold. Each side is read separately, in reading order.</p>
       <div data-layout-preview>
         <div data-layout-pdf class="viewer pdf-viewer"></div>
         <div data-layout-sample aria-hidden="true"></div>
@@ -1446,8 +1446,10 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     </div>
     <p class="field-note" data-layout-manual hidden>Update PDF applies your rotations before OCR and turns off automatic orientation.</p>
     <label class="checkbox-row"><input type="checkbox" data-layout-numbers> Exclude printed page numbers</label>
-    <p class="field-note">Omit standalone numbers in the top and bottom margins from newly recognized text.</p>
+    <p class="field-note">Omit standalone numbers in the top and bottom margins.</p>
     <div data-layout-header-options hidden>
+      <label class="checkbox-row"><input type="checkbox" data-layout-sections> Detect section headings</label>
+      <p class="field-note">Keep wrapped headings together and add space below each one, even when several appear on the same page.</p>
       <label class="field"><span>Running headers</span>
         <select data-layout-headers>
           <option value="off">Off</option>
@@ -1463,13 +1465,20 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     <form id="ocr-form">
       <header class="modal-header"><h2 id="ocr-book-title">Scan PDF with OCR</h2><button type="button" class="icon-button" data-close aria-label="Close OCR"><i data-lucide="x"></i></button></header>
       <div class="modal-body form-stack">
-        <p class="field-note">Add searchable text to this book’s PDF using local OCR. The same library entry, cover, bookmarks and reading position are kept. OCR enables word help, summaries, vocabulary analysis and narration. Clear scans and the correct language choices improve recognition.</p>
-        <label class="field">Languages in this PDF <select id="ocr-languages" multiple required size="7" aria-describedby="ocr-language-note"></select></label>
-        <p class="field-note" id="ocr-language-note">The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.</p>
-        <label class="field">OCR mode <select name="mode"><option value="redo">Replace existing OCR</option><option value="skip">Only scan pages without text</option></select></label>
+        <p class="field-note" data-new-ocr>Add searchable text to this book’s PDF using local OCR. The same library entry, cover, bookmarks and reading position are kept. OCR enables word help, summaries, vocabulary analysis and narration. Clear scans and the correct language choices improve recognition.</p>
+        <label class="field">OCR mode
+          <select name="mode">
+            <option value="reflow">Use existing PDF text</option>
+            <option value="skip">Only scan pages without text</option>
+            <option value="redo" selected>Replace existing OCR</option>
+          </select>
+        </label>
+        <p class="field-note" id="ocr-reuse-note" hidden>Rebuild the EPUB from selectable text without running OCR or changing the PDF. Reviewed pages keep your edits. Image-only pages need OCR.</p>
+        <label class="field" data-new-ocr>Languages in this PDF <select id="ocr-languages" multiple required size="7" aria-describedby="ocr-language-note"></select></label>
+        <p class="field-note" id="ocr-language-note" data-new-ocr>The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.</p>
         <fieldset id="ocr-layout" class="ocr-layout"></fieldset>
-        <label class="checkbox-row"><input name="rotate" type="checkbox" checked> Correct text orientation</label>
-        <p class="field-note">The OCR engine is selected in Settings → Devices. Built-in OCR corrects page rotation, with skew correction in “Only scan pages without text”; Chinese uses higher-accuracy models and 400 DPI. PaddleOCR corrects detected text-line orientation. Replace existing OCR scans mixed pages while retaining visible digital text; only scan pages without text skips pages with existing text. Use the matching simplified/traditional and horizontal/vertical Chinese model. Up to 120 MiB and 2,000 pages; the original upload is kept as a server-side backup.</p>
+        <label class="checkbox-row" data-new-ocr><input name="rotate" type="checkbox" checked> Correct text orientation</label>
+        <p class="field-note" data-new-ocr>The OCR engine is selected in Settings → Devices. Built-in OCR corrects page rotation, with skew correction in “Only scan pages without text”; Chinese uses higher-accuracy models and 400 DPI. PaddleOCR corrects detected text-line orientation. Replace existing OCR scans mixed pages while retaining visible digital text; only scan pages without text skips pages with existing text. Use the matching simplified/traditional and horizontal/vertical Chinese model. Up to 120 MiB and 2,000 pages; the original upload is kept as a server-side backup.</p>
         <p id="ocr-progress" class="field-note" role="status" hidden></p>
         <a id="ocr-result" class="button secondary" hidden>Open updated book</a>
         <p id="ocr-error" class="form-error" role="alert" hidden></p>

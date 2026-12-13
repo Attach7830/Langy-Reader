@@ -58,11 +58,11 @@ function chapterMarkers(doc, body, content, targets, title) {
   return [...unique.values()].sort((a, b) => a.from - b.from);
 }
 
-export async function extractBook(book, path, languageCall) {
+export async function extractBook(book, path, languageCall, layoutPages) {
   if (book.format === 'pdf') {
     const route = book.separateRunningHeaders ? '/pdf?headers=separate' : book.removeRunningHeaders ? '/pdf?headers=1' : '/pdf';
-    const data = await languageCall(route, await readFile(path), 'application/pdf');
-    if ((book.separateRunningHeaders && !Number.isInteger(data.headersSeparated)) || (book.removeRunningHeaders && !Number.isInteger(data.headersRemoved))) {
+    const data = layoutPages ? { chapters: layoutPages } : await languageCall(route, await readFile(path), 'application/pdf');
+    if (!layoutPages && ((book.separateRunningHeaders && !Number.isInteger(data.headersSeparated)) || (book.removeRunningHeaders && !Number.isInteger(data.headersRemoved)))) {
       throw new RequestError(503, 'Update the language service to detect running headers.');
     }
     return data.chapters.map((section) => ({ ...section, languages: languageSpans({ text: section.text,

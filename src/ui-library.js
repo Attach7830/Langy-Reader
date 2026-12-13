@@ -121,7 +121,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   } });
   let learningBook, learningTimer, libraryTimer, learningVisit = 0, libraryVisit = 0, learningParts = {}, learningPending = {};
   const chapterLists = new Map();
-  const chapterKey = book => JSON.stringify([book.id, preferences().nativeLanguage, book.language, book.languages, book.contentRevision]);
+  const chapterKey = book => JSON.stringify([book.id, preferences().nativeLanguage, book.language, book.languages, book.contentRevision, book.pdfLayoutRevision]);
   let snapshot = { categories: [], books: [], maxUpload: 120 * 1024 ** 2, demo: false };
   const selection = librarySelection({ render, refresh, safeMode });
   const editableTiming = (book) => !safeMode && !snapshot.demo && ['pdf', 'epub'].includes(book?.format) && book.canEdit !== false;

@@ -1313,3 +1313,49 @@ test('closing AI cleanup leaves the job running and reopening restores drafts, s
   assert.equal(text.value,'manual');
   $('#pdf-review-dialog').close();
 });
+
+test('reuse PDF text keeps the heading controls available without an OCR model', async t => {
+  const dom = await browser(t);
+  let submitted;
+  globalThis.fetch = async (_path, options) => {
+    if (options.method === 'POST') {
+      submitted = JSON.parse(options.body);
+      return Response.json({ state: 'queued', mode: 'reflow' });
+    }
+    return Response.json({ available: true, languages: [], error: 'OCR offline', revision: 'scan-1' });
+  };
+  const ui = pdfOCR({ changed() {} });
+  t.after(() => ui.dispose());
+  ui.show({ id: 'reusable', format: 'pdf', title: 'A scanned book', ocrComplete: true, language: 'es' });
+  const submit = document.querySelector('#ocr-submit');
+  await until(() => !submit.disabled);
+  const mode = document.querySelector('#ocr-form [name=mode]');
+  assert.equal(mode.value, 'reflow');
+  assert.equal(document.querySelector('#ocr-languages').disabled, true);
+  assert.equal(document.querySelector('#ocr-error').hidden, true);
+  mode.value = 'redo';
+  mode.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(submit.disabled, true);
+  mode.value = 'reflow';
+  mode.dispatchEvent(new dom.window.Event('change'));
+  document.querySelector('#ocr-layout [data-layout-sections]').click();
+  document.querySelector('#ocr-layout [data-layout-headers]').value = 'remove';
+  submit.click();
+  await until(() => submitted && !document.querySelector('#ocr-dialog').open);
+  assert.deepEqual(submitted, { mode: 'reflow', sourceRevision: 'scan-1', headerMode: 'remove', sectionHeadings: true });
+});
+
+test('a newly completed scan defaults to reuse even if the library card is still stale', async t => {
+  await browser(t);
+  globalThis.fetch = async () => Response.json({
+    available: true, revision: 'new', languages: ['spa'],
+    job: { state: 'ready', mode: 'skip', inPlace: true, sectionHeadings: true, book: { id: 'finished', ocrComplete: true } },
+  });
+  const ui = pdfOCR({ changed() {} });
+  t.after(() => ui.dispose());
+  ui.show({ id: 'finished', title: 'Book', format: 'pdf', language: 'es', ocrComplete: false });
+  await until(() => !document.querySelector('#ocr-submit').disabled);
+  assert.equal(document.querySelector('#ocr-form [name=mode]').value, 'reflow');
+  assert.equal(document.querySelector('#ocr-layout [data-layout-sections]').checked, true);
+  document.querySelector('#ocr-dialog').close();
+});
