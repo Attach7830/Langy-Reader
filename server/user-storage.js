@@ -2,7 +2,7 @@ import { lstat, readdir, statfs } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { RequestError } from './books.js';
 
-export function userStorage(dir, { policy, paths, now = Date.now }) {
+export function userStorage(dir, { policy, paths, extraBytes = () => 0, now = Date.now }) {
   const reservations = new Map(), cached = new Map();
   async function size(path, seen) {
     path = resolve(path); if (seen.has(path)) return 0; seen.add(path);
@@ -17,7 +17,7 @@ export function userStorage(dir, { policy, paths, now = Date.now }) {
   async function used(owner, fresh = false) {
     const old = cached.get(owner); if (!fresh && old && old.until > now()) return old.bytes;
     try {
-      const seen = new Set(); let bytes = 0;
+      const seen = new Set(); let bytes = extraBytes(owner);
       for (const path of await paths(owner)) if (path) bytes += await size(path, seen);
       cached.set(owner, { bytes, until: now() + 1000 }); return bytes;
     } catch { throw new RequestError(503, 'Storage usage could not be checked. Try again before adding files.'); }

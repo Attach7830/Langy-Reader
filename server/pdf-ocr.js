@@ -45,15 +45,17 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
     return extractImages(images, signal, { book });
   }
 
-  async function extractPage(image, language, signal) {
+  async function extractPage(image, language, signal, { scheduled = false } = {}) {
     if (demo) throw new RequestError(403, 'Image OCR is available on self-hosted installations.');
     if (!Buffer.isBuffer(image) || typeof language !== 'string' || !language) throw new RequestError(422, 'Choose a page image and OCR language.');
-    const [text] = await extractImages([image], signal, { language });
+    const [text] = await extractImages([image], signal, { language, scheduled });
     return text;
   }
 
-  async function extractImages(images, signal, { book, language }) {
-    if (running || boxScan) throw new RequestError(409, 'An OCR scan is already running. Try again after it finishes.');
+  async function extractImages(images, signal, { book, language, scheduled }) {
+    // A PDF pump may be waiting behind this job in the same scheduler.
+    // Only an actual PDF request or interactive scan occupies the worker.
+    if ((scheduled ? controllers.size : running) || boxScan) throw new RequestError(409, 'An OCR scan is already running. Try again after it finishes.');
     const pdf = pdfBoxImages(images), controller = new AbortController();
     boxScan = controller;
     const timeout = AbortSignal.timeout(300_000);
@@ -194,7 +196,7 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
     jobs.set(job.id, job); persist(job); void pump(); return publicJob(job);
   }
   if (!demo) void pump();
-  return { status, languages, queue, pump, extractBoxes, extractPage, settings: connection.settings, save: connection.save, removeKey: connection.removeKey,
+  return { status, languages, fingerprint: connection.fingerprint, queue, pump, extractBoxes, extractPage, settings: connection.settings, save: connection.save, removeKey: connection.removeKey,
     retry(book, id) {
       const job = jobs.get(id); if (!job || job.source !== book.id) throw new RequestError(404, 'Scan not found.');
       if (job.state !== 'error') throw new RequestError(409, 'Only a failed scan needs retrying.');

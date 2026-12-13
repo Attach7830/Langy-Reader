@@ -126,7 +126,12 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   }
   const openProcess = (event) => {
     const job = event.detail, book = snapshot.books.find((item) => item.id === job?.bookId);
-    if (book) { location.hash = '#library'; if (job.kind === 'ocr') void ocr.show(book); else if (job.kind === 'cover') showBook(book); else void showLearning(book); }
+    if (job?.reviewScan && !bookPending && !safeMode && !bookDialog.open) {
+      location.hash = '#library';
+      showBook();
+      $('#book-source').value = 'images';
+      $('#book-source').dispatchEvent(new CustomEvent('change', { detail: { reviewId: job.reviewScan } }));
+    } else if (book) { location.hash = '#library'; if (job.kind === 'ocr') void ocr.show(book); else if (job.kind === 'cover') showBook(book); else void showLearning(book); }
     else if (job?.kind === 'archive') { location.hash = '#library'; const panel = $('#archive-downloads'); panel.open = true; panel.scrollIntoView?.({ block: 'center' }); }
   };
   surface.addEventListener('langy-open-process', openProcess);
@@ -382,6 +387,17 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     renderDownloads(snapshot.archive?.jobs || []);
   }
 
+  function pollLibrary() {
+    if (disposed || document.querySelector('dialog[open]')) return;
+    const visit = libraryVisit + 1;
+    void refresh().catch(error => {
+      if (disposed || visit !== libraryVisit) return;
+      // A brief Reader restart must not turn a background status check into
+      // an unhandled offline error while a scan is resuming.
+      if (error.offline) libraryTimer = setTimeout(pollLibrary, 5000);
+      else message('#library-error', error.message);
+    });
+  }
   async function refresh({ signal, onProgress } = {}) {
     const version = ++libraryVisit, next = await api('/api/library', { signal, onProgress }); signal?.throwIfAborted(); if (disposed || version !== libraryVisit) return snapshot;
     snapshot = next;
@@ -396,9 +412,9 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     if (snapshot.books.some((book) => ['queued', 'running'].includes(book.learning?.state)
       || ['queued', 'running'].includes(book.learning?.counting?.state)
       || ['queued', 'running'].includes(book.learning?.reading?.state)) || archiveWorking(snapshot.archive?.job) || snapshot.archive?.jobs?.some((job) => job.titlePending) || snapshot.imports?.some((job)=>['queued','downloading','importing'].includes(job.state))) {
-      libraryTimer = setTimeout(() => { if (!document.querySelector('dialog[open]')) void refresh(); }, archiveWorking(snapshot.archive?.job) || snapshot.archive?.jobs?.some((job) => job.titlePending) ? 1200 : 4500);
+      libraryTimer = setTimeout(pollLibrary, archiveWorking(snapshot.archive?.job) || snapshot.archive?.jobs?.some((job) => job.titlePending) ? 1200 : 4500);
     } else if (snapshot.archive?.jobs?.some((job) => ['retry_wait', 'needs_action'].includes(job.state))) {
-      libraryTimer = setTimeout(() => { if (!document.querySelector('dialog[open]')) void refresh(); }, 60_000);
+      libraryTimer = setTimeout(pollLibrary, 60_000);
     }
     return snapshot;
   }
@@ -874,11 +890,11 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       row.append(actions); return row;
     }));
   }
-  $('#book-source').addEventListener('change', () => {
+  $('#book-source').addEventListener('change', (event) => {
     const archive = $('#book-source').value === 'anna', web = $('#book-source').value === 'web';
     metadataFields.cancel();
     const imageImport = $('#book-source').value === 'images';
-    void images.show(imageImport);
+    void images.show(imageImport, event.detail?.reviewId);
     $('#kavita-import-source').hidden = imageImport;
     $('#book-language-note').hidden = imageImport;
     $('#file-field').hidden = archive || web || imageImport; $('#web-book-fields').hidden = !web; $('#book-web-url').disabled=!web;
@@ -1024,7 +1040,10 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
           if(coverUrl)data.set('coverUrl',coverUrl);
           await api('/api/imports/convert',{method:'POST',body:data});bookDialog.close();toast('EPUB conversion queued');await refreshAfterBookChange();return;
         }
+        const scanId = imageImport && images.draftId;
         const imported = await api('/api/books', { method: 'POST', body: data });
+        if (scanId) await api('/api/imports/image-drafts/' + encodeURIComponent(scanId), { method: 'DELETE', process: false })
+          .catch(() => toast('Book imported. Remove the saved scan from Process queue.'));
         if (coverUrl) { importBookCover(imported, String(coverUrl).trim()); void refresh().catch((error) => message('#library-error', error.message)); return; }
       }
       if ((editingBook?.id || '') === (submittedBook?.id || '') && submittedFile === selectedFile) bookDialog.close();

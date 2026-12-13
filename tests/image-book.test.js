@@ -5,10 +5,10 @@ import { JSDOM } from 'jsdom';
 import JSZip from 'jszip';
 import { imageBook } from '../src/image-book.js';
 
-async function setup(t, results) {
+async function setup(t, results, drafts) {
   const dom = new JSDOM(await readFile(new URL('../index.html', import.meta.url), 'utf8'));
   const { document, Event, File, Blob } = dom.window;
-  const globals = { document, Option: dom.window.Option, FormData: dom.window.FormData,
+  const globals = { document, Event, Option: dom.window.Option, FormData: dom.window.FormData,
     createImageBitmap: async () => ({ width: 1024, height: 1200, close() {} }) };
   for (const [name, value] of Object.entries(globals)) {
     const saved = Object.getOwnPropertyDescriptor(globalThis, name);
@@ -19,7 +19,8 @@ async function setup(t, results) {
   t.mock.method(URL, 'createObjectURL', () => 'blob:preview');
   t.mock.method(dom.window.HTMLCanvasElement.prototype, 'getContext', () => ({ fillRect() {}, drawImage() {} }));
   t.mock.method(dom.window.HTMLCanvasElement.prototype, 'toBlob', (resolve) => resolve(new Blob(['page'], { type: 'image/jpeg' })));
-  t.mock.method(globalThis, 'fetch', async (path, { body }) => {
+  t.mock.method(globalThis, 'fetch', async (path, { body, method }) => {
+    if (drafts && path.startsWith('/api/imports/image-drafts')) return drafts(path.slice('/api/imports/image-drafts'.length), method, body);
     assert.equal(path, '/api/imports/image-ocr');
     if (!body) return Response.json({ languages: ['eng', 'spa'] });
     assert.equal(body.get('language'), 'spa');
@@ -57,6 +58,37 @@ async function setup(t, results) {
     select: i => change('#image-pages', String(i), 'change'),
     zip: async () => JSZip.loadAsync(await (await ui.epub()).arrayBuffer()) };
 }
+
+test('background uploads pages in order, closes after acceptance and reopens for editing', async t => {
+  const calls = [];
+  let manifest, closed = false;
+  const { ui, click, upload, field, editor, select, change, zip } = await setup(t, [], async (path, method, body) => {
+    calls.push(path);
+    if (path === '') { manifest = JSON.parse(body); return Response.json({ id: 'job' }); }
+    if (path === '/job/start') { assert.equal(closed, false); return Response.json({ queued: true }); }
+    if (path === '/job') return Response.json({ ...manifest, texts: ['First', 'Next'] });
+    assert.equal(method, 'POST');
+    assert.equal(body.get('image').type, 'image/jpeg');
+    return new Response(null, { status: 204 });
+  });
+  field('#book-dialog').close = () => { closed = true; };
+  click('#image-background'); click('#image-numbered');
+  await upload(['Story/Ten/10.png', 'Story/Ten/2.png']);
+  assert.deepEqual(calls, ['', '/job/pages/0', '/job/pages/1', '/job/start']);
+  assert.equal(closed, true);
+  assert.deepEqual(manifest.chapters, [{ title: 'Ten', names: ['2.png', '10.png'] }]);
+  ui.reset();
+  await ui.show(true, 'job');
+  assert.equal(ui.draftId, 'job');
+  assert.equal(field('#image-chapter-title').value, '1');
+  assert.equal(editor.value, 'First');
+  click('#image-numbered');
+  change('#image-chapter-title', 'Chapter X');
+  select(1);
+  assert.equal(editor.value, 'Next');
+  assert.equal(field('#image-preview').getAttribute('src'), '/api/imports/image-drafts/job/pages/1');
+  assert.match(await (await zip()).file('EPUB/nav.xhtml').async('string'), /Chapter X/u);
+});
 
 test('individual image scans retain edits, support reordering and produce one text EPUB', async (t) => {
   const results = ['Una historia', '', 'Otra página', 'Borrar'];

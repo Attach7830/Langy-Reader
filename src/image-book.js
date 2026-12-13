@@ -1,4 +1,5 @@
-import { $, api, message } from './ui.js';
+import { $, api, message, toast } from './ui.js';
+import { accountHeaders } from './auth.js';
 import { translateUI } from './i18n.js';
 import { parseLanguage } from './languages.js';
 import { ocrLanguageName } from './pdf-ocr.js';
@@ -64,7 +65,10 @@ export function imageBook(form, readingLanguages) {
   const preview = $('#image-preview'), editor = $('#image-text'), download = $('#image-download');
   const heading = $('#image-chapter-title'), pause = $('#image-pause'), progress = $('#image-progress');
   const chapters = [];
-  const numbered = $('#image-numbered');
+  const numbered = $('#image-numbered'), background = $('#image-background');
+  const drafts = '/api/imports/image-drafts';
+  let draftId, uploading = false;
+  background.addEventListener('change', () => { $('#image-background-help').hidden = !background.checked; });
   const chapterTitle = (chapter, i) => numbered.checked ? String(i + 1) : chapter.title;
   let chapterIndex = 0, pageIndex = 0, controller, previewUrl, previewFile;
   const currentChapter = () => chapters[chapterIndex];
@@ -99,6 +103,9 @@ export function imageBook(form, readingLanguages) {
     const grouped = chapters.some(item => item.pages.length > 1);
     picker.disabled = folder.disabled = busy || !language.value;
     language.disabled = busy;
+    $('#image-background-options').hidden = Boolean(page || draftId);
+    background.disabled = busy;
+    numbered.disabled = uploading;
     $('#image-review').hidden = !page;
     order.disabled = busy;
     $('#image-chapter-actions').hidden = !grouped || chapters.length < 2;
@@ -115,15 +122,16 @@ export function imageBook(form, readingLanguages) {
     heading.disabled = numbered.checked;
     heading.value = chapter ? chapterTitle(chapter, chapterIndex) : '';
     pageLabels();
-    if (previewFile !== page?.file) {
+    if (previewFile !== (page?.file || page?.url)) {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
-      previewFile = page?.file;
-      previewUrl = previewFile && URL.createObjectURL(previewFile);
-      if (previewUrl) preview.src = previewUrl;
+      previewFile = page?.file || page?.url;
+      previewUrl = page?.file && URL.createObjectURL(page.file);
+      if (previewUrl || page?.url) preview.src = previewUrl || page.url;
       else preview.removeAttribute('src');
     }
     message('#image-error', page?.error);
-    $('#image-batch').hidden = !pending;
+    $('#image-batch').hidden = !pending && !uploading;
+    pause.hidden = uploading;
     pause.textContent = busy ? 'Pause' : 'Resume';
     progress.max = pages.length || 1;
     progress.value = pages.length - pending;
@@ -135,14 +143,44 @@ export function imageBook(form, readingLanguages) {
       page ? summary.join(' · ') : '');
   }
 
-  async function show(active) {
+  async function show(active, reviewId) {
     $('#image-book').hidden = download.hidden = !active;
-    if (!active && current()) controller?.abort();
-    if (!active || language.options.length || controller) return;
+    if (!active) {
+      controller?.abort();
+      if (!current()) { controller = null; uploading = false; }
+      return;
+    }
+    if (language.options.length || controller) return;
     const job = controller = new AbortController();
     render();
     try {
-      const { languages } = await api('/api/imports/image-ocr', { signal: job.signal });
+      if (reviewId) {
+        const path = drafts + '/' + encodeURIComponent(reviewId);
+        message('#image-status', 'Loading scan…');
+        const data = await api(path, { signal: job.signal, process: false });
+        job.signal.throwIfAborted();
+        draftId = reviewId;
+        form.elements.title.value = data.title;
+        for (const [key, value] of Object.entries(data.fields)) form.elements[key].value = value;
+        form.elements.seriesIndex.disabled = !form.elements.series.value.trim();
+        form.elements.categoryId.dispatchEvent(new Event('change'));
+        numbered.checked = data.numbered;
+        let index = 0;
+        for (const chapter of data.chapters) {
+          chapters.push({ title: chapter.title, pages: chapter.names.map(name => ({
+            name, language: ocrLanguage(data.language), url: path + '/pages/' + index, text: data.texts[index++],
+          })) });
+        }
+        // Reviewing a saved result should also work when the provider is down.
+        language.replaceChildren(new Option(ocrLanguageName(data.language), data.language));
+        controller = null; render();
+        void api('/api/imports/image-ocr', { process: false }).then(({ languages }) => {
+          if (draftId === reviewId) for (const code of languages) if (code !== data.language)
+            language.add(new Option(ocrLanguageName(code), code));
+        }).catch(() => {});
+        return;
+      }
+      const { languages } = await api('/api/imports/image-ocr', { signal: job.signal, process: false });
       job.signal.throwIfAborted();
       if (!languages.length) throw new Error('No OCR languages installed.');
       const preferred = preferredOCRLanguages(languages, [parseLanguage(form.elements.language.value), ...(readingLanguages() || [])].filter(Boolean));
@@ -153,6 +191,45 @@ export function imageBook(form, readingLanguages) {
       return;
     }
     controller = null; render();
+  }
+
+  async function queue(selection) {
+    const job = controller = new AbortController();
+    const options = { method: 'POST', signal: job.signal, process: false };
+    const pages = selection.chapters.flatMap(chapter => chapter.pages);
+    const fields = {};
+    for (const key of ['author', 'series', 'seriesIndex', 'categoryId', 'language']) fields[key] = form.elements[key].value;
+    const body = {
+      title: form.elements.title.value.trim(), language: language.value, numbered: numbered.checked, fields,
+      chapters: selection.chapters.map(chapter => ({ title: chapter.title, names: chapter.pages.map(page => page.name) })),
+    };
+    let path;
+    uploading = true; render();
+    progress.max = pages.length;
+    message('#image-status', 'Uploading pages…');
+    try {
+      const { id } = await api(drafts, { ...options, body });
+      path = drafts + '/' + encodeURIComponent(id);
+      for (const [i, page] of pages.entries()) {
+        job.signal.throwIfAborted();
+        message('#image-status', translateUI('Uploading pages…') + ' ' + (i + 1) + ' / ' + pages.length);
+        const data = new FormData();
+        data.set('image', await preparePage(page.file), 'page.jpg');
+        await api(path + '/pages/' + i, { ...options, body: data });
+        progress.value = i + 1;
+      }
+      await api(path + '/start', options);
+      if (controller !== job) return;
+      controller = null; uploading = false;
+      $('#book-dialog').close();
+      toast(translateUI('Upload complete. Review the scan in Process queue when OCR finishes.'));
+    } catch (error) {
+      // A lost response after /start must never delete accepted work.
+      if (path) void api(path + '?incomplete=1', { method: 'DELETE', process: false, keepalive: true }).catch(() => {});
+      if (controller !== job) return;
+      controller = null; uploading = false; render();
+      if (!job.signal.aborted) message('#image-error', error.message);
+    }
   }
 
   async function scan(batch) {
@@ -168,7 +245,12 @@ export function imageBook(form, readingLanguages) {
       try {
         // Keep the original File handles for review, only decoding and
         // uploading one normalized page at a time, even for a large book.
-        const image = await preparePage(page.file);
+        let image;
+        if (page.url) {
+          const response = await fetch(page.url, { headers: accountHeaders(), signal: job.signal });
+          if (!response.ok) throw new Error('Could not load the scanned page.');
+          image = await response.blob();
+        } else image = await preparePage(page.file);
         job.signal.throwIfAborted();
         const body = new FormData();
         body.set('language', code);
@@ -205,6 +287,7 @@ export function imageBook(form, readingLanguages) {
     input.value = '';
     if (!selection.chapters.length) return message('#image-error', 'No supported images found. Choose JPEG, PNG or WebP files.');
     if (!form.elements.title.value.trim()) form.elements.title.value = selection.title.slice(0, 250);
+    if (background.checked && !chapters.length && !draftId) return void queue(selection);
     chapterIndex = chapters.length;
     pageIndex = 0;
     chapters.push(...selection.chapters);
@@ -303,6 +386,7 @@ export function imageBook(form, readingLanguages) {
     } catch (error) { message('#image-error', error.message); }
   });
   function dispose() {
+    draftId = null; uploading = false;
     controller?.abort(); controller = null; chapters.length = 0; chapterIndex = pageIndex = 0;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = previewFile = null;
@@ -310,7 +394,8 @@ export function imageBook(form, readingLanguages) {
   }
   function reset() {
     dispose();
+    background.checked = false; $('#image-background-help').hidden = true;
     language.replaceChildren(); picker.value = folder.value = ''; numbered.checked = false; void show(false); render();
   }
-  return { show, reset, dispose, epub };
+  return { show, reset, dispose, epub, get draftId() { return draftId; } };
 }

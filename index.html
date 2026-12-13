@@ -821,6 +821,10 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         </label>
         <section id="image-book" class="form-stack" hidden>
           <label class="field">OCR language<select id="image-language"></select></label>
+          <div id="image-background-options">
+            <label class="checkbox-row"><input id="image-background" type="checkbox"> Run OCR in background</label>
+            <p class="field-note" id="image-background-help" hidden>Keep this dialog open while pages upload. It will close automatically. Review the scan later in Process queue.</p>
+          </div>
           <div class="form-grid">
             <label class="file-field">
               <strong>Add images</strong><small>JPEG · PNG · WebP</small>
@@ -832,7 +836,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
             </label>
           </div>
           <label class="checkbox-row"><input type="checkbox" id="image-numbered"> Use numbers as chapter titles (1, 2, 3…)</label>
-          <p class="field-note">Each subfolder becomes a chapter. Loose images use their filenames as chapter titles. Keep this dialog open until you import or download the EPUB.</p>
+          <p class="field-note">Each subfolder becomes a chapter. Loose images use their filenames as chapter titles. Import or download the EPUB before closing the editor to keep your edits.</p>
           <div class="button-row" id="image-batch" hidden>
             <progress id="image-progress" aria-labelledby="image-status"></progress>
             <button type="button" id="image-pause" class="button secondary small">Pause</button>

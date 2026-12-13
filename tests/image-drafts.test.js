@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createCanvas } from '@napi-rs/canvas';
+import { openImageDrafts } from '../server/image-drafts.js';
+import { openProcessScheduler } from '../server/process-scheduler.js';
+
+const jpeg = createCanvas(64, 64).toBuffer('image/jpeg');
+const input = { title: 'Story', language: 'eng', numbered: true, fields: { author: 'Writer' },
+  chapters: [{ title: 'Chapter 2', names: ['1.jpg', '10.jpg'] }] };
+const owner = 'reader';
+async function until(check) {
+  for (let i = 0; i < 250; i++) { if (check()) return; await delay(10); }
+  assert.fail('Timed out waiting for scan');
+}
+async function setup(t, extractPage) {
+  const dir = await mkdtemp(join(tmpdir(), 'langy-scans-'));
+  const scheduler = openProcessScheduler(dir, { paused: true });
+  const ocr = { extractPage, fingerprint: () => 'same' };
+  const open = () => openImageDrafts(dir, { ocr, scheduler, policy: () => ({ active: true }), reserveStorage: async () => () => {} });
+  let service = open();
+  t.after(async () => {
+    await until(() => !scheduler.snapshot().active);
+    await scheduler.close(); service.close(); await rm(dir, { recursive: true, force: true });
+  });
+  const { id } = service.create(owner, input);
+  return { id, service, scheduler, ocr,
+    async start() {
+      for (let i = 0; i < 2; i++) await service.upload(id, owner, i, jpeg);
+      service.start(id, owner);
+    },
+    async restart() {
+      service.close();
+      await until(() => !scheduler.snapshot().active);
+      return service = open();
+    },
+  };
+}
+
+test('only the owner can upload, read, retry or discard a scan, and a partial upload cannot run', async t => {
+  const { service, id, scheduler } = await setup(t, async () => 'private text');
+  await assert.rejects(service.upload(id, 'other', 0, jpeg), { status: 404 });
+  await assert.rejects(service.upload(id, owner, 0, Buffer.from('bad')), { status: 422 });
+  await service.upload(id, owner, 0, jpeg);
+  await assert.rejects(service.upload(id, owner, 0, jpeg), { status: 409 });
+  assert.throws(() => service.start(id, owner), { status: 409 });
+  await service.upload(id, owner, 1, jpeg);
+  assert.equal(service.bytes(owner), 2 * jpeg.length);
+  assert.throws(() => service.start(id, 'other'), { status: 404 });
+  service.start(id, owner);
+  service.discard(id, owner, true);
+  assert.equal(service.list()[0].state, 'queued');
+  scheduler.resume();
+  await until(() => service.list()[0].state === 'ready');
+  assert.throws(() => service.review(id, 'other'), { status: 404 });
+  assert.throws(() => service.page(id, 'other', 0), { status: 404 });
+  assert.throws(() => service.discard(id, 'other'), { status: 404 });
+  assert.deepEqual(service.page(id, owner, 1), jpeg);
+  assert.deepEqual(service.review(id, owner), { ...input, total: 2, texts: ['private text', 'private text'] });
+  assert.ok(!JSON.stringify(service.list()).includes('private text'));
+  service.discard(id, owner);
+  assert.equal(service.bytes(owner), 0);
+  assert.throws(() => service.page(id, owner, 1), { status: 404 });
+});
+
+test('interrupted OCR resumes at the first unfinished page after restart and retries service errors', async t => {
+  let attempts = 0;
+  const { service, id, scheduler, restart, start, ocr } = await setup(t, async (image, language, signal) => {
+    assert.equal(language, 'eng');
+    if (++attempts === 1) return 'first';
+    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  });
+  await start();
+  scheduler.resume();
+  await until(() => attempts === 2 && service.list()[0].complete === 1);
+  ocr.extractPage = async () => { throw new Error('offline'); };
+  const restored = await restart();
+  await until(() => restored.list()[0].state === 'error');
+  assert.equal(restored.list()[0].complete, 1);
+  ocr.extractPage = async () => 'second';
+  restored.start(id, owner);
+  await until(() => restored.list()[0].state === 'ready');
+  assert.deepEqual(restored.review(id, owner).texts, ['first', 'second']);
+});
+
+test('background OCR yields between pages and cancelling aborts the current page', async t => {
+  const events = [], gate = Promise.withResolvers();
+  const { service, id, scheduler, start } = await setup(t, async (_image, _language, signal) => {
+    if (!events.length) { events.push('first'); return gate.promise; }
+    events.push('second');
+    return new Promise((_, reject) => signal.addEventListener('abort', () => { events.push('abort'); reject(signal.reason); }));
+  });
+  await start(); scheduler.resume();
+  await until(() => events.length);
+  const priority = scheduler.run('archive:other', async () => { events.push('other'); });
+  gate.resolve('done');
+  await priority;
+  await until(() => events.includes('second'));
+  service.discard(id, owner);
+  assert.deepEqual(events, ['first', 'other', 'second', 'abort']);
+  assert.deepEqual(service.list(), []);
+});

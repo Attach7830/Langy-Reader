@@ -63,7 +63,9 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
         }
         if (active(job) && job.cancellable) {
           const cancel=element('button','icon-button small process-cancel','×');cancel.type='button';cancel.setAttribute('aria-label','Cancel '+job.label);cancel.title='Cancel process';
-          cancel.addEventListener('click',async () => {cancel.disabled=true;
+          cancel.addEventListener('click',async () => {
+            if (job.kind === 'image-ocr' && !window.confirm(translateUI('Delete the scanned pages and text?'))) return;
+            cancel.disabled=true;
             try { if (job.id.startsWith('request:')) processTasks.cancel(job.id); else await api('/api/processes/'+encodeURIComponent(job.id),{method:'DELETE'}); await refresh(); }
             catch(error){message('#process-error',error.message);cancel.disabled=false;}
           });card.append(cancel);
@@ -73,8 +75,8 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           if (job.title) title.setAttribute('data-user-content', ''); card.append(title);
           if (!job.foreign && !job.title && job.kind === 'archive') card.append(archiveTitleActions(job, { refresh }));
         }
-        const state = ({ queued: 'Queued', running: 'In progress', waiting: 'Waiting', failed: 'Needs attention', completed: 'Finished', cancelled: 'Cancelled' })[job.state] || job.state;
-        const detail = job.detail || (job.nextAttempt ? `Retry at ${new Date(job.nextAttempt).toLocaleTimeString()}` : '');
+        const state = job.reviewScan ? 'Ready for review' : job.retryScan ? 'Needs attention' : ({ queued: 'Queued', running: 'In progress', waiting: 'Waiting', failed: 'Needs attention', completed: 'Finished', cancelled: 'Cancelled' })[job.state] || job.state;
+        const detail = job.reviewScan ? '' : job.detail || (job.nextAttempt ? `Retry at ${new Date(job.nextAttempt).toLocaleTimeString()}` : '');
         const status = element('p', 'field-note');
         status.append(element('span', '', state));
         if (detail) status.append(' · ', element('span', '', detail));
@@ -127,6 +129,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           }
         }
         for (const [label, path] of [
+          ...(job.retryScan ? [['Retry OCR', `/api/imports/image-drafts/${encodeURIComponent(job.retryScan)}/start`]] : []),
           ...(job.retryOcr ? [['Retry OCR', `/api/books/${encodeURIComponent(job.bookId)}/ocr/jobs/${encodeURIComponent(job.retryOcr)}/retry`]] : []),
           ...(job.checkUpload ? [['Check ABS upload', `/api/books/${encodeURIComponent(job.bookId)}/audiobookshelf/jobs/${encodeURIComponent(job.checkUpload)}/check`]] : []),
         ]) {
@@ -145,8 +148,18 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
             catch (error) { message('#process-error', error.message); for (const control of actions.querySelectorAll('button')) control.disabled = false; }
           }); actions.append(decide);
         }
-        if (job.bookId || job.kind === 'archive' || job.kind === 'discovery') {
-          const view = element('button', 'button quiet small', 'Details'); view.type = 'button'; view.addEventListener('click', () => {
+        if (job.reviewScan || job.retryScan) {
+          const discard = element('button', 'button quiet small', 'Discard scan');
+          discard.type = 'button';
+          discard.addEventListener('click', async () => {
+            if (!window.confirm(translateUI('Delete the scanned pages and text?'))) return;
+            try { await api('/api/imports/image-drafts/' + encodeURIComponent(job.reviewScan || job.retryScan), { method: 'DELETE' }); await refresh(); }
+            catch (error) { message('#process-error', error.message); }
+          });
+          actions.append(discard);
+        }
+        if (job.reviewScan || job.bookId || job.kind === 'archive' || job.kind === 'discovery') {
+          const view = element('button', 'button quiet small', job.reviewScan ? 'Review scan' : 'Details'); view.type = 'button'; view.addEventListener('click', () => {
             dialog.close(); if (job.kind === 'discovery') location.hash = '#discover';
             else window.dispatchEvent(new CustomEvent('langy-open-process', { detail: job }));
           }); actions.append(view);

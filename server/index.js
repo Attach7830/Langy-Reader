@@ -38,6 +38,7 @@ import { openBookDiscovery } from './book-discovery.js';
 import { openMandarin } from './mandarin.js';
 import { openBookPinyin } from './book-pinyin.js';
 import { openReaderSettings } from './reader-settings.js';
+import { openImageDrafts } from './image-drafts.js';
 import { openPDFOCR } from './pdf-ocr.js';
 import { openReadingTime } from './reading-time.js';
 import { openProficiency } from './proficiency.js';
@@ -53,7 +54,7 @@ const demo = process.env.READER_DEMO === '1';
 const dir = resolve(process.env.READER_DATA || join(root, 'data'));
 await verifyStorage(dir);
 const limits = demo ? { upload: demoUploadLimit, books: demoBookLimit, storage: demoStorageLimit } : null;
-let accountStorage;
+let accountStorage, imageDrafts;
 const reserveStorage = (owner, bytes) => accountStorage ? accountStorage.reserve(owner, bytes) : Promise.resolve(() => {});
 const library = await openLibrary(dir, limits, { reserveStorage, knownSharingUser: (id) => accounts.ownerForUser(id) !== undefined });
 const scheduler = openProcessScheduler(dir, { paused: true });
@@ -105,6 +106,7 @@ const reviews = openReviews(dir, {
 });
 const userFonts = await openFonts(dir, { reserveStorage });
 accountStorage = userStorage(dir, {
+  extraBytes: owner => imageDrafts?.bytes(owner) || 0,
   policy: (owner) => demo ? { active: true, storageLimit: null } : accounts.policyForOwner(owner),
   paths: (owner) => [...library.storageFiles(owner), ...library.ownedBooks(owner).flatMap((book) => learning.storageFiles(book.id)),
     ...userFonts.storageFiles(readingAccount(accounts.visitorForOwner(owner)).id)],
@@ -119,7 +121,8 @@ const audiobookshelf = await openAudiobookshelf(dir, { library, learning, demo, 
 const kavita = await openKavita(dir, { demo });
 const webImports = await openBookImports(dir,{library,demo,scheduler,connector:kavita,reserveStorage,visitorForOwner:accounts.visitorForOwner,activeOwner:(owner)=>demo||accounts.policyForOwner(owner).active,onImport:(book,details)=>scheduler.outside(()=>{learning.ensure(library.getBook(book.id));learning.scheduleAudiobook(library.getBook(book.id),details);})});
 const translations = demo ? null : openTranslations(dir, { accounts, library, learning, scheduler });
-const processes = openProcesses(dir, { translations, accounts, library, webImports, archive, discovery, learning, demo, account: readingAccount, scheduler });
+imageDrafts = demo ? null : openImageDrafts(dir, { ocr, scheduler, reserveStorage, policy: accounts.policyForOwner });
+const processes = openProcesses(dir, { imageDrafts, translations, accounts, library, webImports, archive, discovery, learning, demo, account: readingAccount, scheduler });
 scheduler.resume();
 const uploadLimit = limits?.upload ?? maxUpload;
 const upload = multer({ dest: library.uploads, limits: { fileSize: uploadLimit, files: 1, fields: 13, fieldSize: 4096 } });
@@ -369,6 +372,27 @@ if (!demo) {
   app.put('/api/books/:id/pdf-review', (req, res) => res.json(learning.savePdfReview(editablePDF(req), req.body ?? {})));
   app.get('/api/imports/image-ocr', async (_req, res) => res.json({ languages: await ocr.languages() }));
   const uploadPage = multer({ limits: { files: 1, fields: 1, fileSize: maxPdfBoxImageBytes, fieldSize: 64 } }).single('image');
+  const drafts = '/api/imports/image-drafts';
+  const owner = req => req.visitor?.id || '';
+  app.post(drafts, (req, res) => res.status(201).json(imageDrafts.create(owner(req), req.body)));
+  app.post(drafts + '/:id/pages/:index', (req, res, next) => {
+    req.imagePageUpload = true;
+    uploadPage(req, res, next);
+  }, async (req, res) => {
+    await imageDrafts.upload(req.params.id, owner(req), Number(req.params.index), req.file?.buffer);
+    res.sendStatus(204);
+  });
+  app.post(drafts + '/:id/start', (req, res) => {
+    imageDrafts.start(req.params.id, owner(req));
+    res.status(202).json({ queued: true });
+  });
+  app.get(drafts + '/:id', (req, res) => res.json(imageDrafts.review(req.params.id, owner(req))));
+  app.get(drafts + '/:id/pages/:index', (req, res) =>
+    res.type('jpeg').send(imageDrafts.page(req.params.id, owner(req), Number(req.params.index))));
+  app.delete(drafts + '/:id', (req, res) => {
+    imageDrafts.discard(req.params.id, owner(req), req.query.incomplete === '1');
+    res.sendStatus(204);
+  });
   app.post('/api/imports/image-ocr', (req, res, next) => {
     req.imagePageUpload = true;
     uploadPage(req, res, next);
@@ -511,6 +535,7 @@ app.delete('/api/processes/:id', async (req,res) => {
   else if (job.kind === 'archive') archive.cancel(id,req.visitor);
   else if (job.kind === 'discovery') discovery.cancel(req.visitor);
   else if (job.kind === 'translation') translations.cancel(book, id);
+  else if (job.kind === 'image-ocr') imageDrafts.discard(id, req.visitor?.id || '');
   else if (job.kind === 'ocr') ocr.cancel(book,id);
   else if (job.kind === 'audiobookshelf') { if (!usesOwnerAudiobookshelf(req)) throw new RequestError(403,'This Audiobookshelf connection belongs to the instance owner.'); audiobookshelf.cancel(book,id); }
   else if (job.kind === 'ivoox') learning.ivoox.cancel(book);

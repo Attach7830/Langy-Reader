@@ -8,7 +8,7 @@ const state = (value) => ['error', 'failed', 'needs_review'].includes(value) ? '
 
 // A small read-only projection: no NLP, filesystem scans, remote connections or
 // provider calls belong on this polling endpoint.
-export function openProcesses(dir, { library, translations, archive, webImports, discovery, learning, demo = false, account, scheduler, accounts }) {
+export function openProcesses(dir, { library, imageDrafts, translations, archive, webImports, discovery, learning, demo = false, account, scheduler, accounts }) {
   const databases = new Map();
   function rows(file, sql) {
     let db = databases.get(file);
@@ -52,6 +52,7 @@ export function openProcesses(dir, { library, translations, archive, webImports,
         ...(!foreign && kind === 'ocr' && row.state === 'error' && owned?.canEdit !== false ? { retryOcr: row.id } : {}),
         ...(!foreign && kind === 'audiobookshelf' && row.kind === 'export' && row.state === 'needs_review' && row.uploadFilename ? { checkUpload: row.id } : {}),
         ...(!foreign && kind === 'audiobookshelf' && row.state === 'awaiting_confirmation' ? { decision: row.id } : {}) });
+      return jobs.at(-1);
     }
     function read(file, sql, visit) { try { for (const row of rows(file, sql)) visit(row); } catch { unavailable = true; } }
     read('learning.sqlite', "SELECT book,state,error FROM analyses WHERE state!='ready'", (row) => add('analysis', row, 'Vocabulary analysis'));
@@ -61,6 +62,18 @@ export function openProcesses(dir, { library, translations, archive, webImports,
         progress: row.complete / row.total * 100, detail: row.target,
         counter: { complete: row.complete, total: row.total, unit: 'passages' },
       });
+    }
+    for (const row of imageDrafts?.list() || []) {
+      const own = row.owner === (visitor?.id || '');
+      if (!admin && !own) continue;
+      const ready = row.state === 'ready', retry = row.state === 'error';
+      const job = add('image-ocr', { ...row, state: ready || retry ? 'needs_action' : row.state }, 'Images to EPUB (OCR)', {
+        progress: row.complete / row.total * 100, detail: ready ? 'Ready for review' : '',
+        counter: { complete: row.complete, total: row.total, unit: 'pages' },
+      });
+      job.cancellable = own && !ready && !retry;
+      if (own && ready) job.reviewScan = row.id;
+      if (own && retry) job.retryScan = row.id;
     }
     const parentAudio = new Set();
     // Retain the latest completion for suppressing stale failures without
