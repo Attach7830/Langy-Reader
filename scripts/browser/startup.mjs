@@ -55,6 +55,48 @@ try {
   assert.equal(requests[0], '');
   assert.match(requests[1], /^\?langy-retry=\d+$/u);
   assert.equal(await recovery.evaluate(async path => (await (await caches.open('langy-shell-v1')).match(path))?.status, chunk), 200);
+  await edge.unrouteAll();
+  const live = await edge.request.get(base + '/open-reader');
+  assert.equal(live.status(), 200);
+  assert.equal(live.headers()['cache-control'], 'no-store');
+  assert.equal(await live.text(), await (await edge.request.get(base + '/')).text());
+  await edge.route(url => url.pathname === '/', route => route.fulfill({
+    contentType: 'text/html', body: '<span>Downloads</span><span id="mobile-download-count"></span>',
+  }));
+  await recovery.reload();
+  await recovery.locator('#library-screen').waitFor();
+  assert.equal(await recovery.locator('#mobile-process-count').count(), 1);
+  await edge.unrouteAll();
+  results.push({ name: 'an obsolete Downloads page is replaced by the current reader even on HTTP 200', pass: true });
+  await recovery.evaluate(async () => {
+    const cache = await caches.open('langy-shell-v1');
+    await cache.put('/', new Response('<script type="module" src="/assets/index-legacy.js"></script><span>Downloads</span>',
+      { headers: { 'Content-Type': 'text/html' } }));
+  });
+  const pages = [];
+  await edge.route(url => url.pathname === '/index.html', route => {
+    const url = new URL(route.request().url());
+    pages.push(url.search);
+    return pages.length === 2 ? route.continue() : route.abort();
+  });
+  await recovery.goto(base + '/index.html?fresh=1#library');
+  await recovery.locator('#library-screen').waitFor();
+  assert.equal(pages.length, 2);
+  assert.match(pages[1], /^\?fresh=1&langy-retry=\d+$/u);
+  assert.equal((await recovery.reload()).status(), 503);
+  assert.equal(pages.length, 4);
+  assert.match(await recovery.locator('body').innerText(), /saved reader is incomplete/u);
+  await recovery.evaluate(async () => {
+    const cache = await caches.open('langy-shell-v1');
+    await cache.put('/assets/index-legacy.js', new Response("document.body.textContent='Offline reader ready'",
+      { headers: { 'Content-Type': 'text/javascript' } }));
+  });
+  await edge.route(url => url.pathname === '/assets/index-legacy.js' || url.pathname === '/healthz', route => route.abort());
+  await recovery.reload();
+  await recovery.getByText('Offline reader ready').waitFor();
+  assert.equal((await recovery.goto(base + '/healthz')).status(), 503);
+  assert.doesNotMatch(await recovery.locator('body').innerText(), /Downloads|Offline reader ready/u);
+  results.push({ name: 'a lost navigation retries once, requires usable offline code and never masks a failed health check', pass: true });
   await edge.close();
   results.push({ name: 'a cached script 404 recovers once and keeps the original offline key', pass: true });
   const zip = new JSZip(); zip.file('mimetype', 'application/epub+zip');

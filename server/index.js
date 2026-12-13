@@ -903,8 +903,14 @@ for (const name of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
 app.use('/assets', express.static(join(root, 'dist/assets'), { immutable: true, maxAge: '1y' }), (_req, res) => {
   res.set('Cache-Control', 'no-store').status(404).type('text/plain').send('Reader asset not found.');
 });
+// A distinct, uncached entry URL for clients stuck on a previous home page.
+// This serves only the public shell. The same account gate still runs.
+app.get('/open-reader', (_req, res) => {
+  res.set('Cache-Control', 'no-store').sendFile(join(root, 'dist/index.html'));
+});
 app.use(express.static(join(root, 'dist'), {
   setHeaders(res, path) {
+    if (path.endsWith('index.html')) res.setHeader('X-Langy-Reader', '1');
     if (/[/\\](index\.html|service-worker\.js|offline-assets\.json)$/u.test(path)) res.setHeader('Cache-Control', 'no-cache');
   },
 }));
