@@ -80,7 +80,7 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
     try {
       const body = { turns, sourceRevision: book.contentRevision, mode: rotationOnly ? 'rotate' : form.elements.mode.value };
       if (!rotationOnly) Object.assign(body, { languages: [...languages.selectedOptions].map(option => option.value),
-        rotate: !turns && form.elements.rotate.checked, layout: layout.value(), detectHeaders: layout.detectHeaders() });
+        rotate: !turns && form.elements.rotate.checked, layout: layout.value(), headerMode: layout.headerMode() });
       $('#ocr-layout').disabled = true;
       const job = await api(`/api/books/${encodeURIComponent(book.id)}/ocr`, { method: 'POST', body });
       if (version !== epoch) return;

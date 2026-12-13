@@ -228,3 +228,13 @@ test('PDF review drives vocabulary and generated audio on the original pages, wi
   assert.deepEqual(spoken, ['Read books [12] today.', 'More stories [7].']);
   assert.deepEqual(await readFile(library.filePath(book)), bytes);
 });
+
+test('spaced running headers become their own EPUB paragraphs with a scalable gap', async () => {
+  const book = { id: 'headers', language: 'en', title: 'Collection', separateRunningHeaders: 1 };
+  const text = 'STORIES & ESSAYS 7\n\nFirst sentence. Second sentence.\n\nSTORIES & ESSAYS 8\n\nNext page.';
+  const archive = await JSZip.loadAsync(await pdfEpub(book, { pages: [{ number: 1, text }] }));
+  const xhtml = await archive.file('EPUB/page-1.xhtml').async('text');
+  assert.match(xhtml, /p \+ p \{ margin-top: 1em; \}/u);
+  assert.ok(xhtml.includes('<p dir="auto">STORIES &amp; ESSAYS 7</p><p dir="auto">First sentence. Second sentence.</p>'));
+  assert.ok(xhtml.includes('<p dir="auto">STORIES &amp; ESSAYS 8</p><p dir="auto">Next page.</p>'));
+});

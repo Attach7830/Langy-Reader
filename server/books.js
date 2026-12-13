@@ -205,7 +205,8 @@ export async function openLibrary(dir, limits = null, {
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'coverStyle')) db.exec("ALTER TABLE books ADD COLUMN coverStyle TEXT NOT NULL DEFAULT 'auto'");
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'coverRevision')) db.exec("ALTER TABLE books ADD COLUMN coverRevision TEXT NOT NULL DEFAULT ''");
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'contentRevision')) db.exec("ALTER TABLE books ADD COLUMN contentRevision TEXT NOT NULL DEFAULT ''");
-  for (const [column, type] of [['pdfTextSource', 'TEXT'], ['pdfTurns', 'TEXT'], ['removeRunningHeaders', 'INTEGER NOT NULL DEFAULT 0']]) {
+  for (const [column, type] of [['pdfTextSource', 'TEXT'], ['pdfTurns', 'TEXT'], ['removeRunningHeaders', 'INTEGER NOT NULL DEFAULT 0'],
+    ['separateRunningHeaders', 'INTEGER NOT NULL DEFAULT 0']]) {
     if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === column)) db.exec(`ALTER TABLE books ADD COLUMN ${column} ${type}`);
   }
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'ocrComplete')) db.exec('ALTER TABLE books ADD COLUMN ocrComplete INTEGER NOT NULL DEFAULT 0');
@@ -549,10 +550,11 @@ export async function openLibrary(dir, limits = null, {
           // A rotation changes the file version, but existing transcript edits and
           // analysis still refer to the same text. Track box orientation relative to it.
           const turns = options.rotationOnly ? [...options.turns].map((n, i) => (Number(n) + Number(current.pdfTurns?.[i] || 0)) % 4).join('') : null;
-          db.prepare('UPDATE books SET contentRevision=?,bytes=?,updatedAt=?,language=?,languages=?,ocrComplete=?,pdfTextSource=?,pdfTurns=?,removeRunningHeaders=? WHERE id=?')
+          db.prepare('UPDATE books SET contentRevision=?,bytes=?,updatedAt=?,language=?,languages=?,ocrComplete=?,pdfTextSource=?,pdfTurns=?,removeRunningHeaders=?,separateRunningHeaders=? WHERE id=?')
             .run(revision, size, Date.now(), assignment.language, JSON.stringify(assignment.languages),
               options.rotationOnly ? Number(current.ocrComplete) : 1, options.rotationOnly ? current.pdfTextSource ?? current.contentRevision : null,
-              turns, options.rotationOnly ? current.removeRunningHeaders : Number(Boolean(options.detectHeaders)), id);
+              turns, options.rotationOnly ? current.removeRunningHeaders : Number(options.headerMode === 'remove'),
+              options.rotationOnly ? current.separateRunningHeaders : Number(options.headerMode === 'separate'), id);
           touch(); db.exec('COMMIT'); published = true;
         } catch (error) { db.exec('ROLLBACK'); throw error; }
         // Keep the original upload as a private backup, retaining only the

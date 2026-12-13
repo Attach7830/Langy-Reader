@@ -172,7 +172,8 @@ export function ocrLayout(root, { pdf = false } = {}) {
     whole = 0; offsets.clear();
     view.checked = Boolean(pdf && job?.turns);
     if (view.checked) [...job.turns].forEach((n, i) => { if (n !== '0') offsets.set(i + 1, Number(n)); });
-    headers.checked = Boolean(job?.detectHeaders ?? source?.removeRunningHeaders);
+    headers.value = job?.headerMode ?? (source?.separateRunningHeaders ? 'separate'
+      : (job?.detectHeaders ?? source?.removeRunningHeaders) ? 'remove' : 'off');
     book = source; current = pdf ? 1 : 0;
     split.checked = Boolean(layout?.divider);
     divider.value = layout?.divider || 50;
@@ -188,5 +189,5 @@ export function ocrLayout(root, { pdf = false } = {}) {
     if (!url && image.parentNode) { image.removeAttribute('src'); sample.replaceChildren(); }
     update();
   }
-  return { value, reset, close, showImage, turns, save, detectHeaders: () => headers.checked };
+  return { value, reset, close, showImage, turns, save, headerMode: () => headers.value };
 }

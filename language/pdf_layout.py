@@ -43,8 +43,8 @@ def _signature(text):
     return ''.join(c for c in normalized if c.isalnum())
 
 
-def extract_pages(pages, detect_headers=False):
-    if not detect_headers:
+def extract_pages(pages, detect_headers=False, *, separate_headers=False):
+    if not (detect_headers or separate_headers):
         return [' '.join((page.extract_text() or '').split()) for page in pages], 0
     occurrences = defaultdict(list)
     texts = []
@@ -85,7 +85,7 @@ def extract_pages(pages, detect_headers=False):
             for (key, top), start in zip(hits, starts):
                 occurrences[key].append((index, top, start, start + len(label)))
 
-    omitted = defaultdict(set)
+    matches = defaultdict(set)
     for entries in occurrences.values():
         # Count distinct scans, not repeated labels on one two-page spread.
         if len({row[0] for row in entries}) < 3:
@@ -97,13 +97,23 @@ def extract_pages(pages, detect_headers=False):
             *(bands.get(b, set()) for b in range(band - 2, band + 3)))) >= 3}
         for index, top, start, end in entries:
             if round(top * 100) in repeated:
-                omitted[index].add((start, end))
-    removed = 0
-    for index, spans in omitted.items():
-        clean = texts[index]
-        for start, end in sorted(spans, reverse=True):
-            clean = clean[:start] + clean[end:]
-        if clean.strip():
-            texts[index] = ' '.join(clean.split())
-            removed += len(spans)
-    return texts, removed
+                matches[index].add((start, end))
+    count = 0
+    for index, spans in matches.items():
+        text = texts[index]
+        parts = []
+        cursor = 0
+        for start, end in sorted(spans):
+            parts.append(text[cursor:start].strip())
+            if separate_headers:
+                parts.append(text[start:end])
+            cursor = end
+        parts.append(text[cursor:].strip())
+        # Blank lines become real paragraphs in both the reader and exported
+        # EPUB. A second header on a two-page spread needs a break on both sides.
+        separator = '\n\n' if separate_headers else ' '
+        clean = separator.join(part for part in parts if part)
+        if clean and clean != text:
+            texts[index] = clean
+            count += len(spans)
+    return texts, count

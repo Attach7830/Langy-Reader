@@ -297,7 +297,8 @@ async def extract_pdf(request: Request):
         raise HTTPException(413, "This PDF is too large.")
     try:
         pdf = PdfReader(io.BytesIO(content))
-        texts, removed = extract_pages(pdf.pages, request.query_params.get('headers') == '1')
+        headers = request.query_params.get('headers')
+        texts, count = extract_pages(pdf.pages, headers == '1', separate_headers=headers == 'separate')
         chapters = [{"key": f"pdf:{index + 1}", "title": f"Page {index + 1}", "text": text, "markers": []}
                     for index, text in enumerate(texts)]
         def bookmarks(items):
@@ -316,6 +317,7 @@ async def extract_pdf(request: Request):
         if not any(chapter["markers"] for chapter in chapters):
             for chapter in chapters:
                 chapter["markers"] = [{"title": chapter["title"], "from": 0}]
-        return {"chapters": chapters, "headersRemoved": removed}
+        return {"chapters": chapters, "headersRemoved": count if headers == '1' else 0,
+                "headersSeparated": count if headers == 'separate' else 0}
     except Exception:
         raise HTTPException(422, "The PDF text could not be extracted.") from None

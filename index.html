@@ -1448,8 +1448,14 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     <label class="checkbox-row"><input type="checkbox" data-layout-numbers> Exclude printed page numbers</label>
     <p class="field-note">Omit standalone numbers in the top and bottom margins from newly recognized text.</p>
     <div data-layout-header-options hidden>
-      <label class="checkbox-row"><input type="checkbox" data-layout-headers> Automatically detect and exclude running headers</label>
-      <p class="field-note">Omit titles repeated near the top of at least three pages from extracted text. The printed pages stay intact.</p>
+      <label class="field"><span>Running headers</span>
+        <select data-layout-headers>
+          <option value="off">Off</option>
+          <option value="separate">Keep with space below</option>
+          <option value="remove">Remove headers</option>
+        </select>
+      </label>
+      <p class="field-note">Detect titles repeated near the top of at least three pages. Keep each header in a separate EPUB paragraph with space below, or remove it from extracted text.</p>
     </div>
     <p class="field-note" data-layout-images-note hidden>Set options before adding images. Use Rescan to update an existing page.</p>
   </template>

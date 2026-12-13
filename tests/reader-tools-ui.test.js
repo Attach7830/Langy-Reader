@@ -345,13 +345,14 @@ test('PDF OCR offers Spanish and Portuguese beyond account preferences and submi
   assert.deepEqual([...picker.options].map(option => option.value), ['por', 'eng', 'chi_sim', 'spa']);
   assert.deepEqual([...picker.selectedOptions].map(option => option.value), ['por']);
   const headers = document.querySelector('#ocr-layout [data-layout-headers]');
-  assert.equal(headers.checked, false);
-  headers.click();
+  assert.equal(headers.value, 'off');
+  assert.deepEqual([...headers.options].map(option => option.value), ['off', 'separate', 'remove']);
+  headers.value = 'separate';
   picker.querySelector('[value="spa"]').selected = true;
   document.querySelector('#ocr-form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await until(() => !document.querySelector('#ocr-dialog').open);
   assert.deepEqual(submitted.languages, ['por', 'spa']);
-  assert.equal(submitted.detectHeaders, true);
+  assert.equal(submitted.headerMode, 'separate');
   assert.equal(submitted.turns, undefined);
 });
 

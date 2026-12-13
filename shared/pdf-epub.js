@@ -12,6 +12,7 @@ export async function pdfEpub(book, { pages, chapterHeadings = false }) {
   const language = xml(book.language || 'und'), title = xml(book.title), creator = xml(book.author);
   const modified = new Date(Number(book.updatedAt) || 0).toISOString().replace(/\.\d{3}Z$/u, 'Z');
   const toc = [], manifest = [], spine = [];
+  const spacing = book.separateRunningHeaders ? '<style type="text/css">p + p { margin-top: 1em; }</style>' : '';
   for (const { number, title: pageTitle, text } of pages) {
     const id = `page-${number}`, file = id + '.xhtml', label = xml(pageTitle || `Page ${number}`);
     const heading = chapterHeadings ? `<h1 dir="auto">${label}</h1>` : '';
@@ -19,7 +20,7 @@ export async function pdfEpub(book, { pages, chapterHeadings = false }) {
     const firstLine = text.split('\n', 1)[0];
     const body = chapterHeadings && firstLine.trim() === pageTitle ? text.slice(firstLine.length) : text;
     const content = body.trim().split(/\r?\n\s*\r?\n/u).map((part) => `<p dir="auto">${xml(part)}</p>`).join('');
-    zip.file('EPUB/' + file, documentHeader + `<html xmlns="http://www.w3.org/1999/xhtml" lang="${language}" xml:lang="${language}"><head><title>${label}</title></head><body>${heading}${content}</body></html>`);
+    zip.file('EPUB/' + file, documentHeader + `<html xmlns="http://www.w3.org/1999/xhtml" lang="${language}" xml:lang="${language}"><head><title>${label}</title>${spacing}</head><body>${heading}${content}</body></html>`);
     manifest.push(`<item id="${id}" href="${file}" media-type="application/xhtml+xml"/>`);
     spine.push(`<itemref idref="${id}"/>`);
     toc.push(`<li><a href="${file}">${label}</a></li>`);

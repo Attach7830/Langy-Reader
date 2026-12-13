@@ -256,18 +256,20 @@ test('rotation is revision-safe, works without OCR, and runs before recognition 
   await writeFile(path, pdf('original'));
   const book = await library.importBook('turn', { path, originalname: 'turn.pdf', size: pdf('original').length }, { language: 'es' });
   const calls = [];
-  let service = await openPDFOCR(dir, { library, request: async (url, options) => {
+  const request = async (url, options) => {
     const chunks = [];
     for await (const part of options.body) chunks.push(part);
     calls.push([url.pathname, options.headers['X-Langy-Page-Turns'], url.searchParams.get('rotate'), Buffer.concat(chunks).toString()]);
     if (url.pathname === '/pdf/rotate') return new Response(pdf('rotated'), { headers: { 'X-Langy-Rotated-Pages': '3' } });
     return new Response(pdf('recognized'), { headers: { 'X-Langy-OCR-Pages': '3' } });
-  } });
+  };
+  let service = await openPDFOCR(dir, { library, request });
   t.after(async () => { service.close(); await rm(dir, { recursive: true, force: true }); });
   const turn = { mode: 'rotate', turns: '101', sourceRevision: '' };
   for (const turns of ['', '000', '404', '2'.repeat(2001), [1]]) assert.throws(() => service.queue(book, { ...turn, turns }), { status: 422 });
   assert.throws(() => service.queue({ ...book, canEdit: false }, turn), { status: 403 });
   assert.throws(() => service.queue(book, { ...turn, detectHeaders: 'false' }), { status: 422 });
+  assert.throws(() => service.queue(book, { ...turn, headerMode: 'invalid' }), { status: 422 });
   const ready = () => until(() => {
     const state = service.status(book);
     assert.notEqual(state.state, 'error', state.error);
@@ -292,14 +294,27 @@ test('rotation is revision-safe, works without OCR, and runs before recognition 
   const scanned = library.getBook(book.id);
   assert.equal(scanned.ocrComplete, true);
   assert.equal(scanned.removeRunningHeaders, 1);
+  assert.equal(service.status(scanned).headerMode, 'remove');
   assert.equal(scanned.pdfTurns, null);
   service.queue(scanned, { ...turn, sourceRevision: scanned.contentRevision });
   await ready();
   service.close();
-  service = await openPDFOCR(dir, { library });
+  service = await openPDFOCR(dir, { library, request });
   const final = library.getBook(book.id);
   assert.equal(final.removeRunningHeaders, 1);
+  assert.equal(final.separateRunningHeaders, 0);
   assert.equal(final.pdfTextSource, scanned.contentRevision);
   assert.equal(service.status(final).turns, undefined);
+  service.queue(final, { languages: ['spa'], headerMode: 'separate' });
+  assert.equal((await ready()).headerMode, 'separate');
+  const spaced = library.getBook(book.id);
+  assert.equal(spaced.removeRunningHeaders, 0);
+  assert.equal(spaced.separateRunningHeaders, 1);
+  service.queue(spaced, { ...turn, sourceRevision: spaced.contentRevision });
+  await ready();
+  service.close();
+  service = await openPDFOCR(dir, { library });
+  assert.equal(service.status(library.getBook(book.id)).headerMode, 'separate');
+  assert.equal(library.getBook(book.id).separateRunningHeaders, 1);
   assert.deepEqual(await readFile(library.filePath(book)), pdf('original'));
 });

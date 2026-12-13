@@ -52,6 +52,11 @@ class PDFLayoutTests(unittest.TestCase):
         self.assertIn('0 | Author', plain[0])
         clean, count = extract_pages(pages, True)
         self.assertEqual(count, 6)
+        separated, count = extract_pages(pages, separate_headers=True)
+        self.assertEqual(count, 6)
+        for i, text in enumerate(separated):
+            title = f'Stories {i}' if i % 2 else f'{i} | Author'
+            self.assertEqual(text, title + '\n\n' + clean[i])
         for i, text in enumerate(clean):
             self.assertEqual(text, f'Chapter {i} Stories {i} appear here The same body line Footer')
 
@@ -60,7 +65,10 @@ class PDFLayoutTests(unittest.TestCase):
                      [[(760, '123'), (500, 'Body')]] * 3):
             pages = PdfReader(document(data)).pages
             self.assertEqual(extract_pages(pages, True), extract_pages(pages))
+            self.assertEqual(extract_pages(pages, separate_headers=True), extract_pages(pages))
 
     def test_same_title_on_two_halves_counts_once_per_scan(self):
         pages = PdfReader(document([[(768, 'Title'), (520, 'Left'), (768, 'Title'), (520, 'Right')]] * 3)).pages
         self.assertEqual(extract_pages(pages, True), (['Left Right'] * 3, 6))
+        self.assertEqual(extract_pages(pages, separate_headers=True),
+                         (['Title\n\nLeft\n\nTitle\n\nRight'] * 3, 6))
