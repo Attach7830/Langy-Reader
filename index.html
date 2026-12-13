@@ -122,7 +122,14 @@
           <option value="">Any level</option><option>Novice</option><option>Intermediate</option>
           <option>Advanced</option><option>Superior</option><option>Distinguished</option>
         </select>
-        <select id="book-sort" aria-label="Sort books" title="Unique unfamiliar lemmas per 1,000 words, or Mandarin characters per 1,000 characters. Lower comes first."><option value="recent">Recent</option><option value="series">Series order</option><option value="familiar">Unfamiliar ↓</option><option value="known">Below threshold ↓</option></select>
+        <select id="book-sort" aria-label="Sort books" title="Sort books">
+          <option value="recent">Recent</option>
+          <option value="author">Author A–Z</option>
+          <option value="author-desc">Author Z–A</option>
+          <option value="series">Series order</option>
+          <option value="familiar" title="Unique unfamiliar lemmas per 1,000 words, or Mandarin characters per 1,000 characters. Lower comes first.">Unfamiliar ↓</option>
+          <option value="known" title="Unique lemmas below the threshold per 1,000 words, or Mandarin characters per 1,000 characters. Lower comes first.">Below threshold ↓</option>
+        </select>
         <select id="book-series-filter" aria-label="Book series"><option value="">All series</option><option value="none">No series</option></select><select id="book-status-filter" aria-label="Reading status"><option value="shelf" selected>On shelf</option><option value="">All books</option><option value="unread">Unread</option><option value="read">Read</option><option value="set-aside">Set aside</option></select></div>
         <span class="muted" id="book-count"></span>
       </div>

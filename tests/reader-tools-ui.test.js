@@ -388,6 +388,37 @@ test('saving a selected cover saves edited series metadata first and closes whil
   release(); await until(() => !processTasks.snapshot().tasks.some((job) => job.kind === 'cover' && job.state === 'running'));
 });
 
+test('author sorting respects the active category and keeps titles in natural order and blank authors last', async (t) => {
+  const dom = await browser(t);
+  const books = [
+    { id: 'outside', title: 'Another book', author: 'Bruno', categoryId: 'other' },
+    { id: 'last', title: 'A story', author: 'Zélia', starredAt: 2 },
+    { id: 'ten', title: 'Historia 10', author: ' Álvaro ' },
+    { id: 'two', title: 'Historia 2', author: 'álvaro' },
+    { id: 'unknown', title: 'Anonymous', author: '  ' },
+  ].map(book => ({ categoryId: 'stories', language: 'es', format: 'epub', addedAt: 1, ...book }));
+  const categories = [{ id: 'stories', name: 'Stories' }, { id: 'other', name: 'Other' }];
+  globalThis.fetch = async () => Response.json({ books, categories, maxUpload: 1000000, demo: false, storage: { available: false } });
+  const ui = libraryScreen({ progress: {}, onRemove() {} });
+  t.after(() => ui.dispose());
+  await ui.refresh();
+  const visible = () => [...document.querySelectorAll('#books .book-card')].map(node => node.dataset.book);
+  const change = (selector, value) => {
+    const select = document.querySelector(selector);
+    select.value = value;
+    select.dispatchEvent(new dom.window.Event('change'));
+  };
+  document.querySelector('#categories .rail-item').click();
+  change('#book-sort', 'author');
+  assert.deepEqual(visible(), ['two', 'ten', 'last', 'unknown']);
+  change('#book-sort', 'author-desc');
+  assert.deepEqual(visible(), ['last', 'two', 'ten', 'unknown']);
+  change('#mobile-category', 'other');
+  assert.deepEqual(visible(), ['outside']);
+  change('#mobile-category', 'all');
+  assert.deepEqual(visible(), ['last', 'outside', 'two', 'ten', 'unknown']);
+});
+
 test('series controls filter the visible library and show numeric sequence order across folders', async (t) => {
   const dom = await browser(t);
   const books = [

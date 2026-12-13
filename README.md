@@ -445,6 +445,10 @@ Font files and their list are private to the account and stored on your server. 
 
 **Settings → Appearance → Cache cover images on this device** is on by default. Langy saves up to 120 embedded covers per account in browser storage, loads covers near the viewport, and reuses them without requesting the image again. Updating a book refreshes its saved cover. **Clear cached covers**, disabling the setting, or signing out removes this device’s cover cache. The setting follows your account; cached image bytes stay on each device. CacheStorage requires HTTPS or localhost in supporting browsers; ordinary image loading remains available when storage is unavailable or full. This setting is separate from downloaded offline book packs.
 
+## Sort books by author
+
+Open a category and choose **Author A–Z** or **Author Z–A** in the sort menu. On mobile, open **Filters** first. Langy uses the author name as displayed, groups each author’s books by title in ascending order and puts books without an author last. This also works in **All books**.
+
 ## Catalogue books in a series
 
 In **Import book** or **Edit book details**, enter a **Series** name and an optional **Book number**. Existing series names appear as suggestions. Numbers may be fractional, including 0.5 for a prequel or 2.5 for a novella. Clear the series name to remove both fields. Series belong to books independently of their folders, and are included when the owner shares a book. Only the owner can edit them.
