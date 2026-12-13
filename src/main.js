@@ -3,6 +3,7 @@ import { yearReviews } from './year-reviews.js';
 import { cancelDialog, dismissPopups } from './dialog-backdrop.js';
 import { proficiencyPage } from './proficiency.js';
 import { startup } from './startup.js';
+import { readerModule, readerModuleReady } from './reader-module.js';
 import { languageHelpPreferences } from '../shared/language-defaults.js';
 import '@fontsource/dm-sans/latin-400.css';
 import '@fontsource/dm-sans/latin-600.css';
@@ -707,13 +708,13 @@ async function openBook(book, textEdition = readingPdfEpub && activeBook?.id ===
   viewer.classList.toggle('pdf-viewer', isPdf);
   readerMessage('Opening book…');
   try {
-    const open = isPdf ? (await import('./pdf.js')).openPdf : (await import('./epub.js')).openEpub;
+    const open = isPdf ? (await readerModule(() => import('./pdf.js'), signal)).openPdf : (await readerModule(() => import('./epub.js'), signal)).openEpub;
     if (!isPdf) try { await userFonts.ensure(settings.font); } catch { toast('Imported font unavailable. Using the built-in fallback.'); }
     signal.throwIfAborted();
     let position = progress[book.id]?.target, archive, pdfSource;
     if (textEdition) {
       const edition = await api(`/api/books/${book.id}/epub-text`, { signal });
-      const { pdfEpub } = await import('./pdf-epub.js');
+      const { pdfEpub } = await readerModule(() => import('./pdf-epub.js'), signal);
       archive = await pdfEpub(book, edition);
       signal.throwIfAborted();
       pdfSource = { total: edition.total, pages: edition.pages.map(({ number }) => number) };
@@ -721,6 +722,8 @@ async function openBook(book, textEdition = readingPdfEpub && activeBook?.id ===
       const saved = progress[book.id]?.epubPosition;
       if (saved?.revision === edition.revision && saved.page === position) position = saved.cfi;
     }
+    signal.throwIfAborted();
+    readerModuleReady();
     const opened = await open({
       host: viewer, url: `/api/books/${book.id}/file${book.contentRevision ? '?revision=' + encodeURIComponent(book.contentRevision) : ''}`, position, archive, pdfSource,
       language: book.language, settings: readingPreferences(comprehensionPreferences()), signal,

@@ -67,6 +67,8 @@ cd Langy-Reader
 docker compose up -d --build
 ```
 
+For an existing Compose installation, update your checkout and run `python3 scripts/update-reader.py` with Docker access. It rebuilds the running reader, language service and optional local PaddleOCR service with each container’s original Compose files. It verifies library and narration mounts before restarting services. Add `--require-nas` if narration must use a separate NFS or SMB bind mount. Leave the tunnel running. Open `/open-reader#library` on your server to bypass a stale homepage.
+
 Open `http://YOUR_SERVER_IP:8088`. The first build downloads Qwen3 4B Instruct (about 2.5 GB of model weights) into the Ollama image. Subsequent starts use the baked-in model and can run offline. CPU inference works. As a starting point for the bundled model, allow about 8 GiB of available RAM and 12 GB of free disk space for the images and build cache.
 
 The default listener is available on your LAN. Set `READER_BIND=127.0.0.1` in a copy of `.env.example` named `.env` if you prefer a local reverse proxy. Configure `READER_USER` and `READER_PASSWORD` there to enable sign-in. Use HTTPS when forwarding password-protected traffic beyond the server.
@@ -501,7 +503,7 @@ In Langy, enter `http://YOUR-OCR-SERVER:8093` and the same key. Keep this port o
 
 ### Rebuild the simplified EPUB from a PDF
 
-Choose **Scan PDF with OCR → OCR mode → Use existing PDF text** for a PDF with selectable text. Set the layout options and choose **Rebuild EPUB**. This mode reads the existing text positions locally. It skips recognition and leaves the PDF file unchanged. It is preselected for books Langy already knows have OCR. For mixed scans, choose **Only scan pages without text** to recognize missing pages as part of the update.
+Open **PDF tools** below **Read** on an editable PDF, or use **Book options → Scan PDF with OCR**. Review text or open AI cleanup directly from this panel. Choose **Rebuild EPUB from PDF text** or **OCR mode → Use existing PDF text** for a PDF with selectable text. Set the layout options and choose **Rebuild EPUB**. This mode reads the existing text positions locally. It skips recognition and leaves the PDF file unchanged. It is preselected for books Langy already knows have OCR. For mixed scans, choose **Only scan pages without text** to recognize missing pages as part of the update.
 
 Use **Two-page spreads** to set the divider, reading order and single-page exceptions. Each side becomes a separate block of EPUB text. The source page number stays the same for bookmarks and text review. **Exclude printed page numbers** filters isolated margin numbers. Changes apply to the simplified reader, downloaded EPUB, analysis and future narration. Manually edited pages keep their reviewed text. Existing OCR mistakes can be corrected in text review. Rebuilding saves the formatted text for future use and leaves the previous version available if extraction fails.
 

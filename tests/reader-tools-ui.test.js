@@ -563,6 +563,8 @@ test('format and shared-book filters combine, persist in preferences and expose 
   const card = () => document.querySelector('[data-book="own"]');
   assert.equal(card().querySelectorAll('a[href^="#read/"]').length, 1);
   assert.equal(card().querySelector('.book-read-action').textContent, 'Read');
+  assert.equal(card().querySelector('.book-pdf-tools').textContent, 'PDF tools');
+  assert.equal(document.querySelector('[data-book="theirs"] .book-pdf-tools'), null);
   assert.equal(card().querySelector('.book-read-action').closest('a').hash, '#read/own');
   assert.equal(document.querySelector('#switch-format').closest('header').className, 'reader-top');
   document.querySelector('[data-book="own"] .book-mobile-menu').click();
@@ -1336,8 +1338,10 @@ test('reuse PDF text keeps the heading controls available without an OCR model',
   mode.value = 'redo';
   mode.dispatchEvent(new dom.window.Event('change'));
   assert.equal(submit.disabled, true);
-  mode.value = 'reflow';
-  mode.dispatchEvent(new dom.window.Event('change'));
+  document.querySelector('#ocr-reflow').click();
+  assert.equal(mode.value, 'reflow');
+  assert.equal(document.querySelector('#ocr-reflow').hidden, true);
+  assert.equal(submit.disabled, false);
   document.querySelector('#ocr-layout [data-layout-sections]').click();
   document.querySelector('#ocr-layout [data-layout-headers]').value = 'remove';
   submit.click();

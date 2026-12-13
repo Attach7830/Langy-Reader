@@ -4,6 +4,7 @@ import './styles.css';
 import { authenticationGate } from './auth.js';
 import { accountPanel } from './ui-accounts.js';
 import { startup } from './startup.js';
+import { readerModule, readerModuleReady } from './reader-module.js';
 
 // Install recovery before the main chunk is needed, even if its first load fails.
 if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/service-worker.js', { type: 'module' }).catch(() => {});
@@ -12,5 +13,6 @@ try {
   const session = await authenticationGate();
   startup.start('Loading the reader…');
   if (session.enabled) accountPanel(session);
-  await import('./main.js');
+  await readerModule(() => import('./main.js'));
+  if (!location.hash.startsWith('#read/')) readerModuleReady();
 } catch (error) { startup.fail(error); }

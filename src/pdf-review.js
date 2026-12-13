@@ -287,12 +287,13 @@ export function reviewPdfText({ saved }) {
     selectionBoxes.set([], { reset: true });
     preview.replaceChildren();
   });
-  return { open(book) {
+  return { open(book, { ai = false } = {}) {
     if (dialog.open) return;
     editor = { book, controller: new AbortController(), edits: new Map(), boxes: new Map() };
     cleanup.reset(); history.reset();
     form.reset(); patterns.set(); patternPreview.open = false; patternPreview.hidden = true; controls(); message('#pdf-review-error'); message('#pdf-review-preview-status');
     $('#pdf-review-total').textContent = '';
+    $('#pdf-ai').open = ai;
     dialog.showModal(); void load(1);
   } };
 }

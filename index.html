@@ -1045,6 +1045,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <p class="field-note" role="status" id="translation-status"></p>
         <a class="button secondary small" id="translation-open" hidden>Read translation</a>
       </details>
+      <button class="button secondary small" id="learning-pdf-tools" type="button" hidden>PDF tools</button>
       <button class="button secondary small" id="review-pdf-text" type="button" hidden>Review PDF text</button>
       <button class="button secondary small" id="adjust-audio-timing" type="button" hidden>Adjust audio sync</button>
       <a class="button secondary small" id="learning-read">Read</a>
@@ -1465,7 +1466,11 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     <form id="ocr-form">
       <header class="modal-header"><h2 id="ocr-book-title">Scan PDF with OCR</h2><button type="button" class="icon-button" data-close aria-label="Close OCR"><i data-lucide="x"></i></button></header>
       <div class="modal-body form-stack">
-        <p class="field-note" data-new-ocr>Add searchable text to this book’s PDF using local OCR. The same library entry, cover, bookmarks and reading position are kept. OCR enables word help, summaries, vocabulary analysis and narration. Clear scans and the correct language choices improve recognition.</p>
+        <div id="ocr-shortcuts">
+          <button id="ocr-review" class="button secondary small" type="button">Review PDF text</button>
+          <button id="ocr-cleanup" class="button secondary small" type="button">AI cleanup</button>
+        </div>
+        <button type="button" id="ocr-reflow" class="button secondary" disabled>Rebuild EPUB from PDF text</button>
         <label class="field">OCR mode
           <select name="mode">
             <option value="reflow">Use existing PDF text</option>
@@ -1474,9 +1479,9 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           </select>
         </label>
         <p class="field-note" id="ocr-reuse-note" hidden>Rebuild the EPUB from selectable text without running OCR or changing the PDF. Reviewed pages keep your edits. Image-only pages need OCR.</p>
+        <fieldset id="ocr-layout" class="ocr-layout"></fieldset>
         <label class="field" data-new-ocr>Languages in this PDF <select id="ocr-languages" multiple required size="7" aria-describedby="ocr-language-note"></select></label>
         <p class="field-note" id="ocr-language-note" data-new-ocr>The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.</p>
-        <fieldset id="ocr-layout" class="ocr-layout"></fieldset>
         <label class="checkbox-row" data-new-ocr><input name="rotate" type="checkbox" checked> Correct text orientation</label>
         <p class="field-note" data-new-ocr>The OCR engine is selected in Settings → Devices. Built-in OCR corrects page rotation, with skew correction in “Only scan pages without text”; Chinese uses higher-accuracy models and 400 DPI. PaddleOCR corrects detected text-line orientation. Replace existing OCR scans mixed pages while retaining visible digital text; only scan pages without text skips pages with existing text. Use the matching simplified/traditional and horizontal/vertical Chinese model. Up to 120 MiB and 2,000 pages; the original upload is kept as a server-side backup.</p>
         <p id="ocr-progress" class="field-note" role="status" hidden></p>

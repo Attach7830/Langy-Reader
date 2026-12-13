@@ -28,6 +28,26 @@ async function loadPage(request) {
     return fetch(retry, { mode: 'same-origin', cache: 'no-store', redirect: 'error', signal: request.signal });
   }
 }
+function validCode(response, url) {
+  const mime = response?.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+  return response?.status === 200 && (url.pathname.endsWith('.css') ? mime === 'text/css'
+    : mime === 'text/javascript' || mime === 'application/javascript');
+}
+async function loadCode(request, url) {
+  // Only fingerprinted scripts and styles may retry. Never cache HTML error pages as code.
+  let response;
+  try { response = await fetch(request); }
+  catch (error) { if (request.signal.aborted || self.navigator.onLine === false) throw error; }
+  if (validCode(response, url) || response?.headers.get('X-Langy-Offline') === '1') return response;
+  if (response && ![200, 404, 408, 410].includes(response.status) && response.status < 500) return response;
+  const fresh = new URL(url);
+  fresh.searchParams.set('langy-retry', String(Date.now()));
+  const retry = await fetch(fresh, { mode: 'same-origin', redirect: 'error', cache: 'no-store', signal: request.signal });
+  if (validCode(retry, url) || [401, 403].includes(retry.status)) return retry;
+  // Old tabs may still have the exact hashed asset saved after the server replaced it.
+  const saved = await (await caches.open(shell)).match(url.href);
+  return validCode(saved, url) ? saved : retry;
+}
 async function usablePage(app, page) {
   if (!page?.ok) return false;
   const html = await page.clone().text();
@@ -58,19 +78,10 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   event.respondWith((async () => {
     try {
-      let response = await (readerPage(request, url) ? loadPage(request) : fetch(request));
-      // An edge cache can retain a 404 even when the new release is live.
-      // Retry only static code, once, without changing the canonical offline key.
-      if (response.status === 404 && /^\/assets\/[^/]+\.(js|css)$/u.test(url.pathname) && !request.headers.has('Range')) {
-        const fresh = new URL(url);
-        fresh.searchParams.set('langy-retry', String(Date.now()));
-        const retry = await fetch(fresh, { mode: 'same-origin', redirect: 'error', cache: 'no-store' });
-        const mime = retry.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
-        if (retry.status === 200 && (url.pathname.endsWith('.css') ? mime === 'text/css'
-          : mime === 'text/javascript' || mime === 'application/javascript')) response = retry;
-      }
+      const code = /^\/assets\/[^/]+\.(js|css)$/u.test(url.pathname) && !request.headers.has('Range');
+      const response = await (code ? loadCode(request, url) : readerPage(request, url) ? loadPage(request) : fetch(request));
       if (response.headers.get('X-Langy-Offline') === '1') return fallback(request);
-      if (response.ok && !request.headers.has('Range') && (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/pdf-assets/'))) {
+      if (response.ok && (!code || validCode(response, url)) && !request.headers.has('Range') && (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/pdf-assets/'))) {
         const copy = response.clone(); event.waitUntil(caches.open(shell).then((cache) => cache.put(url.pathname === '/' ? '/' : url.href, copy)));
       }
       return response;

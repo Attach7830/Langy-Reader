@@ -72,7 +72,9 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const coverPicker = bookCoverPicker(bookForm, $('#book-cover-options'));
   const bulkImport = archiveBulk(bookForm);
   const fileBatch = bookFileBatch(bookForm, detectMetadata);
-  const ocr = pdfOCR({ changed: refresh, readingLanguages });
+  const ocr = pdfOCR({ changed: refresh, readingLanguages, review(book, ai) {
+    if (editablePdf(book)) pdfReview.open(book, { ai });
+  } });
   const languagePicker = bookLanguagePicker(bookForm);
   const sharing = bookSharing(bookForm);
   const images = imageBook(bookForm, readingLanguages, {
@@ -310,7 +312,11 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       const download = element('button', 'button quiet small', 'Save offline'); download.type = 'button';
       download.addEventListener('click', () => void offline.open(book)); detail.append(download);
     }
-    if (!safeMode && book.format === 'pdf' && !snapshot.demo && book.canEdit !== false) {
+    if (editablePdf(book)) {
+      const tools = element('button', 'button secondary small book-pdf-tools', 'PDF tools');
+      tools.type = 'button';
+      tools.addEventListener('click', () => ocr.show(book));
+      card.append(tools);
       const scan = element('button', 'button quiet small', 'Scan PDF with OCR'); scan.type = 'button';
       scan.setAttribute('aria-label', `Scan ${book.title} with OCR`); scan.addEventListener('click', () => ocr.show(book)); detail.append(scan);
     }
@@ -685,7 +691,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     audioUI.reset();
     learningBook = book;
     translation.show(book, !snapshot.demo && !safeMode && book.canEdit !== false);
-    $('#review-pdf-text').hidden = !editablePdf(book);
+    $('#learning-pdf-tools').hidden = $('#review-pdf-text').hidden = !editablePdf(book);
     $('#edit-epub-narration').hidden = snapshot.demo || book.format !== 'epub' || book.canEdit === false;
     const timing = $('#adjust-audio-timing');
     timing.hidden = !editableTiming(book);
@@ -705,6 +711,10 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     await learningStatus();
   }
 
+  $('#learning-pdf-tools').addEventListener('click', () => {
+    const book = learningBook;
+    if (editablePdf(book)) { learningDialog.close(); ocr.show(book); }
+  });
   $('#review-pdf-text').addEventListener('click', () => {
     const book = learningBook;
     if (editablePdf(book)) { learningDialog.close(); pdfReview.open(book); }

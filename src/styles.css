@@ -321,6 +321,10 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 .book-star { position: absolute; top: 8px; right: 8px; background: var(--surface); box-shadow: var(--shadow); }
 .book-star[aria-pressed="true"] { color: var(--ink); background: var(--brand-soft); }
 .book-star[aria-pressed="true"] svg { fill: currentColor; }
+.book-card > .book-pdf-tools { width: 100%; max-width: 280px; margin-top: 7px; min-height: 40px; white-space: normal; overflow-wrap: anywhere; }
+#books[data-covers-only="true"] .book-pdf-tools { display: none; }
+#ocr-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; }
+#ocr-shortcuts .button { flex: 1 1 125px; white-space: normal; min-height: 42px; }
 .book-read-action { width: 100%; max-width: 280px; min-height: 36px; padding: 5px 10px; margin-top: 10px; font-size: 13px; }
 .book-reading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 8px; }
 .book-reading-actions > .book-read-badge { margin: 0; padding: 3px 7px; max-width: 100%; overflow-wrap: anywhere; }
@@ -834,7 +838,7 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
 }
-@media (max-width: 900px) and (pointer: coarse) {
+@media (max-width: 600px), (max-width: 900px) and (pointer: coarse) {
   .site-header { position: sticky; top: 0; z-index: 8; min-height: 58px; padding: 10px 16px; background: var(--surface); }
   .site-header .brand { font-size: 18px; gap: 8px; }
   .site-header .header-actions { display: none; }
@@ -1214,7 +1218,7 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 #bulk-dialog .modal-body { grid-template-columns: minmax(0,1fr); }
 #bulk-dialog select { min-width: 0; width: 100%; }
 #bulk-users label { min-height: 42px; cursor: pointer; }
-@media (max-width: 900px) and (pointer: coarse) {
+@media (max-width: 600px), (max-width: 900px) and (pointer: coarse) {
   #bulk-toolbar { top: 68px; }
   #bulk-toolbar .button, #bulk-toolbar .icon-button, #select-books { min-height: 42px; }
 }

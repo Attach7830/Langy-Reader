@@ -1,6 +1,7 @@
 // Interface text only. Book content, generated explanations and dictionary
 // meanings keep their independently selected languages.
 const phrases = [
+  ['PDF tools', 'Herramientas PDF', 'Ferramentas PDF', 'PDF 工具'],
   ['Sentence translations', 'Traducciones por oración', 'Traduções por frase', '逐句翻译'],
   ['Save sentence translations in my native language (L1)', 'Guardar traducciones por oración en mi lengua materna (L1)', 'Salvar traduções por frase na minha língua materna (L1)', '保存逐句母语翻译（L1）'],
   ['Save sentence translations', 'Guardar traducciones por oración', 'Salvar traduções por frase', '保存逐句翻译'],

@@ -104,6 +104,38 @@ try {
   zip.file('book.opf', '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">startup-fixture</dc:identifier><dc:title>Startup fixture</dc:title><dc:language>es</dc:language></metadata><manifest><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/></spine></package>');
   zip.file('one.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Una historia</title></head><body><p>La viajera lee un libro en la casa.</p></body></html>');
   const bytes = await zip.generateAsync({ type: 'nodebuffer' });
+  // Keep a tab open across a rolling update that retires its EPUB module.
+  for (const permanent of [false, true]) {
+    const client = await browser.newContext({ extraHTTPHeaders: headers, serviceWorkers: 'allow' });
+    const uploaded = await client.request.post(base + '/api/books', { multipart: { language: 'es',
+      file: { name: 'recovery.epub', mimeType: 'application/epub+zip', buffer: bytes } } });
+    assert.equal(uploaded.status(), 201);
+    const book = await uploaded.json(), tab = await client.newPage();
+    tab.setDefaultTimeout(12000);
+    await tab.goto(base + '/#library');
+    await tab.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    let misses = 0, navigations = 0;
+    tab.on('framenavigated', frame => {
+      if (frame === tab.mainFrame() && frame.url().includes('reader-retry=')) navigations++;
+    });
+    await client.route(url => /^\/assets\/epub-[\w-]+\.js$/u.test(url.pathname) && !url.pathname.includes('epub-outline'), route => {
+      misses++;
+      return permanent || misses <= 2 ? route.fulfill({ status: 404, body: 'Gone' }) : route.continue();
+    });
+    await tab.locator('[data-book="' + book.id + '"] .book-read-action').click();
+    if (permanent) {
+      await tab.getByText('Could not load the reader. Check your connection and reload this page.', { exact: true }).first().waitFor();
+      assert.equal(misses, 4);
+    } else {
+      await tab.locator('#viewer iframe').first().waitFor({ state: 'attached' });
+      assert.equal(new URL(tab.url()).searchParams.has('reader-retry'), false);
+    }
+    assert.equal(navigations, 1);
+    assert.equal(new URL(tab.url()).hash, '#read/' + book.id);
+    await client.request.delete(base + '/api/books/' + book.id);
+    await client.close();
+  }
+  results.push({ name: 'missing EPUB modules reopen the same book once and persistent failures do not loop', pass: true });
   for (const mode of ['desktop', 'android']) {
     const context = await browser.newContext({ viewport: mode === 'desktop' ? { width: 1280, height: 850 } : { width: 393, height: 851 },
       isMobile: mode === 'android', hasTouch: mode === 'android', serviceWorkers: 'block', extraHTTPHeaders: headers });

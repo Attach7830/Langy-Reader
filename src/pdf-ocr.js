@@ -21,14 +21,31 @@ export function ocrLanguageOptions(available, reading, bookLanguages = []) {
   return [...new Set([...priority, ...alphabetical])].map(code => new Option(`${names.get(code)} (${code})`, code));
 }
 
-export function pdfOCR({ changed, readingLanguages = () => defaults.readingLanguages }) {
+export function pdfOCR({ changed, review, readingLanguages = () => defaults.readingLanguages }) {
   const dialog = $('#ocr-dialog'), form = $('#ocr-form'), languages = $('#ocr-languages'), submit = $('#ocr-submit');
   const layout = ocrLayout($('#ocr-layout'), { pdf: true });
   let book, epoch = 0, poll, loaded = false, current, available = false, languageError;
+  $('#ocr-shortcuts').hidden = !review;
+  const reviewController = new dialog.ownerDocument.defaultView.AbortController();
+  for (const [selector, ai] of [['#ocr-review', false], ['#ocr-cleanup', true]]) {
+    $(selector).addEventListener('click', () => {
+      dialog.close();
+      review?.(book, ai);
+    }, { signal: reviewController.signal });
+  }
+  const reflow = $('#ocr-reflow');
+  reflow.addEventListener('click', () => {
+    form.elements.mode.value = 'reflow';
+    updateMode();
+    message('#ocr-error');
+    form.elements.mode.focus();
+  }, { signal: reviewController.signal });
   const reuse = () => form.elements.mode.value === 'reflow';
   function updateMode() {
     const existing = reuse();
     for (const field of form.querySelectorAll('[data-new-ocr]')) field.hidden = existing;
+    reflow.hidden = existing;
+    reflow.disabled = form.elements.mode.disabled;
     languages.disabled = existing;
     $('#ocr-reuse-note').hidden = !existing;
     submit.textContent = existing ? 'Rebuild EPUB' : 'Update PDF';
@@ -112,7 +129,7 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
         if (!reuse()) Object.assign(body, { languages: [...languages.selectedOptions].map(option => option.value),
           rotate: !turns && form.elements.rotate.checked });
       }
-      form.elements.mode.disabled = $('#ocr-layout').disabled = true;
+      reflow.disabled = form.elements.mode.disabled = $('#ocr-layout').disabled = true;
       const job = await api(`/api/books/${encodeURIComponent(book.id)}/ocr`, { method: 'POST', body });
       if (version !== epoch) return;
       render(job);
@@ -126,7 +143,9 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
   const stop = () => { epoch++; clearTimeout(poll); layout.close(); };
   dialog.addEventListener('close', stop);
   $('#ocr-result').addEventListener('click', () => dialog.close());
-  return { dispose() { stop(); dialog.removeEventListener('close', stop); }, show(value) { layout.reset(); book = value; epoch++; clearTimeout(poll); current = null; available = loaded = false;
-    $('#ocr-book-title').textContent = `Scan ${book.title}`; languages.replaceChildren(); form.elements.rotate.checked = true; form.elements.mode.value = book.ocrComplete ? 'reflow' : 'redo';
+  return { dispose() { stop(); reviewController.abort(); dialog.removeEventListener('close', stop); }, show(value) { layout.reset(); book = value; epoch++; clearTimeout(poll); current = null; available = loaded = false;
+    $('#ocr-book-title').textContent = book.title;
+    $('#ocr-dialog .modal-body').scrollTop = 0;
+    languages.replaceChildren(); form.elements.rotate.checked = true; form.elements.mode.value = book.ocrComplete ? 'reflow' : 'redo';
     message('#ocr-error'); render(null); $('#ocr-layout').disabled = true; dialog.showModal(); void load(epoch, true); } };
 }
