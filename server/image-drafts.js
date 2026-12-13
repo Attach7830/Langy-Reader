@@ -7,6 +7,8 @@ import { importNarrationOptions } from './import-narration.js';
 import { pdfEpub } from '../shared/pdf-epub.js';
 import { ocrLanguage } from '../shared/ocr-languages.js';
 import { pdfBoxImages } from './pdf-box-images.js';
+import { imageLayout } from '../shared/ocr-layout.js';
+import { scanLayout } from './ocr-layout.js';
 import { PROCESS_YIELD } from './process-scheduler.js';
 
 function manifest(input) {
@@ -28,7 +30,7 @@ function manifest(input) {
     const value = input.fields?.[key];
     if (typeof value === 'string') fields[key] = value.slice(0, 1024);
   }
-  const options = {};
+  const options = { layout: scanLayout(input.layout, total) };
   if (input.autoImport === true) {
     options.autoImport = true;
     options.importFields = {
@@ -156,7 +158,7 @@ export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage, l
           if (!access.active || access.safeMode) throw new RequestError(403, 'OCR is unavailable for this account.');
           if (row.connection !== ocr.fingerprint()) throw new RequestError(409, 'The OCR connection changed. Retry to use the new connection.');
           const { image } = db.prepare('SELECT image FROM pages WHERE id=? AND ordinal=?').get(id, index);
-          const text = await ocr.extractPage(Buffer.from(image), language, controller.signal, { scheduled: true });
+          const text = await ocr.extractPage(Buffer.from(image), language, controller.signal, { scheduled: true, layout: imageLayout(data.layout, index + 1) });
           controller.signal.throwIfAborted();
           // Commit the text and progress together, before yielding the worker.
           db.exec('BEGIN');

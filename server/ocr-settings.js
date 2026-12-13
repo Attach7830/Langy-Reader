@@ -13,7 +13,7 @@ export async function ocrSettings(dir, { demo = false, request = fetch, busy = (
     const external = provider === 'paddle';
     return { ...config, provider, baseUrl: external ? config.baseUrl : workerURL, apiKey: external ? config.apiKey : '' };
   }
-  async function languages(current = connection(), signal) {
+  async function languages(current = connection(), signal, requireLayout = false) {
     if (demo) return [];
     if (!current.baseUrl) throw new RequestError(422, 'Enter the URL of your Langy PaddleOCR PDF service in Settings → Devices.');
     let response, body;
@@ -22,6 +22,8 @@ export async function ocrSettings(dir, { demo = false, request = fetch, busy = (
     catch { signal?.throwIfAborted(); throw new RequestError(503, 'Could not reach the OCR service. Check its address and network connection.'); }
     if ([401, 403].includes(response.status)) throw new RequestError(422, 'The OCR service rejected the API key.');
     if (!Array.isArray(body?.languages) || current.provider === 'paddle' && (body.engine !== 'paddleocr' || body.protocol !== 1)) throw new RequestError(503, current.provider === 'paddle' ? 'Use the Langy PaddleOCR PDF service supplied with this repository. A generic PaddleOCR JSON endpoint cannot return a searchable PDF.' : 'PDF OCR is unavailable. Rebuild the language service, then try again.');
+    if (requireLayout && body.layout !== 1) throw new RequestError(503, current.provider === 'paddle'
+      ? 'Rebuild the PaddleOCR service to use scan layout options.' : 'Rebuild the language service to use scan layout options.');
     return body.languages.filter((code) => typeof code === 'string' && /^[a-zA-Z][a-zA-Z0-9_]*$/u.test(code));
   }
   function save(body, { verify = true } = {}) {

@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { maxUpload, RequestError } from './books.js';
 import { ocrBookLanguages, preferredOCRLanguages } from '../shared/ocr-languages.js';
 import { maxPdfBoxUpload } from '../shared/pdf-regions.js';
+import { scanLayout } from './ocr-layout.js';
 import { ocrSettings } from './ocr-settings.js';
 import { ocrHTTP, ocrRequestTimeout } from './ocr-http.js';
 import { consumeProcesses } from './process-scheduler.js';
@@ -29,15 +30,20 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
     if (['running', 'importing'].includes(job.state)) { job.state = 'queued'; persist(job); }
   }
   const publicJob = (job) => { if (!job) return null; const { owner, expires, bytes, ...book } = job.result || {};
-    return { id: job.id, state: job.state, languages: job.languages, error: job.error, errorCode: job.errorCode, notice: job.notice, retryAt: job.retryAt, startedAt: job.startedAt, updatedAt: job.updatedAt, scanProgress: job.scanProgress, book: job.result ? book : undefined, inPlace: job.result?.id === job.source, pages: job.pages, textPages: job.textPages, recognizedCharacters: job.recognizedCharacters, scannedPages: job.scannedPages, skippedPages: job.skippedPages }; };
+    return { id: job.id, state: job.state, languages: job.languages, layout: job.layout, error: job.error, errorCode: job.errorCode, notice: job.notice, retryAt: job.retryAt, startedAt: job.startedAt, updatedAt: job.updatedAt, scanProgress: job.scanProgress, book: job.result ? book : undefined, inPlace: job.result?.id === job.source, pages: job.pages, textPages: job.textPages, recognizedCharacters: job.recognizedCharacters, scannedPages: job.scannedPages, skippedPages: job.skippedPages }; };
   const status = (book) => publicJob([...jobs.values()].filter((job) => job.source === book.id).at(-1));
   const languages = () => connection.languages();
-  function requestScan(selected, { pdf, languages, rotate, mode, id, signal }) {
+  async function requestScan(selected, { pdf, languages, rotate, mode, id, signal, layout }) {
     const url = new URL(selected.baseUrl.replace(/\/+$/u, '') + '/ocr');
     url.search = new URLSearchParams({ languages: languages.join('+'), rotate: rotate ? '1' : '0', mode });
-    return request(url, { method: 'POST', redirect: 'error',
-      headers: { 'Content-Type': 'application/pdf', ...(id ? { 'X-Langy-OCR-Job': id } : {}), ...(selected.apiKey ? { Authorization: `Bearer ${selected.apiKey}` } : {}) },
+    const response = await request(url, { method: 'POST', redirect: 'error',
+      headers: { 'Content-Type': 'application/pdf', ...(layout ? { 'X-Langy-OCR-Layout': JSON.stringify(layout) } : {}), ...(id ? { 'X-Langy-OCR-Job': id } : {}), ...(selected.apiKey ? { Authorization: `Bearer ${selected.apiKey}` } : {}) },
       body: pdf, duplex: 'half', signal });
+    if (layout && response.ok && response.headers.get('X-Langy-OCR-Layout') !== '1') {
+      await response.body?.cancel?.();
+      throw new RequestError(503, 'Update the OCR service to use scan layout options.');
+    }
+    return response;
   }
 
   async function extractBoxes(book, images, signal) {
@@ -45,14 +51,14 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
     return extractImages(images, signal, { book });
   }
 
-  async function extractPage(image, language, signal, { scheduled = false } = {}) {
+  async function extractPage(image, language, signal, { scheduled = false, layout } = {}) {
     if (demo) throw new RequestError(403, 'Image OCR is available on self-hosted installations.');
     if (!Buffer.isBuffer(image) || typeof language !== 'string' || !language) throw new RequestError(422, 'Choose a page image and OCR language.');
-    const [text] = await extractImages([image], signal, { language, scheduled });
+    const [text] = await extractImages([image], signal, { language, scheduled, layout: scanLayout(layout, 1) });
     return text;
   }
 
-  async function extractImages(images, signal, { book, language, scheduled }) {
+  async function extractImages(images, signal, { book, language, scheduled, layout }) {
     // A PDF pump may be waiting behind this job in the same scheduler.
     // Only an actual PDF request or interactive scan occupies the worker.
     if ((scheduled ? controllers.size : running) || boxScan) throw new RequestError(409, 'An OCR scan is already running. Try again after it finishes.');
@@ -62,12 +68,12 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
     const scanSignal = AbortSignal.any([controller.signal, timeout, ...(signal ? [signal] : [])]);
     try {
       const selected = connection.connection();
-      const available = await connection.languages(selected, scanSignal);
+      const available = await connection.languages(selected, scanSignal, Boolean(layout));
       if (!book && !available.includes(language)) throw new RequestError(422, 'Choose an installed OCR language.');
       const previous = book ? (jobs.get(book.contentRevision)?.languages || []).filter((code) => available.includes(code)) : [language];
       const codes = previous.length ? previous : preferredOCRLanguages(available, [book.language, ...(book.languages || [])]);
       if (!codes.length) throw new RequestError(422, 'No installed OCR model matches this book’s languages. Check its language in Book details.');
-      const result = await requestScan(selected, { pdf, languages: codes, mode: 'skip', rotate: !book, signal: scanSignal });
+      const result = await requestScan(selected, { pdf, languages: codes, mode: 'skip', rotate: !book, layout, signal: scanSignal });
       if (!result.ok) {
         const { detail } = await result.json().catch(() => ({}));
         if (result.status === 409) throw new RequestError(409, 'The OCR service is busy. Try again after its current scan.');
@@ -140,9 +146,10 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
           if (book.contentRevision === job.id) { job.result = book; job.state = 'ready'; persist(job); try { onImport(book); } catch {} return; }
           if (job.connection && job.connection !== connection.fingerprint()) throw new RequestError(409, 'The OCR connection changed while this scan was queued. Queue the PDF again to use the new connection.');
           const selected = connection.connection(job.provider || 'builtin');
+          if (job.layout) await connection.languages(selected, controller.signal, true);
           if (selected.provider === 'paddle') stopProgress = watchProgress(job, selected, controller.signal);
           const response = await requestScan(selected, { pdf: createReadStream(library.filePath(book)), languages: job.languages,
-            rotate: job.rotate, mode: job.mode || 'redo', id: job.id, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(ocrRequestTimeout)]) });
+            rotate: job.rotate, layout: job.layout, mode: job.mode || 'redo', id: job.id, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(ocrRequestTimeout)]) });
           if (!response.ok) {
             let body; try { body = await response.json(); } catch {}
             if (response.status === 409) {
@@ -192,7 +199,7 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
     const existing = [...jobs.values()].find((job) => job.source === book.id && ['queued', 'running', 'importing'].includes(job.state));
     if (existing) return publicJob(existing);
     if ([...jobs.values()].filter((job) => ['queued', 'running', 'importing'].includes(job.state)).length >= 10) throw new RequestError(409, 'Ten PDFs are already queued for OCR. Wait for some scans to finish.');
-    const job = { id: randomUUID(), source: book.id, created: Date.now(), provider: connection.settings().provider, connection: connection.fingerprint(), languages: [...new Set(body.languages)], rotate: body.rotate !== false, mode: body.mode || 'redo', state: 'queued' };
+    const job = { id: randomUUID(), source: book.id, layout: scanLayout(body.layout), created: Date.now(), provider: connection.settings().provider, connection: connection.fingerprint(), languages: [...new Set(body.languages)], rotate: body.rotate !== false, mode: body.mode || 'redo', state: 'queued' };
     jobs.set(job.id, job); persist(job); void pump(); return publicJob(job);
   }
   if (!demo) void pump();
@@ -200,7 +207,7 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
     retry(book, id) {
       const job = jobs.get(id); if (!job || job.source !== book.id) throw new RequestError(404, 'Scan not found.');
       if (job.state !== 'error') throw new RequestError(409, 'Only a failed scan needs retrying.');
-      return queue(book, { languages: job.languages, rotate: job.rotate, mode: job.mode });
+      return queue(book, { languages: job.languages, layout: job.layout, rotate: job.rotate, mode: job.mode });
     },
     cancel(book, id) { const job=jobs.get(id); if (!job || job.source !== book.id) throw new RequestError(404,'Scan not found.');
       if (job.state === 'importing') throw new RequestError(409,'The completed scan is being saved. Wait for it to finish.');

@@ -248,3 +248,25 @@ test('a busy OCR service pauses the folder before any more images are sent', asy
   assert.equal(page.match(/Introduction/gu).length, 2, 'title and heading without duplicate body text');
   assert.match(page, /First paragraph/u);
 });
+
+test('image layout stores one-based scan exceptions and independent number filtering', async t => {
+  let manifest;
+  const { ui, field, click, change, upload } = await setup(t, [], async (path, method, body) => {
+    if (!path) { manifest = JSON.parse(body); return Response.json({id:'job'}); }
+    if (path === '/job') return Response.json({ ...manifest, texts: ['First','Second','Third'] });
+    return new Response(null, {status:204});
+  });
+  field('#book-dialog').close = () => {};
+  click('#image-background');
+  click('#image-layout [data-layout-split]');
+  change('#image-layout [data-layout-single]', '1, 2–3');
+  change('#image-layout [data-layout-divider]', '57');
+  click('#image-layout [data-layout-numbers]');
+  await upload(['Story/1.png','Story/2.png','Story/3.png']);
+  assert.deepEqual(manifest.layout, { divider:57, single:[1,2,3], rtl:false, removePageNumbers:true });
+  ui.reset();
+  await ui.show(true, 'job');
+  assert.equal(field('#image-layout [data-layout-except]').checked,true);
+  click('#image-layout [data-layout-except]');
+  assert.equal(field('#image-layout [data-layout-single]').value,'2–3');
+});

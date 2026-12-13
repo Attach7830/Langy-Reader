@@ -116,16 +116,20 @@ test('PDF OCR updates the same book, keeps metadata and original bytes, and expo
   assert.equal(book.ocrComplete, false);
   library.saveBookmark(book.id, { target: 2, label: 'Continue here', note: 'Saved before OCR' }); library.setCurrentlyReading(book.id, { currentlyReading: true });
   const originalCount = library.snapshot().books.length;
+  const layout = { divider: 46, single: [2], rtl: false, removePageNumbers: true };
   let analyzed, calls = 0;
   const service = await openPDFOCR(dir, { library, onImport: (value) => { analyzed = value.id; }, request: async (value, options) => {
     const url = new URL(value);
-    if (url.pathname === '/ocr/languages') return Response.json({ languages: ['eng', 'spa', 'chi_sim', 'chi_tra'] });
+    if (url.pathname === '/ocr/languages') return Response.json({ languages: ['eng', 'spa', 'chi_sim', 'chi_tra'], layout: 1 });
+    assert.deepEqual(JSON.parse(options.headers['X-Langy-OCR-Layout']), layout);
     calls++; assert.equal(url.searchParams.get('languages'), 'chi_sim+eng');
     const chunks = []; for await (const chunk of options.body) chunks.push(chunk); assert.deepEqual(Buffer.concat(chunks), source);
-    return new Response(output, { headers: { 'X-Langy-OCR-Pages': '2', 'X-Langy-OCR-Text-Pages': '2', 'X-Langy-OCR-Characters': '24', 'X-Langy-OCR-Scanned-Pages': '2', 'X-Langy-OCR-Skipped-Pages': '0' } });
+    return new Response(output, { headers: { 'X-Langy-OCR-Pages': '2', 'X-Langy-OCR-Text-Pages': '2', 'X-Langy-OCR-Layout': '1', 'X-Langy-OCR-Characters': '24', 'X-Langy-OCR-Scanned-Pages': '2', 'X-Langy-OCR-Skipped-Pages': '0' } });
   } }); t.after(() => service.close());
   assert.deepEqual(await service.languages(), ['eng', 'spa', 'chi_sim', 'chi_tra']);
-  service.queue(book, { languages: ['chi_sim', 'eng'] });
+  for (const invalid of [{divider: 0}, {divider: 50, single:[-1]}, {removePageNumbers: 'yes'}])
+    assert.throws(() => service.queue(book, { languages: ['eng'], layout: invalid }), {status:422});
+  service.queue(book, { languages: ['chi_sim', 'eng'], layout });
   const job = await until(() => { const job = service.status(book); return ['ready', 'error'].includes(job?.state) && job; });
   assert.equal(job.state, 'ready', job.error); assert.equal(calls, 1); assert.equal(job.book.id, book.id); assert.equal(job.inPlace, true); assert.equal(analyzed, job.book.id);
   assert.equal(job.book.ocrComplete, true); assert.equal(library.getBook(book.id).ocrComplete, true); assert.equal(library.snapshot().books.find((item) => item.id === book.id).ocrComplete, true);
@@ -137,6 +141,7 @@ test('PDF OCR updates the same book, keeps metadata and original bytes, and expo
   assert.ok(library.getBook(book.id).starredAt); assert.equal(library.snapshot().books.length, originalCount);
   assert.deepEqual(await readFile(library.filePath(book)), source); assert.deepEqual(await readFile(library.filePath(library.getBook(book.id))), output); assert.equal(library.snapshot().books.length, 2);
   service.close(); const reopened = await openPDFOCR(dir, { library, request() { assert.fail('Ready OCR copies do not get scanned again'); } });
+  assert.deepEqual(reopened.status(book).layout, layout);
   t.after(() => reopened.close()); assert.equal(reopened.status(book).book.id, job.book.id); assert.equal(reopened.status(book).recognizedCharacters, 24);
   assert.throws(() => reopened.queue(book, { languages: ['eng;evil'] }), { status: 422 });
 });

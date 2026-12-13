@@ -430,7 +430,7 @@ if (!demo) {
     res.json(await pdfCleanup.cleanPage(editablePDF(req), req.body ?? {}, controller.signal));
   });
   app.get('/api/imports/image-ocr', async (_req, res) => res.json({ languages: await ocr.languages() }));
-  const uploadPage = multer({ limits: { files: 1, fields: 1, fileSize: maxPdfBoxImageBytes, fieldSize: 64 } }).single('image');
+  const uploadPage = multer({ limits: { files: 1, fields: 2, fileSize: maxPdfBoxImageBytes, fieldSize: 128 } }).single('image');
   const drafts = '/api/imports/image-drafts';
   const owner = req => req.visitor?.id || '';
   app.get(drafts, (req, res) => {
@@ -467,7 +467,10 @@ if (!demo) {
   }, async (req, res) => {
     const controller = new AbortController();
     res.once('close', () => controller.abort());
-    const text = await ocr.extractPage(req.file?.buffer, req.body?.language, controller.signal);
+    let layout;
+    try { if (req.body?.layout) layout = JSON.parse(req.body.layout); }
+    catch { throw new RequestError(422, 'Invalid OCR page layout.'); }
+    const text = await ocr.extractPage(req.file?.buffer, req.body?.language, controller.signal, { layout });
     res.json({ text });
   });
   const uploadBoxes = multer({ limits: { files: maxPdfBoxes, fields: 2, fileSize: maxPdfBoxImageBytes, fieldSize: 1024 } }).array('image', maxPdfBoxes);

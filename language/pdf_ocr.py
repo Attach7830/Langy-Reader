@@ -1,5 +1,6 @@
 """Local searchable-PDF creation; no external OCR or AI API calls."""
 import functools
+import json
 import os
 from pathlib import Path
 import re
@@ -31,10 +32,10 @@ def installed_languages():
 
 @router.get('/ocr/languages')
 def ocr_languages():
-    return {'languages': installed_languages()}
+    return {'languages': installed_languages(), 'layout': 1}
 
 
-def searchable_pdf(content, languages, correct_rotation=True, mode='redo'):
+def searchable_pdf(content, languages, correct_rotation=True, mode='redo', layout=None):
     if mode not in {'redo', 'skip'}:
         raise HTTPException(422, 'Choose replace existing OCR or scan image-only pages.')
     if not 1 <= len(languages) <= 20 or any(code not in installed_languages() for code in languages):
@@ -58,9 +59,15 @@ def searchable_pdf(content, languages, correct_rotation=True, mode='redo'):
             command += ['--rotate-pages']
             # OCRmyPDF cannot deskew losslessly while replacing a hidden text layer.
             if mode == 'skip': command += ['--deskew']
+        environment = os.environ.copy()
+        if layout:
+            if any(n > len(reader.pages) for n in layout.get('single', [])):
+                raise HTTPException(422, 'A single-page exception is outside the PDF.')
+            command += ['--plugin', str(Path(__file__).with_name('ocr_layout.py')), '--pdf-renderer', 'sandwich']
+            environment['LANGY_OCR_LAYOUT'] = json.dumps(layout)
         command += [str(source), str(output)]
         try:
-            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True, env=environment)
             try: process.communicate(timeout=3600)
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGKILL); process.communicate()
@@ -82,6 +89,23 @@ def searchable_pdf(content, languages, correct_rotation=True, mode='redo'):
     finally: ocr_lock.release()
 
 
+def scan_layout(request):
+    raw = request.headers.get('x-langy-ocr-layout')
+    if not raw:
+        return None
+    try:
+        layout = json.loads(raw)
+        if (isinstance(layout, dict) and set(layout) <= {'divider', 'single', 'rtl', 'removePageNumbers'}
+                and isinstance(layout.get('single', []), list) and len(layout.get('single', [])) <= 2000
+                and all(type(n) is int and 1 <= n <= 2000 for n in layout.get('single', []))
+                and ('divider' not in layout or type(layout['divider']) is int and 10 <= layout['divider'] <= 90)
+                and all(isinstance(layout.get(key, False), bool) for key in ('rtl', 'removePageNumbers'))):
+            return layout
+    except (ValueError, RecursionError):
+        pass
+    raise HTTPException(422, 'Invalid OCR page layout.')
+
+
 @router.post('/ocr')
 async def ocr_pdf(request: Request):
     content = bytearray()
@@ -89,7 +113,8 @@ async def ocr_pdf(request: Request):
         content.extend(chunk)
         if len(content) > LIMIT: raise HTTPException(413, 'PDFs must be at most 120 MiB.')
     languages = list(dict.fromkeys(request.query_params.get('languages', 'eng').split('+')))
-    folder, output, pages, text_pages = await run_in_threadpool(searchable_pdf, bytes(content), languages, request.query_params.get('rotate', '1') != '0', request.query_params.get('mode', 'redo'))
+    layout = scan_layout(request)
+    folder, output, pages, text_pages = await run_in_threadpool(searchable_pdf, bytes(content), languages, request.query_params.get('rotate', '1') != '0', request.query_params.get('mode', 'redo'), layout)
     return FileResponse(output, media_type='application/pdf', filename='searchable.pdf',
-                        headers={'X-Langy-OCR-Pages': str(pages), 'X-Langy-OCR-Text-Pages': str(text_pages)},
+                        headers={'X-Langy-OCR-Layout': '1', 'X-Langy-OCR-Pages': str(pages), 'X-Langy-OCR-Text-Pages': str(text_pages)},
                         background=BackgroundTask(shutil.rmtree, folder, ignore_errors=True))

@@ -1268,3 +1268,24 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 .pdf-ai[open] > :not([hidden]) + :not([hidden]) { margin-top: 10px; }
 .pdf-ai .field { min-width: 0; }
 #pdf-review-form #pdf-ai-before { background: var(--well); }
+
+.ocr-layout { min-width: 0; border: 1px solid var(--border); border-radius: 10px; margin: 0; padding: 10px 14px 14px; }
+.ocr-layout legend { padding: 0 6px; font-size: 14px; font-weight: 650; }
+.ocr-layout .checkbox-row { padding: 7px 0; }
+.ocr-layout .field-note { margin: 0 0 5px; font-size: 12px; }
+[data-layout-options] { padding-bottom: 8px; margin-bottom: 5px; border-bottom: 1px solid var(--border); }
+[data-layout-preview] { margin: 10px 0 5px; background: var(--well); border-radius: 8px; overflow: hidden; cursor: col-resize; touch-action: pan-y; }
+[data-layout-preview] > * { pointer-events: none; }
+[data-layout-pdf].viewer { height: clamp(154px, min(32dvh, 52vw), 330px); display: grid; place-items: center; }
+[data-layout-sample] { position: relative; width: fit-content; max-width: 100%; margin: auto; }
+[data-layout-sample] img { display: block; max-width: 100%; max-height: 30dvh; }
+[data-layout-sample]:empty { width: auto; height: 84px; margin: 0 15%; border-block: 12px solid var(--well); background: repeating-linear-gradient(transparent 0 6px, var(--border) 6px 8px); }
+[data-layout-preview]:not(.single-scan) :is(.pdf-sheet, [data-layout-sample])::after {
+  content: ''; position: absolute; inset: 0 auto 0 var(--divider); transform: translateX(-50%);
+  background: #e24b25; width: 3px; box-shadow: 0 0 0 1px #fff, 0 0 5px #0007; z-index: 5;
+}
+.ocr-divider-row, [data-layout-nav], [data-layout-nav] label { display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 13px; }
+.ocr-divider-row input[type="range"] { min-width: 36px; flex: 1; padding: 0; accent-color: var(--brand); }
+.ocr-divider-row .button, [data-layout-nav] .button { min-height: 36px; padding: 5px 9px; font-size: 13px; }
+[data-layout-nav] { margin-block: 6px; }
+.ocr-layout [data-layout-nav] input[type="number"] { max-width: 76px; padding: 4px 6px; }

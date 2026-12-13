@@ -31,7 +31,7 @@ def health(): return {'status': 'ok', 'engine': 'paddleocr', 'protocol': 1}
 @app.get('/ocr/languages')
 def languages(request: Request):
     authorize(request)
-    return {'engine': 'paddleocr', 'protocol': 1, 'languages': LANGUAGES, 'models': {**MODELS, 'latin_recognition_model_name': LATIN_MODEL}}
+    return {'engine': 'paddleocr', 'protocol': 1, 'languages': LANGUAGES, 'layout': 1, 'models': {**MODELS, 'latin_recognition_model_name': LATIN_MODEL}}
 
 
 @app.get('/ocr/progress/{job_id}')
@@ -50,12 +50,14 @@ def progress(request: Request, job_id: str):
 def child(folder, codes, mode, rotate):
     folder = Path(folder)
     try:
+        settings = folder / 'layout.json'
+        layout = json.loads(settings.read_text()) if settings.exists() else None
         details = {}
         def report(value):
             temporary = folder / 'progress.tmp'
             temporary.write_text(json.dumps(value))
             temporary.replace(folder / 'progress.json')
-        with offline_recognition(): pages, text_pages = convert_pdf(folder / 'input.pdf', folder / 'output.pdf', codes, mode, rotate, diagnostics=details, progress=report)
+        with offline_recognition(): pages, text_pages = convert_pdf(folder / 'input.pdf', folder / 'output.pdf', codes, mode, rotate, diagnostics=details, progress=report, layout=layout)
         report({'phase': 'saving', 'complete': pages, 'total': pages})
         result = {'pages': pages, 'textPages': text_pages, **details}
     except ValueError as error: result = {'error': str(error)[:300], 'status': 422}
@@ -80,6 +82,23 @@ def scan(folder, codes, mode, rotate):
         process.close()
 
 
+def scan_layout(request):
+    raw = request.headers.get('x-langy-ocr-layout')
+    if not raw:
+        return None
+    try:
+        layout = json.loads(raw)
+        if (isinstance(layout, dict) and set(layout) <= {'divider', 'single', 'rtl', 'removePageNumbers'}
+                and isinstance(layout.get('single', []), list) and len(layout.get('single', [])) <= 2000
+                and all(type(n) is int and 1 <= n <= 2000 for n in layout.get('single', []))
+                and ('divider' not in layout or type(layout['divider']) is int and 10 <= layout['divider'] <= 90)
+                and all(isinstance(layout.get(key, False), bool) for key in ('rtl', 'removePageNumbers'))):
+            return layout
+    except (ValueError, RecursionError):
+        pass
+    raise HTTPException(422, 'Invalid OCR page layout.')
+
+
 @app.post('/ocr')
 async def ocr(request: Request):
     global active_scan
@@ -93,6 +112,9 @@ async def ocr(request: Request):
         active_scan = (job, folder) if job else None
         codes = list(dict.fromkeys(request.query_params.get('languages', 'chi_sim').split('+'))); mode = request.query_params.get('mode', 'redo')
         if mode not in {'redo', 'skip'} or not codes or len(codes) > 20 or any(code not in LANGUAGES for code in codes): raise HTTPException(422, 'Choose supported PaddleOCR languages and an OCR mode.')
+        layout = scan_layout(request)
+        if layout:
+            (folder / 'layout.json').write_text(json.dumps(layout))
         size = 0
         with (folder / 'input.pdf').open('wb') as output:
             async for chunk in request.stream():
@@ -101,7 +123,7 @@ async def ocr(request: Request):
                 output.write(chunk)
         result = await run_in_threadpool(scan, folder, codes, mode, request.query_params.get('rotate', '1') != '0')
         delivered = True
-        headers = {'X-Langy-OCR-Pages': str(result['pages']), 'X-Langy-OCR-Text-Pages': str(result['textPages'])}
+        headers = {'X-Langy-OCR-Layout': '1', 'X-Langy-OCR-Pages': str(result['pages']), 'X-Langy-OCR-Text-Pages': str(result['textPages'])}
         for field, name in [('recognizedCharacters', 'Characters'), ('scannedPages', 'Scanned-Pages'), ('skippedPages', 'Skipped-Pages')]:
             if field in result: headers['X-Langy-OCR-' + name] = str(result[field])
         return FileResponse(folder / 'output.pdf', media_type='application/pdf', filename='searchable.pdf', headers=headers,

@@ -174,3 +174,16 @@ test('blank OCR pages stay reviewable and failed imports preserve their scans', 
   assert.match(service.saved(owner).find(row => row.id === badFolder).error, /category/i);
   assert.equal(service.review(badFolder, owner).texts[0], 'Text saved');
 });
+
+test('image OCR applies one divider across a background scan and keeps single pages full width', async t => {
+  const sent = [], layout = { divider: 54, rtl: true, single: [1], removePageNumbers: true };
+  const { service, scheduler, id, start } = await setup(t, async (_image, _language, _signal, options) => {
+    sent.push(options.layout);
+    return 'Text';
+  }, { layout });
+  await start();
+  scheduler.resume();
+  await until(() => service.list()[0].state === 'ready');
+  assert.deepEqual(sent, [{ removePageNumbers: true }, { ...layout, single: [] }]);
+  assert.deepEqual(service.review(id, owner).layout, layout);
+});

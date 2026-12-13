@@ -59,4 +59,35 @@ class PDFOCRTests(unittest.TestCase):
             finally: shutil.rmtree(folder, ignore_errors=True)
 
 
+    @unittest.skipUnless(shutil.which('ocrmypdf') and shutil.which('tesseract'), 'Local OCR binaries are not installed')
+    def test_spread_ocr_keeps_page_references_and_omits_only_margin_numbers(self):
+        import io
+        from PIL import Image, ImageDraw, ImageFont
+        from pypdf import PdfReader
+        font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 48)
+        spread = Image.new('RGB', (2200, 1500), 'white')
+        draw = ImageDraw.Draw(spread)
+        for left, title in [(0, 'Left'), (1100, 'Right')]:
+            for y, label in [(44, '123'), (355, title + ' starts here.'), (611, '1920'), (860, title + ' ends at 56.'), (1390, '789')]:
+                draw.text((left + 135, y), label, font=font, fill='black')
+        single = Image.new('RGB', spread.size, 'white')
+        ImageDraw.Draw(single).text((740, 550), 'Read this entire single page.', font=font, fill='black')
+        buf = io.BytesIO()
+        spread.save(buf, 'PDF', resolution=200, save_all=True, append_images=[single])
+        layout = {'divider': 49, 'single': [2], 'removePageNumbers': True, 'rtl': True}
+        folder, output, pages, text_pages = searchable_pdf(buf.getvalue(), ['eng'], False, layout=layout)
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        self.assertEqual((pages, text_pages), (2, 2))
+        pdf = PdfReader(output)
+        text, whole = [' '.join(page.extract_text().lower().split()) for page in pdf.pages]
+        self.assertIn('read this entire single page', whole)
+        self.assertLess(text.index('right ends'), text.index('left starts'))
+        self.assertEqual(text.count('1920'), 2)
+        self.assertEqual(text.count('56'), 2)
+        self.assertNotIn('123', text)
+        self.assertNotIn('789', text)
+        with self.assertRaises(HTTPException):
+            searchable_pdf(buf.getvalue(), ['eng'], False, layout={'divider': 50, 'single': [3]})
+
+
 if __name__ == '__main__': unittest.main()

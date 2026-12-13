@@ -2,6 +2,8 @@ import { $, api, message, toast } from './ui.js';
 import { accountHeaders } from './auth.js';
 import { translateUI } from './i18n.js';
 import { parseLanguage } from './languages.js';
+import { ocrLayout } from './ocr-layout.js';
+import { imageLayout } from '../shared/ocr-layout.js';
 import { ocrLanguageName, ocrLanguageOptions } from './pdf-ocr.js';
 import { ocrLanguage, preferredOCRLanguages } from '../shared/ocr-languages.js';
 import { maxPdfBoxImageBytes, maxPdfBoxPixels, maxPdfBoxSide } from '../shared/pdf-regions.js';
@@ -64,6 +66,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
   const language = $('#image-language'), picker = $('#image-file'), folder = $('#image-folder'), order = $('#image-pages');
   const preview = $('#image-preview'), editor = $('#image-text'), download = $('#image-download');
   const heading = $('#image-chapter-title'), pause = $('#image-pause'), progress = $('#image-progress');
+  const layout = ocrLayout($('#image-layout'));
   const chapters = [];
   const numbered = $('#image-numbered'), background = $('#image-background');
   const drafts = '/api/imports/image-drafts';
@@ -103,7 +106,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     const pages = allPages(), pending = pages.filter(item => item.pending).length;
     const grouped = chapters.some(item => item.pages.length > 1);
     picker.disabled = folder.disabled = busy || !language.value;
-    language.disabled = busy;
+    $('#image-layout').disabled = language.disabled = busy;
     $('#image-background-options').hidden = Boolean(page || draftId);
     $('#image-saved').hidden = Boolean(page || draftId || uploading || !savedIds.length);
     background.disabled = reviewFirst.disabled = busy;
@@ -133,6 +136,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
       if (previewUrl || page?.url) preview.src = previewUrl || page.url;
       else preview.removeAttribute('src');
     }
+    layout.showImage(pages.indexOf(page) + 1, preview.getAttribute('src'));
     message('#image-error', page?.error);
     $('#image-batch').hidden = !pending && !uploading;
     pause.hidden = uploading;
@@ -229,6 +233,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
         form.elements.seriesIndex.disabled = !form.elements.series.value.trim();
         form.elements.categoryId.dispatchEvent(new Event('change'));
         numbered.checked = data.numbered;
+        layout.reset(data.layout);
         let index = 0;
         for (const chapter of data.chapters) {
           chapters.push({ title: chapter.title, pages: chapter.names.map(name => ({
@@ -274,6 +279,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     progress.max = pages.length;
     message('#image-status', 'Uploading pages…');
     try {
+      body.layout = layout.value(pages.length);
       body.autoImport = !reviewFirst.checked;
       if (body.autoImport) {
         const code = parseLanguage(fields.language);
@@ -308,6 +314,10 @@ export function imageBook(form, readingLanguages, metadata = {}) {
 
   async function scan(batch) {
     if (controller || !batch.length || !language.value) return;
+    let settings;
+    try { settings = layout.value(); }
+    catch (error) { render(); message('#image-error', error.message); return; }
+    const pages = allPages();
     const job = controller = new AbortController(), code = language.value;
     const first = current();
     let failed;
@@ -328,6 +338,8 @@ export function imageBook(form, readingLanguages, metadata = {}) {
         job.signal.throwIfAborted();
         const body = new FormData();
         body.set('language', code);
+        const options = imageLayout(settings, pages.indexOf(page) + 1);
+        if (options) body.set('layout', JSON.stringify(options));
         body.set('image', image, 'page.jpg');
         const { text } = await api('/api/imports/image-ocr', { method: 'POST', body, signal: job.signal });
         job.signal.throwIfAborted();
@@ -464,12 +476,12 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     draftId = null; uploading = false;
     controller?.abort(); controller = null; chapters.length = 0; chapterIndex = pageIndex = 0;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = previewFile = null;
+    previewUrl = previewFile = null; layout.close();
     preview.removeAttribute('src');
   }
   function reset() {
     dispose();
-    listSaved([]);
+    listSaved([]); layout.reset();
     background.checked = reviewFirst.checked = false; $('#image-background-help').hidden = true;
     language.replaceChildren(); picker.value = folder.value = ''; numbered.checked = false; void show(false); render();
   }

@@ -2,6 +2,7 @@ import { $, api, element, message, toast } from './ui.js';
 import { ocrLanguage, selectedOCRLanguages, preferredOCRLanguages } from '../shared/ocr-languages.js';
 import { defaults } from './settings.js';
 import { androidApp } from './platform.js';
+import { ocrLayout } from './ocr-layout.js';
 import { interfaceLanguage } from './i18n.js';
 
 export function ocrLanguageName(code) {
@@ -22,11 +23,12 @@ export function ocrLanguageOptions(available, reading, bookLanguages = []) {
 
 export function pdfOCR({ changed, readingLanguages = () => defaults.readingLanguages }) {
   const dialog = $('#ocr-dialog'), form = $('#ocr-form'), languages = $('#ocr-languages'), submit = $('#ocr-submit');
+  const layout = ocrLayout($('#ocr-layout'), { pdf: true });
   let book, epoch = 0, poll, loaded = false, current;
   const active = (job) => ['queued', 'running', 'importing'].includes(job?.state);
   function render(job) {
     current = job;
-    submit.disabled = !loaded || active(job);
+    $('#ocr-layout').disabled = submit.disabled = !loaded || active(job);
     $('#ocr-result').hidden = job?.state !== 'ready';
     if (job?.state === 'ready') $('#ocr-result').href = `#read/${encodeURIComponent(job.book.id)}`;
     const recognized = job?.recognizedCharacters == null ? '' : ` · ${job.recognizedCharacters.toLocaleString()} new characters recognized`;
@@ -42,6 +44,7 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
       const result = await api(`/api/books/${encodeURIComponent(book.id)}/ocr`);
       if (version !== epoch) return;
       if (initial) {
+        layout.reset(result.job?.layout, book);
         const bookLanguages = [book.language, ...(book.languages || [])];
         const preferred = new Set(preferredOCRLanguages(result.languages, bookLanguages));
         const choices = ocrLanguageOptions(result.languages, readingLanguages(), bookLanguages);
@@ -60,7 +63,7 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
     const version = epoch;
     submit.disabled = true; message('#ocr-error');
     try {
-      const job = await api(`/api/books/${encodeURIComponent(book.id)}/ocr`, { method: 'POST', body: { languages: [...languages.selectedOptions].map((option) => option.value), rotate: form.elements.rotate.checked, mode: form.elements.mode.value } });
+      const job = await api(`/api/books/${encodeURIComponent(book.id)}/ocr`, { method: 'POST', body: { languages: [...languages.selectedOptions].map((option) => option.value), rotate: form.elements.rotate.checked, mode: form.elements.mode.value, layout: layout.value() } });
       if (version !== epoch) return;
       render(job);
       if (active(job) || job.state === 'ready') {
@@ -68,10 +71,10 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
       } else void load(version);
     } catch (error) { if (version === epoch) { message('#ocr-error', error.message); submit.disabled = false; } }
   });
-  const stop = () => { epoch++; clearTimeout(poll); };
+  const stop = () => { epoch++; clearTimeout(poll); layout.close(); };
   dialog.addEventListener('close', stop);
   $('#ocr-result').addEventListener('click', () => dialog.close());
-  return { dispose() { stop(); dialog.removeEventListener('close', stop); }, show(value) { book = value; epoch++; clearTimeout(poll); current = null; loaded = false;
+  return { dispose() { stop(); dialog.removeEventListener('close', stop); }, show(value) { layout.reset(); book = value; epoch++; clearTimeout(poll); current = null; loaded = false;
     $('#ocr-book-title').textContent = `Scan ${book.title}`; languages.replaceChildren(); form.elements.rotate.checked = true; form.elements.mode.value = 'redo';
     message('#ocr-error'); render(null); dialog.showModal(); void load(epoch, true); } };
 }

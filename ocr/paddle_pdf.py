@@ -74,7 +74,7 @@ def remove_hidden_text(page):
     stream.operations = operations; page.replace_contents(stream)
 
 
-def text_layer(width, height, pixels, results, vertical=False, diagnostics=None):
+def text_layer(width, height, pixels, results, vertical=False, diagnostics=None, remove_numbers=False):
     """Map detected polygons back to PDF points, including vertical Han columns."""
     pdfmetrics.registerFont(UnicodeCIDFont('STSong-Light'))
     pdfmetrics.registerFont(UnicodeCIDFont('HeiseiMin-W3'))
@@ -89,6 +89,14 @@ def text_layer(width, height, pixels, results, vertical=False, diagnostics=None)
         left, right = max(0, min(xs)), min(pixels[0], max(xs)); top, bottom = max(0, min(ys)), min(pixels[1], max(ys))
         if right <= left or bottom <= top: continue
         boxes.append((text, left * width / pixels[0], top * height / pixels[1], right * width / pixels[0], bottom * height / pixels[1]))
+    if remove_numbers:
+        def page_number(box):
+            text, _, top, _, bottom = box
+            center = (top + bottom) / 2
+            if .10 * height <= center <= .90 * height or not re.fullmatch(r'[-–—·•(\[]?\s*\d{1,5}\s*[-–—·•)\]]?', text):
+                return False
+            return not any(other is not box and other[2] <= center <= other[4] for other in boxes)
+        boxes = [box for box in boxes if not page_number(box)]
     if vertical: boxes.sort(key=lambda item: (-round(item[3] / 6), item[2]))
     if diagnostics is not None: diagnostics['recognizedCharacters'] += sum(len(item[0]) for item in boxes)
     for text, left, top, right, bottom in boxes:
@@ -137,13 +145,16 @@ def mask_digital_text(image, page):
     finally: text.close()
 
 
-def convert_pdf(source, output, languages, mode='redo', rotate=True, recognize=None, diagnostics=None, progress=None):
+def convert_pdf(source, output, languages, mode='redo', rotate=True, recognize=None, diagnostics=None, progress=None, layout=None):
     if mode not in {'redo', 'skip'} or not languages or any(code not in LANGUAGES for code in languages): raise ValueError('Choose supported PaddleOCR languages and an OCR mode.')
     source, output = Path(source), Path(output)
     with source.open('rb') as stream: header = stream.read(5)
     if source.stat().st_size > LIMIT or header != b'%PDF-': raise ValueError('Choose a PDF of at most 120 MiB.')
     reader = PdfReader(source)
     if reader.is_encrypted or not 0 < len(reader.pages) <= 2000: raise ValueError('Choose an unencrypted PDF with 1 to 2,000 pages.')
+    layout = layout or {}
+    single = set(layout.get('single', []))
+    if any(n > len(reader.pages) for n in single): raise ValueError('A single-page exception is outside the PDF.')
     writer = PdfWriter(); writer.append(reader)
     if reader.metadata: writer.add_metadata({key: str(value) for key, value in reader.metadata.items() if value is not None})
     for page in writer.pages:
@@ -172,21 +183,36 @@ def convert_pdf(source, output, languages, mode='redo', rotate=True, recognize=N
             try:
                 if retained_text: mask_digital_text(image, raster)
                 before = stats['recognizedCharacters']
-                if recognize is not None: result = recognize(image)
-                else:
-                    import numpy as np
-                    if engine is None:
-                        if progress: progress({'phase': 'preparing', 'complete': index, 'total': len(writer.pages)})
-                        engine = pipeline(languages)
-                        if progress: progress({'phase': 'scanning', 'complete': index, 'total': len(writer.pages)})
-                    prediction = next(iter(engine.predict(np.asarray(image)[:, :, ::-1].copy(), use_doc_orientation_classify=False,
-                        use_doc_unwarping=False, use_textline_orientation=rotate, text_det_limit_side_len=1280, text_det_limit_type='max')))
-                    result = prediction.json['res']
-                layer, count = text_layer(width, height, image.size, result, vertical=any(code.endswith('_vert') for code in languages), diagnostics=stats)
+                divider = None if index + 1 in single else layout.get('divider')
+                cut = round(image.width * divider / 100) if divider else 0
+                spans = [(0, cut), (cut, image.width)] if cut else [(0, image.width)]
+                if layout.get('rtl'): spans.reverse()
+                count = 0
+                for left, right in spans:
+                    part = image.crop((left, 0, right, image.height)) if cut else image
+                    try:
+                        if recognize is not None: result = recognize(part)
+                        else:
+                            import numpy as np
+                            if engine is None:
+                                if progress: progress({'phase': 'preparing', 'complete': index, 'total': len(writer.pages)})
+                                engine = pipeline(languages)
+                                if progress: progress({'phase': 'scanning', 'complete': index, 'total': len(writer.pages)})
+                            prediction = next(iter(engine.predict(np.asarray(part)[:, :, ::-1].copy(), use_doc_orientation_classify=False,
+                                use_doc_unwarping=False, use_textline_orientation=rotate, text_det_limit_side_len=1280, text_det_limit_type='max')))
+                            result = prediction.json['res']
+                        layer, regions = text_layer(width * part.width / image.width, height, part.size, result,
+                            vertical=any(code.endswith('_vert') for code in languages), diagnostics=stats,
+                            remove_numbers=layout.get('removePageNumbers', False))
+                        if regions:
+                            page.merge_translated_page(layer, float(page.cropbox.left) + width * left / image.width,
+                                float(page.cropbox.bottom), over=True)
+                        count += regions
+                    finally:
+                        if part is not image: part.close()
                 stats['scannedPages'] += 1
                 print(f'OCR page {index + 1}/{len(writer.pages)}: {count} regions, {stats["recognizedCharacters"] - before} new characters', flush=True)
                 if progress: progress({'phase': 'scanning', 'complete': index + 1, 'total': len(writer.pages)})
-                if count: page.merge_translated_page(layer, float(page.cropbox.left), float(page.cropbox.bottom), over=True)
             finally: image.close(); bitmap.close(); raster.close()
         writer.write(output)
         if output.stat().st_size > LIMIT: raise ValueError('The searchable PDF exceeds 120 MiB.')

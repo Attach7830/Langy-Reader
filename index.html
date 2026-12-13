@@ -860,6 +860,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
             <button type="button" id="image-import-all" class="button secondary small">Import all saved scans</button>
           </section>
           <label class="field">OCR language<select id="image-language"></select></label>
+          <fieldset id="image-layout" class="ocr-layout"></fieldset>
           <div id="image-background-options">
             <label class="checkbox-row"><input id="image-background" type="checkbox"> Run OCR in background</label>
             <div id="image-background-help" hidden>
@@ -1399,6 +1400,37 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     </form>
   </dialog>
 
+  <template id="ocr-layout-template">
+    <legend>Scan layout</legend>
+    <label class="checkbox-row"><input type="checkbox" data-layout-split> Two-page spreads</label>
+    <div data-layout-options hidden>
+      <p class="field-note">Move the divider to the fold. Each side is scanned separately, in reading order.</p>
+      <div data-layout-preview>
+        <div data-layout-pdf class="viewer pdf-viewer"></div>
+        <div data-layout-sample aria-hidden="true"></div>
+      </div>
+      <p class="field-note" data-layout-loading role="status" hidden></p>
+      <div class="ocr-divider-row">
+        <label><span>Divider</span> <output data-layout-percent>50%</output></label>
+        <input data-layout-divider type="range" min="10" max="90" step="1" value="50" aria-label="Divider">
+        <button type="button" class="button quiet small" data-layout-center>Center</button>
+      </div>
+      <div data-layout-nav>
+        <button type="button" class="button secondary" data-layout-prev aria-label="Previous page">←</button>
+        <label><span>Page</span> <input type="number" min="1" data-layout-page></label>
+        <span data-layout-total></span>
+        <button type="button" class="button secondary" data-layout-next aria-label="Next page">→</button>
+      </div>
+      <label class="checkbox-row" data-layout-current hidden><input type="checkbox" data-layout-except> Scan this page as a single page</label>
+      <label class="field">Single-page exceptions<input data-layout-single type="text" placeholder="1, 4–6, 21" maxlength="12000" autocomplete="off"></label>
+      <p class="field-note">Use the original scan numbers. These pages will be scanned at full width.</p>
+      <p class="form-error" data-layout-note role="alert" hidden></p>
+      <label class="checkbox-row"><input type="checkbox" data-layout-rtl> Read the right side first</label>
+    </div>
+    <label class="checkbox-row"><input type="checkbox" data-layout-numbers> Exclude printed page numbers</label>
+    <p class="field-note">Omit standalone numbers in the top and bottom margins from newly recognized text.</p>
+    <p class="field-note" data-layout-images-note hidden>Set options before adding images. Use Rescan to update an existing page.</p>
+  </template>
   <dialog class="modal" id="ocr-dialog" aria-labelledby="ocr-book-title">
     <form id="ocr-form">
       <header class="modal-header"><h2 id="ocr-book-title">Scan PDF with OCR</h2><button type="button" class="icon-button" data-close aria-label="Close OCR"><i data-lucide="x"></i></button></header>
@@ -1407,6 +1439,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <label class="field">Languages in this PDF <select id="ocr-languages" multiple required size="7" aria-describedby="ocr-language-note"></select></label>
         <p class="field-note" id="ocr-language-note">The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.</p>
         <label class="field">OCR mode <select name="mode"><option value="redo">Replace existing OCR</option><option value="skip">Only scan pages without text</option></select></label>
+        <fieldset id="ocr-layout" class="ocr-layout"></fieldset>
         <label class="checkbox-row"><input name="rotate" type="checkbox" checked> Correct text orientation</label>
         <p class="field-note">The OCR engine is selected in Settings → Devices. Built-in OCR corrects page rotation, with skew correction in “Only scan pages without text”; Chinese uses higher-accuracy models and 400 DPI. PaddleOCR corrects detected text-line orientation. Replace existing OCR scans mixed pages while retaining visible digital text; only scan pages without text skips pages with existing text. Use the matching simplified/traditional and horizontal/vertical Chinese model. Up to 120 MiB and 2,000 pages; the original upload is kept as a server-side backup.</p>
         <p id="ocr-progress" class="field-note" role="status" hidden></p>

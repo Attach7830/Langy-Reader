@@ -53,6 +53,35 @@ class PDFTests(unittest.TestCase):
                 self.assertEqual(result.metadata.title, 'Reading scan'); self.assertEqual(result.outline[0]['/Title'], 'First page'); self.assertEqual(source.read_bytes(), original)
                 self.assertEqual(self.pixels(output), before, 'a hidden text layer must not alter the visible page')
 
+    def test_spread_crop_order_full_width_exceptions_and_margin_filter(self):
+        with tempfile.TemporaryDirectory() as value:
+            folder = Path(value)
+            source, output = self.fixture(folder), folder / 'result.pdf'
+            writer = PdfWriter()
+            writer.append(PdfReader(source))
+            writer.append(PdfReader(source))
+            writer.write(source)
+            calls = []
+            def detect(image):
+                w, h = image.size
+                calls.append(w)
+                text = ['Right', 'Left', 'Full width'][len(calls) - 1]
+                def box(y):
+                    return [[.1*w, y*h], [.8*w, y*h], [.8*w, (y+.04)*h], [.1*w, (y+.04)*h]]
+                return {'rec_texts': ['12', text + ' 45', '1920', '— 69 —'], 'rec_scores': [.99]*4,
+                        'rec_polys': [box(y) for y in (.02, .35, .54, .93)]}
+            options = {'divider': 45, 'rtl': True, 'single': [2], 'removePageNumbers': True}
+            self.assertEqual(convert_pdf(source, output, ['eng'], recognize=detect, layout=options), (2, 2))
+            self.assertGreater(calls[0], calls[1])
+            self.assertEqual(calls[0] + calls[1], calls[2])
+            first, second = [page.extract_text() for page in PdfReader(output).pages]
+            self.assertLess(first.index('Right 45'), first.index('Left 45'))
+            self.assertIn('Full width 45', second)
+            self.assertEqual(first.count('1920'), 2)
+            self.assertNotIn('12', first + second)
+            self.assertNotIn('69', first + second)
+            self.assertEqual(self.pixels(output), self.pixels(source))
+
     def test_skip_retains_existing_text(self):
         with tempfile.TemporaryDirectory() as value:
             folder = Path(value); source = self.fixture(folder, hidden=True)
