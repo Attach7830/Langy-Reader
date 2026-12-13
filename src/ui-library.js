@@ -1,4 +1,4 @@
-import { importExtensions, importAccept, fileExtension, convertsToEPUB, conversionLimit } from '../shared/import-formats.js';
+import { importExtensions, importAccept, fileExtension, convertsToEPUB, conversionLimit, pendingImportStates } from '../shared/import-formats.js';
 import { $, api, bookFormatLabel, drawIcons, element, icon, message, toast } from './ui.js';
 import { languageName } from './settings.js';
 import { parseLanguage } from './languages.js';
@@ -13,6 +13,7 @@ import { bookVocabulary } from './ui-book-vocabulary.js';
 import { bookMetadataFields } from './book-metadata-fields.js';
 import { compareLibraryBooks } from '../shared/library-order.js';
 import { bookCover, bookCoverPicker } from './book-covers.js';
+import { bookFileBatch } from './book-file-batch.js';
 import { archiveBulk } from './archive-bulk.js';
 import { archiveTitleActions } from './archive-title-controls.js';
 import { imageBook } from './image-book.js';
@@ -68,6 +69,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const coverSearchUI=coverSearch(bookForm);
   const coverPicker = bookCoverPicker(bookForm, $('#book-cover-options'));
   const bulkImport = archiveBulk(bookForm);
+  const fileBatch = bookFileBatch(bookForm, detectMetadata);
   const ocr = pdfOCR({ changed: refresh, readingLanguages });
   const languagePicker = bookLanguagePicker(bookForm);
   const sharing = bookSharing(bookForm);
@@ -430,7 +432,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     clearTimeout(libraryTimer);
     if (snapshot.books.some((book) => ['queued', 'running'].includes(book.learning?.state)
       || ['queued', 'running'].includes(book.learning?.counting?.state)
-      || ['queued', 'running'].includes(book.learning?.reading?.state)) || archiveWorking(snapshot.archive?.job) || snapshot.archive?.jobs?.some((job) => job.titlePending) || snapshot.imports?.some((job)=>['queued','downloading','importing'].includes(job.state))) {
+      || ['queued', 'running'].includes(book.learning?.reading?.state)) || archiveWorking(snapshot.archive?.job) || snapshot.archive?.jobs?.some((job) => job.titlePending) || snapshot.imports?.some(job => pendingImportStates.has(job.state))) {
       libraryTimer = setTimeout(pollLibrary, archiveWorking(snapshot.archive?.job) || snapshot.archive?.jobs?.some((job) => job.titlePending) ? 1200 : 4500);
     } else if (snapshot.archive?.jobs?.some((job) => ['retry_wait', 'needs_action'].includes(job.state))) {
       libraryTimer = setTimeout(pollLibrary, 60_000);
@@ -744,10 +746,26 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     render();
   }
 
+  function uploadPicker(visible, single = false) {
+    $('#book-upload').hidden = !visible;
+    $('#book-folder-field').hidden = single || !('webkitdirectory' in $('#book-folder'));
+    $('#book-file').multiple = !single;
+    if (!selectedFile) $('#file-label').textContent = single ? 'Choose a book or document' : 'Choose one or more files';
+  }
+
+  function stageFiles(files, folder = false) {
+    if (bookPending || !files.length) return;
+    if (slowImport && files.length > 1) return message('#book-error', 'Drop one book at a time.');
+    if (!folder && files.length === 1) return stageFile(files[0]);
+    stageFile();
+    fileBatch.stage(files, snapshot.maxUpload);
+  }
+
   function stageFile(file) {
+    fileBatch.reset();
     metadataFields.start();
     selectedFile = file;
-    $('#file-label').textContent = selectedFile?.name || 'Choose a book or document';
+    $('#file-label').textContent = selectedFile?.name || (slowImport ? 'Choose a book or document' : 'Choose one or more files');
     if (!file) return message('#book-error');
     if (slowImport && !['epub','pdf'].includes(fileExtension(file.name))) { selectedFile=undefined; return message('#book-error','Choose the EPUB or PDF from the slow download. Documents can be converted with Upload file instead.'); }
     if (!importExtensions.includes(fileExtension(file.name))) {
@@ -783,7 +801,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     $('#book-submit').textContent = isEdit ? 'Save book' : 'Import book';
     $('#book-submit').disabled = false;
     $('#remove-book').hidden = !isEdit;
-    $('#file-field').hidden = isEdit;
+    uploadPicker(!isEdit);
     $('#kavita-import-source').hidden = isEdit;
     $('#import-source-field').hidden = isEdit;
     $('#book-auto-audio').hidden = isEdit || snapshot.demo;
@@ -859,7 +877,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   function showSlowImport(job) {
     slowImport = job;
     $('#archive-slow-download').hidden = false;
-    $('#file-field').hidden = false;
+    uploadPicker(true, true);
     $('#archive-slow-page').href = job.bookUrl;
     $('#archive-slow-notice').textContent = job.error || job.notice;
     $('#book-submit').textContent = 'Import slow download';
@@ -912,11 +930,12 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   $('#book-source').addEventListener('change', (event) => {
     const archive = $('#book-source').value === 'anna', web = $('#book-source').value === 'web';
     metadataFields.cancel();
+    fileBatch.reset();
     const imageImport = $('#book-source').value === 'images';
     void images.show(imageImport, event.detail?.reviewId);
     $('#kavita-import-source').hidden = imageImport;
     $('#book-language-note').hidden = imageImport;
-    $('#file-field').hidden = archive || web || imageImport; $('#web-book-fields').hidden = !web; $('#book-web-url').disabled=!web;
+    uploadPicker(!archive && !web && !imageImport); $('#web-book-fields').hidden = !web; $('#book-web-url').disabled=!web;
     $('#archive-book-fields').hidden = !archive;
     slowImport = null; $('#archive-slow-download').hidden = true; bookForm.elements.archiveSlowURL.value = '';
     bookForm.elements.archiveReference.readOnly = false;
@@ -946,7 +965,12 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   $('#book-categories').addEventListener('change', showFolderLanguage);
   bookForm.elements.autoAudiobook.addEventListener('change', () => { bookForm.elements.audiobookDelayMinutes.disabled = !bookForm.elements.autoAudiobook.checked; });
   $('#book-file').accept=importAccept;
-  $('#book-file').addEventListener('change', (event) => stageFile(event.target.files[0]));
+  for (const picker of [$('#book-file'), $('#book-folder')]) {
+    picker.addEventListener('change', () => {
+      stageFiles(picker.files, picker.id === 'book-folder');
+      picker.value = '';
+    });
+  }
   bookForm.elements.coverUrl.addEventListener('input', () => { if (bookForm.elements.coverUrl.value.trim()) { bookForm.elements.coverStyle.value = 'auto'; coverPicker.refresh(); } });
   bookForm.elements.series.addEventListener('input', () => { bookForm.elements.seriesIndex.disabled = !bookForm.elements.series.value.trim(); });
   const pendingCovers = new Map();
@@ -980,8 +1004,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   $('#file-field').addEventListener('drop', (event) => {
     event.preventDefault();
     event.currentTarget.classList.remove('dragging');
-    if (event.dataTransfer.files.length !== 1) return message('#book-error', 'Drop one book at a time.');
-    stageFile(event.dataTransfer.files[0]);
+    stageFiles(event.dataTransfer.files);
   });
 
   function refreshAfterBookChange() {
@@ -995,8 +1018,35 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     event.preventDefault();
     if (bookPending || pendingCovers.has(editingBook?.id)) return;
     const submittedBook = editingBook, submittedFile = selectedFile, submittedSource = $('#book-source').value, submittedVisit = bookVisit;
+    if (fileBatch.active()) {
+      const details = new FormData();
+      const fields = bookForm.elements;
+      details.set('categoryId', fields.categoryId.value);
+      const language = parseLanguage(fields.language.value.trim());
+      if (fields.language.value.trim() && !language) return message('#book-error', 'Choose a language or enter a valid language code.');
+      if (language) details.set('language', language);
+      if (fields.autoAudiobook.checked) {
+        details.set('autoAudiobook', 'true');
+        details.set('audiobookDelayMinutes', fields.audiobookDelayMinutes.value);
+      }
+      bookPending = true;
+      message('#book-error');
+      try {
+        sharing.apply(details, false);
+        const { complete, summary } = await fileBatch.upload(details, snapshot.imports);
+        if (disposed || !bookDialog.open) return;
+        if (complete) { bookDialog.close(); toast(summary); }
+        else $('#book-batch-result').scrollIntoView?.({ block: 'nearest' });
+        await refreshAfterBookChange();
+      } catch (error) {
+        message(bookDialog.open ? '#book-error' : '#library-error', error.message);
+      } finally {
+        if (submittedVisit === bookVisit) bookPending = false;
+      }
+      return;
+    }
     await metadataFields.ready();
-    if (bookPending || !bookDialog.open || submittedVisit !== bookVisit || submittedBook !== editingBook || submittedFile !== selectedFile || submittedSource !== $('#book-source').value) return;
+    if (bookPending || !bookDialog.open || submittedVisit !== bookVisit || submittedBook !== editingBook || submittedFile !== selectedFile || fileBatch.active() || submittedSource !== $('#book-source').value) return;
     const data = new FormData(bookForm);
     if (!String(data.get('coverUrl') || '').trim()) data.delete('coverUrl');
     if (!editingBook) data.set('autoAudiobook', String(bookForm.elements.autoAudiobook.checked));
@@ -1128,9 +1178,9 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
 
   bookDialog.addEventListener('close',()=>coverSearchUI.reset());
   bookDialog.addEventListener('cancel', (event) => { if (bookPending && $('#book-source').value !== 'anna') event.preventDefault(); });
-  bookDialog.addEventListener('close', () => { metadataFields.cancel(); if (!bookDialog.open) images.reset(); });
+  bookDialog.addEventListener('close', () => { metadataFields.cancel(); if (!bookDialog.open) { images.reset(); fileBatch.reset(); } });
   bookDialog.addEventListener('close', () => { if (!bookDialog.open) sharing.cancel(); });
   categoryDialog.addEventListener('cancel', (event) => { if (categoryPending) event.preventDefault(); });
 
-  return { refresh, render, editableTiming, showAudioTiming, dispose() { disposed = true; selection.dispose(); images.dispose(); sharing.cancel(); for (const controller of pendingCovers.values()) controller.abort(); pendingCovers.clear(); learningVisit++; unwatchApp(); surface.removeEventListener('langy-library-changed', libraryChanged); surface.removeEventListener('langy-audio-updated', libraryChanged); surface.removeEventListener('langy-open-process', openProcess); surface.removeEventListener('langy-packs-changed', refreshDownloaded); surface.removeEventListener('langy-offline-account', refreshDownloaded); offline.dispose(); ocr.dispose(); clearTimeout(downloadExpiry); clearTimeout(libraryTimer); clearTimeout(learningTimer); clearInterval(storageTimer); }, get state() { return snapshot; } };
+  return { refresh, render, editableTiming, showAudioTiming, dispose() { disposed = true; fileBatch.dispose(); selection.dispose(); images.dispose(); sharing.cancel(); for (const controller of pendingCovers.values()) controller.abort(); pendingCovers.clear(); learningVisit++; unwatchApp(); surface.removeEventListener('langy-library-changed', libraryChanged); surface.removeEventListener('langy-audio-updated', libraryChanged); surface.removeEventListener('langy-open-process', openProcess); surface.removeEventListener('langy-packs-changed', refreshDownloaded); surface.removeEventListener('langy-offline-account', refreshDownloaded); offline.dispose(); ocr.dispose(); clearTimeout(downloadExpiry); clearTimeout(libraryTimer); clearTimeout(learningTimer); clearInterval(storageTimer); }, get state() { return snapshot; } };
 }

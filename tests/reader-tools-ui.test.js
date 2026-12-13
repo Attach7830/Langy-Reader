@@ -894,3 +894,99 @@ test('bulk selection follows filters, supports ranges, and shares owned titles w
   assert.equal(get('#bulk-action option[value="analyze"]'), null);
   assert.equal(get('#bulk-action option[value="move"]'), null);
 });
+
+test('folder imports filter files, send separate book details and retry only failed uploads', async (t) => {
+  const dom = await browser(t), uploads = [], $ = selector => document.querySelector(selector);
+  let queueChecks = 0;
+  const ui = libraryScreen({ progress: {}, onRemove() {}, async detectMetadata(file) {
+    return file.name === 'retry.pdf' ? { title: 'PDF title', author: 'PDF author', language: 'pt' } : {};
+  } });
+  t.after(() => ui.dispose());
+  globalThis.fetch = async (path, { body }) => {
+    if (path === '/api/library') return Response.json({ books: [], categories: [{ id: 'folder', name: 'My books' }],
+      imports: Array.from({ length: 10 }, () => ({ state: 'converting' })), maxUpload: 120 * 1024 ** 2, demo: false, sharingAvailable: true, storage: { available: false } });
+    if (path === '/api/imports/web') {
+      queueChecks++;
+      return Response.json({ jobs: [{ state: 'ready' }] });
+    }
+    const name = body.get('file').name;
+    uploads.push({ path, name, body });
+    if (name === 'retry.pdf' && uploads.length === 2) return Response.json({ error: 'Temporary failure' }, { status: 500 });
+    return Response.json({ id: name });
+  };
+  await ui.refresh();
+  $('#import-book').click();
+  const form = $('#book-form'), folder = $('#book-folder');
+  assert.ok($('#book-file').multiple && folder.hasAttribute('webkitdirectory'));
+  form.elements.title.value = 'Single book';
+  form.elements.coverUrl.value = 'invalid URL';
+  form.elements.categoryId.value = 'folder';
+  $('#book-sharing-mode').value = 'everyone';
+  form.elements.autoAudiobook.click();
+  const files = ['first.EPUB', 'sub/retry.pdf', 'sub/文.md', 'unchecked.rtf', 'other.png', '.hidden/file.pdf', 'empty.pdf', 'large.docx'].map(path => {
+    const file = new dom.window.File([path], path.split('/').at(-1));
+    Object.defineProperty(file, 'webkitRelativePath', { value: 'books/' + path });
+    if (path.startsWith('empty')) Object.defineProperty(file, 'size', { value: 0 });
+    if (path.startsWith('large')) Object.defineProperty(file, 'size', { value: 31 * 1024 ** 2 });
+    return file;
+  });
+  Object.defineProperty(folder, 'files', { value: files });
+  folder.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(form.checkValidity(), true);
+  assert.equal($('#book-batch-count').textContent, 'Selected: 4 / 4');
+  assert.match($('#book-batch-skipped').textContent, /hidden: 2 · Too large: 1 · Empty files: 1/);
+  assert.equal(uploads.length, 0);
+  $('#book-batch-list label:last-child input').click();
+  $('#book-submit').click();
+  await until(() => $('#book-batch-result').textContent.includes('Failed: 1'));
+  assert.equal(queueChecks, 1, 'check for a free conversion slot before submitting the document');
+  assert.deepEqual(uploads.map(({ path, name }) => [path, name]), [
+    ['/api/books', 'first.EPUB'], ['/api/books', 'retry.pdf'], ['/api/imports/convert', '文.md'],
+  ]);
+  for (const { body } of uploads) {
+    assert.equal(body.getAll('file').length, 1);
+    assert.equal(body.has('coverUrl') || body.has('series'), false);
+    const metadata = ['title', 'author', 'language'].map(key => body.get(key));
+    assert.deepEqual(metadata, body.get('file').name === 'retry.pdf' ? ['PDF title', 'PDF author', 'pt'] : [null, null, null]);
+    assert.equal(body.get('categoryId'), 'folder');
+    assert.equal(body.get('autoAudiobook'), 'true');
+    assert.equal(body.get('shared'), 'true');
+  }
+  assert.match($('#book-batch-list').textContent, /Temporary failure/);
+  assert.equal($('#book-batch-count').textContent, 'Selected: 1 / 2');
+  $('#book-submit').click();
+  await until(() => !$('#book-dialog').open);
+  assert.deepEqual(uploads.map(item => item.name), ['first.EPUB', 'retry.pdf', '文.md', 'retry.pdf']);
+  $('#import-book').click();
+  assert.ok($('#book-batch').hidden);
+  assert.equal(form.elements.title.matches(':disabled'), false);
+});
+
+test('multiple files upload one at a time, support stopping and resume without duplicates', async (t) => {
+  const dom = await browser(t), uploads = [], $ = selector => document.querySelector(selector);
+  let finish;
+  const ui = libraryScreen({ progress: {}, onRemove() {} });
+  t.after(() => ui.dispose());
+  globalThis.fetch = async (path, { body }) => {
+    if (path === '/api/library') return Response.json({ books: [], categories: [], maxUpload: 1000000, demo: false, storage: { available: false } });
+    uploads.push(body.get('file').name);
+    if (uploads.length === 1) await new Promise(resolve => { finish = resolve; });
+    return Response.json({ ok: true });
+  };
+  await ui.refresh();
+  $('#import-book').click();
+  const picker = $('#book-file');
+  Object.defineProperty(picker, 'files', { value: ['1.pdf', '2.pdf'].map(name => new dom.window.File(['pdf'], name)) });
+  picker.dispatchEvent(new dom.window.Event('change'));
+  $('#book-submit').click();
+  $('#book-submit').click();
+  await until(() => finish);
+  assert.deepEqual(uploads, ['1.pdf']);
+  $('#book-batch-progress button').click();
+  finish();
+  await until(() => $('#book-batch-result').textContent.includes('Upload stopped'));
+  assert.deepEqual(uploads, ['1.pdf']);
+  $('#book-submit').click();
+  await until(() => !$('#book-dialog').open);
+  assert.deepEqual(uploads, ['1.pdf', '2.pdf']);
+});

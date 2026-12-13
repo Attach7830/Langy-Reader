@@ -4,3 +4,5 @@ export const importExtensions = ['epub', 'pdf', ...Object.keys(conversionFormats
 export const fileExtension = (name = '') => String(name).split('.').at(-1).toLowerCase();
 export const convertsToEPUB = (name) => Object.hasOwn(conversionFormats, fileExtension(name));
 export const importAccept = importExtensions.map((value) => '.' + value).join(',');
+export const importQueueLimit = 10;
+export const pendingImportStates = new Set(['queued', 'downloading', 'converting', 'importing']);

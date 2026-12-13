@@ -10,6 +10,10 @@ Import or edit a book to set its **Series** and optional **Book number** (fracti
 
 EPUB and PDF open directly, up to the existing 120 MiB self-hosted limit. **TXT (UTF-8), Markdown, HTML/XHTML, DOCX, ODT, RTF and FB2** can be uploaded for background conversion to EPUB, up to **30 MiB** (20 MiB in the public demo). Conversion preserves text, headings and supported embedded raster images; complex layouts can change. External/local linked images, active content and source-provided converter options are removed. PDF stays PDF; use OCR for scanned PDFs. MOBI, AZW/KFX, DRM, spreadsheets, presentations and image archives are not offered as automatic conversions. Only upload documents you are entitled to use.
 
+In **Import book**, select multiple files, drop them onto the file picker, or use **Choose folder** where supported. Subfolders are included. Review the checklist, choose a destination category, and select **Import selected**. Each checked file becomes a separate book in that category. Leave the language blank for per-book detection unless the category sets a language. Sharing and audiobook settings apply to the entire selection.
+
+Keep Langy open while it uploads one file at a time. **Stop after this file** leaves the remaining files selected. Failed uploads stay in the list for retry. Follow background document conversions in **Process queue**.
+
 On a self-hosted server, choose **Import book → Images to EPUB (OCR)**. Set the OCR language and use **Choose story folder** or select JPEG, PNG or WebP files with **Add images**. The folder name fills in the book title if you left it blank.
 
 - **Chapter folders** group all the images in each subfolder into a single chapter named after that subfolder. For example, `Story/Chapter 2/1.png` and `Story/Chapter 2/2.png` become two pages in Chapter 2.

@@ -1,6 +1,22 @@
 // Interface text only. Book content, generated explanations and dictionary
 // meanings keep their independently selected languages.
 const phrases = [
+  ['Waiting for space in the conversion queue…', 'Esperando espacio en la cola de conversiones…', 'Aguardando espaço na fila de conversões…', '正在等待转换队列空位…'],
+  ['Upload files or folder', 'Subir archivos o carpeta', 'Enviar arquivos ou pasta', '上传文件或文件夹'],
+  ['Choose one or more files', 'Elegir uno o varios archivos', 'Escolher um ou mais arquivos', '选择一个或多个文件'],
+  ['Choose folder', 'Elegir carpeta', 'Escolher pasta', '选择文件夹'],
+  ['Includes subfolders', 'Incluye subcarpetas', 'Inclui subpastas', '包括子文件夹'],
+  ['Import selected', 'Importar selección', 'Importar seleção', '导入所选文件'],
+  ['Unsupported or hidden', 'No compatibles u ocultos', 'Incompatíveis ou ocultos', '不支持或已隐藏'],
+  ['Too large', 'Demasiado grandes', 'Grandes demais', '文件过大'],
+  ['Empty files', 'Archivos vacíos', 'Arquivos vazios', '空文件'],
+  ['Each file becomes a separate book. Settings below apply to all selected books. Leave the language blank for automatic detection.', 'Cada archivo se importa como un libro independiente. Los ajustes se aplican a todos los libros seleccionados. Deja el idioma en blanco para detectarlo automáticamente.', 'Cada arquivo vira um livro separado. As configurações abaixo valem para todos os livros selecionados. Deixe o idioma em branco para detectá-lo automaticamente.', '每个文件将作为一本独立的书导入。以下设置适用于所有选中的书籍。将语言留空即可自动检测。'],
+  ['Stop after this file', 'Detener después de este archivo', 'Parar após este arquivo', '此文件完成后停止'],
+  ['Uploading', 'Subiendo', 'Enviando', '正在上传'],
+  ['Imported', 'Importados', 'Importados', '已导入'],
+  ['Conversions queued', 'Conversiones en cola', 'Conversões na fila', '转换已排队'],
+  ['Failed', 'Fallidos', 'Falhas', '失败'],
+  ['Upload stopped', 'Subida detenida', 'Envio interrompido', '上传已停止'],
   ['Update preview', 'Actualizar vista previa', 'Atualizar prévia', '更新预览'],
   ['Updating preview…', 'Actualizando vista previa…', 'Atualizando prévia…', '正在更新预览…'],
   ['This saved preview covers reading since January 1. Langy saves the final review on January 1 of next year.', 'Esta vista previa guardada incluye las lecturas desde el 1 de enero. Langy guardará el resumen definitivo el 1 de enero del año que viene.', 'Esta prévia salva inclui as leituras desde 1º de janeiro. O Langy salvará a retrospectiva final em 1º de janeiro do próximo ano.', '此预览包含从1月1日开始的阅读情况。Langy 将于明年1月1日保存最终回顾。'],

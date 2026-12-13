@@ -1,9 +1,9 @@
 import { processTasks } from './process-tasks.js';
 import { filenameTitle } from '../shared/book-metadata.js';
 
-const defaultDetect = async (file, options) => (await import('./book-metadata.js')).detectBookMetadata(file, options);
+export const detectFileMetadata = async (file, options) => (await import('./book-metadata.js')).detectBookMetadata(file, options);
 
-export function bookMetadataFields({ form, status, detect = defaultDetect, active = () => true, timeoutMs = 20000 }) {
+export function bookMetadataFields({ form, status, detect = detectFileMetadata, active = () => true, timeoutMs = 20000 }) {
   const names = ['title', 'author', 'language'], manual = new Set();
   let revision = 0, controller, pending = Promise.resolve(), automatic = {};
   const say = (text = '') => { status.textContent = text; status.hidden = !text; };

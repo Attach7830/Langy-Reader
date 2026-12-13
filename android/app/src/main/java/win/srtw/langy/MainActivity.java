@@ -3,6 +3,7 @@ package win.srtw.langy;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -41,6 +42,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.UUID;
 import javax.crypto.Cipher;
@@ -129,7 +131,14 @@ public class MainActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (upload != null) upload.onReceiveValue(null);
                 upload = callback;
-                try { startActivityForResult(params.createIntent(), 20); return true; }
+                try {
+                    Intent picker = params.createIntent();
+                    if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    }
+                    startActivityForResult(picker, 20);
+                    return true;
+                }
                 catch (Exception error) { upload = null; return false; }
             }
             @Override public void onShowCustomView(View view, CustomViewCallback callback) {
@@ -288,7 +297,20 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == 20 && upload != null) { upload.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); upload = null; }
+        if (request != 20 || upload == null) return;
+        ValueCallback<Uri[]> callback = upload;
+        upload = null;
+        ClipData selection = result == RESULT_OK && data != null ? data.getClipData() : null;
+        if (selection == null) {
+            callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            return;
+        }
+        ArrayList<Uri> files = new ArrayList<>();
+        for (int i = 0; i < selection.getItemCount(); i++) {
+            Uri uri = selection.getItemAt(i).getUri();
+            if (uri != null && "content".equals(uri.getScheme())) files.add(uri);
+        }
+        callback.onReceiveValue(files.isEmpty() ? null : files.toArray(new Uri[0]));
     }
     @Override public void onBackPressed() { if (custom != null) web.getWebChromeClient().onHideCustomView(); else if (readerFullscreen) { openReaderControl("fullscreen"); setReaderFullscreen(false); } else if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
     @Override protected void onDestroy() {

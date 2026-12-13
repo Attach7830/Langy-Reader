@@ -9,10 +9,8 @@ import { maxUpload, RequestError } from './books.js';
 import { importNarrationOptions } from './import-narration.js';
 import { publicDownload, downloadURL } from './public-download.js';
 import { bookConverter } from './book-conversion.js';
-import { conversionLimit, convertsToEPUB } from '../shared/import-formats.js';
+import { conversionLimit, convertsToEPUB, importQueueLimit, pendingImportStates as pending } from '../shared/import-formats.js';
 import { consumeProcesses, PROCESS_YIELD, watchProcessPriority } from './process-scheduler.js';
-
-const pending = new Set(['queued','downloading','converting','importing']);
 
 export async function openBookImports(dir,{library,demo=false,request=publicDownload,autoStart=true,onImport=()=>{},visitorForOwner=(id)=>({id}),activeOwner=()=>true,convert=bookConverter(),connector=null,reserveStorage=async()=>()=>{},scheduler}) {
   const db=new DatabaseSync(join(dir,'book-imports.sqlite'));
@@ -76,7 +74,7 @@ export async function openBookImports(dir,{library,demo=false,request=publicDown
   }
   function validate(visitor){
     if(!activeOwner(visitor?.id||''))throw new RequestError(403,'This account is no longer active.');
-    if([...jobs.values()].filter((job)=>owned(job,visitor)&&pending.has(job.state)).length>=10)throw new RequestError(409,'Ten book imports are already queued for this account.');
+    if([...jobs.values()].filter((job)=>owned(job,visitor)&&pending.has(job.state)).length>=importQueueLimit)throw new RequestError(409,'Ten book imports are already queued for this account.');
     if([...jobs.values()].filter((job)=>pending.has(job.state)).length>=40)throw new RequestError(503,'The import queue is full. Try again after a book finishes.');
   }
   function detailsFor(body,visitor){
