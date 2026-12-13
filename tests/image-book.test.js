@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 import JSZip from 'jszip';
 import { imageBook } from '../src/image-book.js';
 
-test('individual image scans retain edits, support reordering and produce one text EPUB', async (t) => {
+async function setup(t, results) {
   const dom = new JSDOM(await readFile(new URL('../index.html', import.meta.url), 'utf8'));
   const { document, Event, File, Blob } = dom.window;
   const globals = { document, Option: dom.window.Option, FormData: dom.window.FormData,
@@ -19,14 +19,14 @@ test('individual image scans retain edits, support reordering and produce one te
   t.mock.method(URL, 'createObjectURL', () => 'blob:preview');
   t.mock.method(dom.window.HTMLCanvasElement.prototype, 'getContext', () => ({ fillRect() {}, drawImage() {} }));
   t.mock.method(dom.window.HTMLCanvasElement.prototype, 'toBlob', (resolve) => resolve(new Blob(['page'], { type: 'image/jpeg' })));
-  const results = ['Una historia', '', 'Otra página', 'Borrar'];
   t.mock.method(globalThis, 'fetch', async (path, { body }) => {
     assert.equal(path, '/api/imports/image-ocr');
     if (!body) return Response.json({ languages: ['eng', 'spa'] });
     assert.equal(body.get('language'), 'spa');
     assert.equal(body.getAll('image').length, 1);
     assert.equal(body.get('image').type, 'image/jpeg');
-    return Response.json({ text: results.shift() });
+    const item = await results.shift();
+    return item instanceof Response ? item : Response.json({ text: item });
   });
   const form = document.querySelector('#book-form'), ui = imageBook(form, () => ['es']);
   const file = document.querySelector('#image-file'), editor = document.querySelector('#image-text');
@@ -37,6 +37,30 @@ test('individual image scans retain edits, support reordering and produce one te
     await new Promise(setImmediate);
   };
   await ui.show(true);
+  const field = selector => document.querySelector(selector);
+  const change = (selector, value, event = 'input') => {
+    field(selector).value = value;
+    field(selector).dispatchEvent(new Event(event));
+  };
+  const upload = async paths => {
+    const input = field('#image-folder');
+    const files = paths.map(path => {
+      const file = new File(['image'], path.split('/').at(-1));
+      Object.defineProperty(file, 'webkitRelativePath', { value: path });
+      return file;
+    });
+    Object.defineProperty(input, 'files', { configurable: true, value: files });
+    input.dispatchEvent(new Event('change'));
+    await new Promise(setImmediate);
+  };
+  return { form, ui, add, click, editor, Event, upload, field, change,
+    select: i => change('#image-pages', String(i), 'change'),
+    zip: async () => JSZip.loadAsync(await (await ui.epub()).arrayBuffer()) };
+}
+
+test('individual image scans retain edits, support reordering and produce one text EPUB', async (t) => {
+  const results = ['Una historia', '', 'Otra página', 'Borrar'];
+  const { ui, add, click, editor, Event } = await setup(t, results);
   await add('Historia.png');
   assert.equal(editor.value, 'Una historia');
   editor.value = 'Primera <página> & más.'; editor.dispatchEvent(new Event('input'));
@@ -56,4 +80,90 @@ test('individual image scans retain edits, support reordering and produce one te
   assert.deepEqual(results, []);
   ui.reset();
   await assert.rejects(ui.epub(), /Add a page/u);
+});
+
+test('story folders group and sort pages, preserve edits and export matching headings and navigation', async t => {
+  const { field, form, upload, select, editor, change, click, zip, ui } = await setup(t, ['Dos', 'Diez', 'Final', 'Revisado']);
+  await upload(['Cuentos/Capítulo 10/1.png', 'Cuentos/Capítulo 2/10.JPG', 'Cuentos/Capítulo 2/2.webp',
+    'Cuentos/Capítulo 2/notes.txt', 'Cuentos/.hidden.png', 'Cuentos/__MACOSX/cache.png']);
+  const title = field('#image-chapter-title');
+  assert.equal(form.elements.title.value, 'Cuentos');
+  assert.equal(field('#image-pages').options.length, 3);
+  assert.match(field('#image-pages').options[0].text, /2.webp/u);
+  assert.equal(title.value, 'Capítulo 2');
+  change('#image-chapter-title', 'Dos & <tres>');
+  select(1);
+  assert.equal(title.value, 'Dos & <tres>');
+  assert.equal(editor.value, 'Diez');
+  change('#image-text', '');
+  click('#image-rescan'); await new Promise(setImmediate);
+  assert.equal(title.value, 'Dos & <tres>');
+  click('#image-earlier');
+  let epub = await zip();
+  assert.equal(epub.file('EPUB/page-3.xhtml'), null);
+  assert.match(await epub.file('EPUB/page-1.xhtml').async('string'), /<h1[^>]*>Dos &amp; &lt;tres&gt;<\/h1>.*Revisado.*Dos/u);
+  assert.match(await epub.file('EPUB/nav.xhtml').async('string'), />Dos &amp; &lt;tres&gt;<.*>Capítulo 10</u);
+  click('#image-chapter-later');
+  epub = await zip();
+  assert.match(await epub.file('EPUB/page-1.xhtml').async('string'), /Final/u);
+  assert.match(await epub.file('EPUB/page-2.xhtml').async('string'), /Revisado.*Dos/u);
+  change('#image-chapter-title', '   ');
+  await assert.rejects(ui.epub(), /chapter title/u);
+});
+
+test('flat folders use file stems and can switch to ascending chapter names without losing custom titles', async t => {
+  const { field, form, upload, select, editor, change, click, zip, ui } = await setup(t, ['Uno','Dos','Tres']);
+  form.elements.title.value = 'Custom book';
+  await upload(['Book/Story.10.png','Book/Story.2.jpeg','Book/Story.1.png']);
+  const title = field('#image-chapter-title');
+  assert.equal(form.elements.title.value, 'Custom book');
+  assert.equal(title.value, 'Story.1');
+  select(2);
+  assert.equal(title.value, 'Story.10');
+  change('#image-chapter-title','Final');
+  click('#image-numbered');
+  assert.equal(title.value, '3');
+  click('#image-earlier');
+  assert.equal(title.value, '2');
+  assert.equal(editor.value, 'Tres');
+  select(0); click('#image-remove');
+  assert.equal(title.value, '1');
+  const epub = await zip();
+  assert.match(await epub.file('EPUB/nav.xhtml').async('string'), /page-1.xhtml">1<.*page-2.xhtml">2</u);
+  assert.match(await epub.file('EPUB/page-1.xhtml').async('string'), /<h1[^>]*>1<\/h1>.*Tres/u);
+  click('#image-numbered'); assert.equal(title.value, 'Final');
+  ui.reset();
+  assert.equal(field('#image-numbered').checked, false);
+});
+
+test('paused folder scans retain completed work, resume pending pages and flag failures', async t => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const { upload, click, ui, field, editor, change, zip } = await setup(t, ['Finished', pending, '', 'Last']);
+  await upload(['Root/1.png', 'Root/2.png', 'Root/3.png']);
+  click('#image-pause'); release('Interrupted'); await new Promise(setImmediate);
+  await assert.rejects(ui.epub(), /Resume scanning/u);
+  assert.equal(editor.value, 'Finished');
+  click('#image-pause'); await new Promise(setImmediate);
+  assert.equal(field('#image-pages').selectedIndex, 1);
+  await assert.rejects(ui.epub(), /Page 2 has no text/u);
+  change('#image-text','Corrected');
+  const epub = await zip();
+  assert.match(await epub.file('EPUB/page-1.xhtml').async('string'), /Finished/u);
+  assert.match(await epub.file('EPUB/page-2.xhtml').async('string'), /Corrected/u);
+  assert.match(await epub.file('EPUB/page-3.xhtml').async('string'), /Last/u);
+});
+
+test('a busy OCR service pauses the folder before any more images are sent', async t => {
+  const results = [Response.json({error:'Busy'}, {status:409}), 'Introduction\nFirst paragraph', 'Last paragraph'];
+  const { upload, click, ui, field, zip, change } = await setup(t, results);
+  await upload(['Story/1.png','Story/2.png']);
+  assert.equal(results.length, 2);
+  assert.equal(field('#image-error').textContent, 'Busy');
+  await assert.rejects(ui.epub(), /Resume scanning/u);
+  click('#image-pause'); await new Promise(setImmediate);
+  change('#image-chapter-title', 'Introduction');
+  const page = await (await zip()).file('EPUB/page-1.xhtml').async('string');
+  assert.equal(page.match(/Introduction/gu).length, 2, 'title and heading without duplicate body text');
+  assert.match(page, /First paragraph/u);
 });

@@ -821,15 +821,31 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         </label>
         <section id="image-book" class="form-stack" hidden>
           <label class="field">OCR language<select id="image-language"></select></label>
-          <label class="file-field">
-            <strong>Add a page image</strong><small>JPEG · PNG · WebP</small>
-            <input id="image-file" type="file" accept="image/jpeg,image/png,image/webp">
-          </label>
-          <p class="field-note">Add one image at a time. Review the text before importing or downloading your EPUB. Closing this dialog discards the draft.</p>
+          <div class="form-grid">
+            <label class="file-field">
+              <strong>Add images</strong><small>JPEG · PNG · WebP</small>
+              <input id="image-file" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+            </label>
+            <label class="file-field" id="image-folder-field">
+              <strong>Choose story folder</strong><small>Images or chapter folders</small>
+              <input id="image-folder" type="file" accept="image/jpeg,image/png,image/webp" webkitdirectory multiple>
+            </label>
+          </div>
+          <label class="checkbox-row"><input type="checkbox" id="image-numbered"> Use numbers as chapter titles (1, 2, 3…)</label>
+          <p class="field-note">Each subfolder becomes a chapter. Loose images use their filenames as chapter titles. Keep this dialog open until you import or download the EPUB.</p>
+          <div class="button-row" id="image-batch" hidden>
+            <progress id="image-progress" aria-labelledby="image-status"></progress>
+            <button type="button" id="image-pause" class="button secondary small">Pause</button>
+          </div>
           <p id="image-status" role="status" class="field-note" hidden></p>
           <p id="image-error" role="alert" class="form-error" hidden></p>
           <div id="image-review" class="form-stack" hidden>
             <label class="field">Page order<select id="image-pages" data-user-content></select></label>
+            <label class="field">Chapter title<input id="image-chapter-title" type="text" maxlength="250" autocomplete="off" data-user-content></label>
+            <div class="pdf-text-actions" id="image-chapter-actions" hidden>
+              <button type="button" id="image-chapter-earlier" class="button secondary small">Move chapter earlier</button>
+              <button type="button" id="image-chapter-later" class="button secondary small">Move chapter later</button>
+            </div>
             <div class="pdf-text-actions">
               <button type="button" id="image-earlier" class="button secondary small">Move earlier</button>
               <button type="button" id="image-later" class="button secondary small">Move later</button>

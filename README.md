@@ -10,7 +10,14 @@ Import or edit a book to set its **Series** and optional **Book number** (fracti
 
 EPUB and PDF open directly, up to the existing 120 MiB self-hosted limit. **TXT (UTF-8), Markdown, HTML/XHTML, DOCX, ODT, RTF and FB2** can be uploaded for background conversion to EPUB, up to **30 MiB** (20 MiB in the public demo). Conversion preserves text, headings and supported embedded raster images; complex layouts can change. External/local linked images, active content and source-provided converter options are removed. PDF stays PDF; use OCR for scanned PDFs. MOBI, AZW/KFX, DRM, spreadsheets, presentations and image archives are not offered as automatic conversions. Only upload documents you are entitled to use.
 
-On a self-hosted server, choose **Import book → Images to EPUB (OCR)**. Select the OCR language, then add one JPEG, PNG or WebP page at a time. Each image goes to your configured OCR service. Check the recognized text against the preview, correct it, and use **Page order** to revisit, move, rescan or remove a page. Set the title and author, then choose **Download EPUB** for a file or **Import book** to save it in Langy. The EPUB contains one reflowable text section per page. The images and text draft stay in the dialog until you close it.
+On a self-hosted server, choose **Import book → Images to EPUB (OCR)**. Set the OCR language and use **Choose story folder** or select JPEG, PNG or WebP files with **Add images**. The folder name fills in the book title if you left it blank.
+
+- **Chapter folders** group all the images in each subfolder into a single chapter named after that subfolder. For example, `Story/Chapter 2/1.png` and `Story/Chapter 2/2.png` become two pages in Chapter 2.
+- **Loose images** each become one chapter. For example, `Story/The Arrival.jpg` becomes a chapter named **The Arrival**.
+
+Langy sorts chapter and page names in natural order, so 2 comes before 10. Pages scan one at a time. Pause and resume in the open dialog. Choose a page under **Page order** to correct its text, rescan it, move it or edit its **Chapter title**. The title applies to every page in that chapter. **Use numbers as chapter titles** names the chapters **1**, **2**, **3** and so on in their current order. Uncheck it to restore the original or edited titles.
+
+Choose **Download EPUB** or **Import book**. Both produce a text-only EPUB with chapter headings and a matching table of contents. Keep the dialog open until you save the book. Closing it discards the draft.
 
 The reader image includes a checksum-pinned official **Pandoc 3.14** static binary for amd64/arm64. It runs separately with sandboxing, a 512 MiB managed-heap cap, a two-minute timeout, compressed-container expansion limits and no inherited provider credentials. Native Node installations should run `sudo sh scripts/install-pandoc.sh` first, or set `LANGY_PANDOC_BIN` to that static binary. The converter is GPL v2 or later; its license is in [licenses/pandoc-GPL-2.txt](licenses/pandoc-GPL-2.txt), and the image includes upstream copying conditions and corresponding-source links in `/usr/local/share/doc/langy-pandoc/`.
 

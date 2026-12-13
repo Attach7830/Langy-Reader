@@ -5,7 +5,7 @@ const xml = (value) => String(value ?? '').replace(/[^\t\n\r\u0020-\uD7FF\uE000-
   .replace(/[&<>"']/gu, (character) => xmlCharacters[character]);
 const documentHeader = '<?xml version="1.0" encoding="UTF-8"?>';
 
-export async function pdfEpub(book, { pages }) {
+export async function pdfEpub(book, { pages, chapterHeadings = false }) {
   const zip = new JSZip();
   zip.file('mimetype', 'application/epub+zip');
   zip.file('META-INF/container.xml', documentHeader + '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="EPUB/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
@@ -14,8 +14,12 @@ export async function pdfEpub(book, { pages }) {
   const toc = [], manifest = [], spine = [];
   for (const { number, title: pageTitle, text } of pages) {
     const id = `page-${number}`, file = id + '.xhtml', label = xml(pageTitle || `Page ${number}`);
-    const content = text.trim().split(/\r?\n\s*\r?\n/u).map((part) => `<p dir="auto">${xml(part)}</p>`).join('');
-    zip.file('EPUB/' + file, documentHeader + `<html xmlns="http://www.w3.org/1999/xhtml" lang="${language}" xml:lang="${language}"><head><title>${label}</title></head><body>${content}</body></html>`);
+    const heading = chapterHeadings ? `<h1 dir="auto">${label}</h1>` : '';
+    // Avoid reading the title twice if OCR also captured it on its own line.
+    const firstLine = text.split('\n', 1)[0];
+    const body = chapterHeadings && firstLine.trim() === pageTitle ? text.slice(firstLine.length) : text;
+    const content = body.trim().split(/\r?\n\s*\r?\n/u).map((part) => `<p dir="auto">${xml(part)}</p>`).join('');
+    zip.file('EPUB/' + file, documentHeader + `<html xmlns="http://www.w3.org/1999/xhtml" lang="${language}" xml:lang="${language}"><head><title>${label}</title></head><body>${heading}${content}</body></html>`);
     manifest.push(`<item id="${id}" href="${file}" media-type="application/xhtml+xml"/>`);
     spine.push(`<itemref idref="${id}"/>`);
     toc.push(`<li><a href="${file}">${label}</a></li>`);
