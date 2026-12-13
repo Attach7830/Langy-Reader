@@ -10,6 +10,19 @@ def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
+def require_audio_share(source):
+    # systemd automounts can report both autofs and the mounted share at one path.
+    # Ignore only the trigger. An idle automount or a local filesystem is unsafe.
+    try:
+        types = output("findmnt", "-T", source, "-n", "-r", "-o", "FSTYPE").split()
+    except (OSError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Stopped. Could not verify the audio filesystem at {source}: {error}")
+    backing = set(types) - {"autofs"}
+    if len(backing) != 1 or not backing <= {"nfs", "nfs4", "cifs", "smb3"}:
+        detected = ", ".join(types) or "none"
+        sys.exit(f"Stopped. Expected an NFS or SMB share at {source}. Detected: {detected}.")
+
+
 def verify_storage(config, mounts):
     volumes = {v["target"]: v for v in config["services"]["reader"].get("volumes", [])}
     for target in ("/data", "/data/narration"):
@@ -27,8 +40,7 @@ def verify_storage(config, mounts):
             if source != current["Source"] or not Path(source).is_dir():
                 sys.exit(f"Stopped. Bind mount for {target} changed or is missing.")
             if target == "/data/narration" and "--require-nas" in sys.argv:
-                if output("findmnt", "-T", source, "-n", "-o", "FSTYPE") not in ("nfs", "nfs4", "cifs", "smb3"):
-                    sys.exit("Stopped. The audio share is not mounted.")
+                require_audio_share(source)
         else:
             sys.exit(f"Stopped. Unsupported storage for {target}.")
     if "--require-nas" in sys.argv and volumes.get("/data/narration", {}).get("type") != "bind":
