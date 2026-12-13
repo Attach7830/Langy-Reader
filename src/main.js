@@ -32,7 +32,7 @@ import { pageNavigation } from './page-navigation.js';
 import { bookContents } from './book-contents.js';
 import { bookPageJump } from './book-page-jump.js';
 import { pageTurnQueue, readerDeadline } from './reader-navigation.js';
-import { readingPreferences, readingFontSize, fontSizeChange } from './touch-preferences.js';
+import { readingPreferences, readingFontSize, fontSizeChange, noteTouchPinch } from './touch-preferences.js';
 import { temporaryControls } from './reader-peek.js';
 import { discoveryScreen } from './ui-discovery.js';
 import { locationHistory } from './location-history.js';
@@ -981,9 +981,10 @@ async function playWordFromGesture(word) {
   audio.apply();
   if (!await audio.playWord(word.node, word.index) && activeBook === book) toast('No synchronized audio is available for this word.');
 }
-function pinchText({ phase, factor = 1 }) {
+function pinchText({ phase, factor = 1, touch }) {
   const feedback = $('#text-size-feedback');
   if (phase === 'start') {
+    if (touch) noteTouchPinch();
     words.clear(); phrases.clear(); pinchStart = { book: activeBook, size: readingFontSize(settings), zoom, format: readingFormat() };
   }
   if (!pinchStart) return;

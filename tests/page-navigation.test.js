@@ -193,6 +193,7 @@ test('pinch changes size once after both fingers lift and cannot become a page t
   pointer('pointermove', f.target, 200); pointer('pointermove', f.target, 400, 200, { pointerId: 2, isPrimary: false });
   pointer('pointerup', f.target, 200); assert.equal(pinches.some((event) => event.phase === 'end'), false);
   pointer('pointerup', f.target, 400, 200, { pointerId: 2, isPrimary: false }); click(f.target, 400);
+  assert.equal(pinches[0].touch, true);
   assert.equal(pinches[0].phase, 'start'); assert.equal(pinches.at(-1).phase, 'end'); assert.equal(pinches.at(-1).factor, 2); assert.deepEqual(f.turns, []);
 });
 test('zoomed PDF panning, selections, cancellations and dialogs cannot trigger reader gestures', (t) => {

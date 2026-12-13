@@ -230,7 +230,7 @@ export function pageNavigation({ host, turn, enabled = () => true, canSwipe = ()
         multi = true; gesture = undefined; clearTap(); const value = pair();
         if (!pinch && onPinch && !zoomed() && value?.distance > 8) {
           pinch = { initial: value.distance, factor: 1, center: value.center, changed: false };
-          onPinch({ phase: 'start', factor: 1, center: value.center });
+          onPinch({ phase: 'start', factor: 1, center: value.center, touch: event.pointerType === 'touch' });
         }
         return;
       }

@@ -1,11 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readingPreferences, fontSizeChange } from '../src/touch-preferences.js';
+import { readingPreferences, fontSizeChange, noteTouchPinch } from '../src/touch-preferences.js';
 import { defaults, validatePreferences } from '../shared/reader-preferences.js';
 import { JSDOM } from 'jsdom';
 import { readerDocks } from '../src/reader-docks.js';
 import { temporaryControls } from '../src/reader-peek.js';
 
+test('a narrow phone keeps its touch size when the primary pointer changes', t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'matchMedia', original); else delete globalThis.matchMedia;
+    if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete globalThis.navigator;
+  });
+  const device = { maxTouchPoints: 5 };
+  Object.defineProperty(globalThis, 'navigator', {configurable: true, value: device});
+  let narrow = true;
+  globalThis.matchMedia = query => ({ matches: narrow && query === '(max-width: 600px)' });
+  assert.deepEqual(fontSizeChange(24), { touchSize: 24 });
+  narrow = false;
+  assert.deepEqual(fontSizeChange(24), { size: 24 });
+  narrow = true; device.maxTouchPoints = 0;
+  assert.deepEqual(fontSizeChange(24), { size: 24 });
+  noteTouchPinch();
+  assert.deepEqual(fontSizeChange(24), { touchSize: 24 });
+});
 test('pinch size changes affect the touch reader without overwriting desktop size', () => {
   const settings = { ...defaults, size: 19, ...fontSizeChange(31, true) };
   assert.equal(readingPreferences(settings, true).size, 31); assert.equal(readingPreferences(settings, false).size, 19);
