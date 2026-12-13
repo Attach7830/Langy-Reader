@@ -26,11 +26,12 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
   const persist = (job) => db.prepare('INSERT INTO jobs VALUES(?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json').run(job.id, JSON.stringify(job));
   for (const job of jobs.values()) {
     // Older releases imported OCR output as a separate book without a revision.
-    if (job.state === 'ready' && job.result?.id) library.markOCRComplete(job.result.id);
+    if (job.mode !== 'rotate' && job.state === 'ready' && job.result?.id) library.markOCRComplete(job.result.id);
     if (['running', 'importing'].includes(job.state)) { job.state = 'queued'; persist(job); }
   }
   const publicJob = (job) => { if (!job) return null; const { owner, expires, bytes, ...book } = job.result || {};
-    return { id: job.id, state: job.state, languages: job.languages, layout: job.layout, error: job.error, errorCode: job.errorCode, notice: job.notice, retryAt: job.retryAt, startedAt: job.startedAt, updatedAt: job.updatedAt, scanProgress: job.scanProgress, book: job.result ? book : undefined, inPlace: job.result?.id === job.source, pages: job.pages, textPages: job.textPages, recognizedCharacters: job.recognizedCharacters, scannedPages: job.scannedPages, skippedPages: job.skippedPages }; };
+    return { id: job.id, state: job.state, mode: job.mode, detectHeaders: job.detectHeaders,
+      turns: job.state === 'ready' ? undefined : job.turns, languages: job.languages, layout: job.layout, error: job.error, errorCode: job.errorCode, notice: job.notice, retryAt: job.retryAt, startedAt: job.startedAt, updatedAt: job.updatedAt, scanProgress: job.scanProgress, book: job.result ? book : undefined, inPlace: job.result?.id === job.source, pages: job.pages, textPages: job.textPages, recognizedCharacters: job.recognizedCharacters, scannedPages: job.scannedPages, skippedPages: job.skippedPages }; };
   const status = (book) => publicJob([...jobs.values()].filter((job) => job.source === book.id).at(-1));
   const languages = () => connection.languages();
   async function requestScan(selected, { pdf, languages, rotate, mode, id, signal, layout }) {
@@ -70,7 +71,7 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
       const selected = connection.connection();
       const available = await connection.languages(selected, scanSignal, Boolean(layout));
       if (!book && !available.includes(language)) throw new RequestError(422, 'Choose an installed OCR language.');
-      const previous = book ? (jobs.get(book.contentRevision)?.languages || []).filter((code) => available.includes(code)) : [language];
+      const previous = book ? (jobs.get(book.pdfTextSource ?? book.contentRevision)?.languages || []).filter((code) => available.includes(code)) : [language];
       const codes = previous.length ? previous : preferredOCRLanguages(available, [book.language, ...(book.languages || [])]);
       if (!codes.length) throw new RequestError(422, 'No installed OCR model matches this book’s languages. Check its language in Book details.');
       const result = await requestScan(selected, { pdf, languages: codes, mode: 'skip', rotate: !book, layout, signal: scanSignal });
@@ -129,6 +130,16 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
     timer = setTimeout(poll, progressInterval); timer.unref?.();
     return () => { clearTimeout(timer); controller.abort(); };
   }
+  async function saveResponse(response, path, signal) {
+    let size = 0;
+    const meter = new Transform({ transform(chunk, _encoding, callback) {
+      size += chunk.length;
+      callback(size > maxUpload ? new RequestError(413, 'The updated PDF exceeds 120 MiB.') : null, chunk);
+    } });
+    await rm(path, { force: true });
+    await pipeline(response.body, meter, createWriteStream(path, { flags: 'wx', mode: 0o600 }), { signal });
+    return size;
+  }
   async function pump() {
     if (running || boxScan || closed || demo) return;
     if (![...jobs.values()].some((job) => job.state === 'queued')) return;
@@ -138,42 +149,58 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
       await consumeProcesses(scheduler, () => closed || [...jobs.values()].some((job) => job.state === 'queued' && job.retryAt > now()) ? [] : [...jobs.values()].filter((job) => job.state === 'queued')
         .map((job) => ({ id: `ocr:${job.id}`, created: job.created, data: job })), async (job) => {
         const temporary = join(library.uploads, `ocr-${job.id}.pdf`);
+        const rotated = temporary + '.rotated', rotationOnly = job.mode === 'rotate';
         const controller = new AbortController(); controllers.set(job.id, controller);
         let stopProgress = () => {};
         try {
           job.state = 'running'; job.startedAt = job.updatedAt = now(); job.scanProgress = null; job.error = null; job.errorCode = null; job.notice = null; job.retryAt = null; persist(job);
           const book = library.getBook(job.source);
           if (book.contentRevision === job.id) { job.result = book; job.state = 'ready'; persist(job); try { onImport(book); } catch {} return; }
-          if (job.connection && job.connection !== connection.fingerprint()) throw new RequestError(409, 'The OCR connection changed while this scan was queued. Queue the PDF again to use the new connection.');
-          const selected = connection.connection(job.provider || 'builtin');
-          if (job.layout) await connection.languages(selected, controller.signal, true);
-          if (selected.provider === 'paddle') stopProgress = watchProgress(job, selected, controller.signal);
-          const response = await requestScan(selected, { pdf: createReadStream(library.filePath(book)), languages: job.languages,
-            rotate: job.rotate, layout: job.layout, mode: job.mode || 'redo', id: job.id, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(ocrRequestTimeout)]) });
-          if (!response.ok) {
-            let body; try { body = await response.json(); } catch {}
-            if (response.status === 409) {
-              job.state = 'queued'; job.retryAt = now() + Math.min(60000, Math.max(5000, (Number(response.headers.get('Retry-After')) || 5) * 1000));
-              job.notice = 'Waiting for the OCR service’s current scan to finish. This PDF remains queued.'; persist(job); return false;
+          let size;
+          if (job.turns) {
+            if ((book.contentRevision || '') !== job.sourceRevision) throw new RequestError(409, 'The PDF changed. Reopen the rotation preview.');
+            const response = await request(new URL('/pdf/rotate', workerURL), {
+              method: 'POST', redirect: 'error', duplex: 'half', body: createReadStream(library.filePath(book)),
+              headers: { 'Content-Type': 'application/pdf', 'X-Langy-Page-Turns': job.turns },
+              signal: AbortSignal.any([controller.signal, AbortSignal.timeout(300000)]),
+            });
+            if (!response.ok || Number(response.headers.get('X-Langy-Rotated-Pages')) !== job.turns.length) {
+              const detail = response.status === 422 ? (await response.json().catch(() => ({})))?.detail : null;
+              await response.body?.cancel?.().catch(() => {});
+              throw new RequestError(502, typeof detail === 'string' ? detail.slice(0, 300) : 'Could not rotate the PDF. Check the language service version.');
             }
-            throw new RequestError(502, [401, 403].includes(response.status) ? 'The OCR service rejected the API key.' : typeof body?.detail === 'string' ? body.detail.slice(0, 300) : 'The OCR service could not scan this PDF.');
+            size = await saveResponse(response, rotationOnly ? temporary : rotated, controller.signal);
           }
-          let size = 0;
-          const meter = new Transform({ transform(chunk, _encoding, callback) { size += chunk.length;
-            callback(size > maxUpload ? new RequestError(413, 'The searchable PDF exceeds 120 MiB.') : null, chunk); } });
-          await rm(temporary, { force: true });
-          await pipeline(response.body, meter, createWriteStream(temporary, { flags: 'wx', mode: 0o600 }), {signal:controller.signal});
+          if (rotationOnly) {
+            job.pages = job.turns.length;
+          } else {
+            if (job.connection && job.connection !== connection.fingerprint()) throw new RequestError(409, 'The OCR connection changed while this scan was queued. Queue the PDF again to use the new connection.');
+            const selected = connection.connection(job.provider || 'builtin');
+            if (job.layout) await connection.languages(selected, controller.signal, true);
+            if (selected.provider === 'paddle') stopProgress = watchProgress(job, selected, controller.signal);
+            const response = await requestScan(selected, { pdf: createReadStream(job.turns ? rotated : library.filePath(book)), languages: job.languages,
+              rotate: !job.turns && job.rotate, layout: job.layout, mode: job.mode || 'redo', id: job.id, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(ocrRequestTimeout)]) });
+            if (!response.ok) {
+              let body; try { body = await response.json(); } catch {}
+              if (response.status === 409) {
+                job.state = 'queued'; job.retryAt = now() + Math.min(60000, Math.max(5000, (Number(response.headers.get('Retry-After')) || 5) * 1000));
+                job.notice = 'Waiting for the OCR service’s current scan to finish. This PDF remains queued.'; persist(job); return false;
+              }
+              throw new RequestError(502, [401, 403].includes(response.status) ? 'The OCR service rejected the API key.' : typeof body?.detail === 'string' ? body.detail.slice(0, 300) : 'The OCR service could not scan this PDF.');
+            }
+            size = await saveResponse(response, temporary, controller.signal);
+            for (const [field, header] of [['pages', 'Pages'], ['textPages', 'Text-Pages'], ['recognizedCharacters', 'Characters'], ['scannedPages', 'Scanned-Pages'], ['skippedPages', 'Skipped-Pages']]) {
+              const raw = response.headers.get('X-Langy-OCR-' + header), value = Number(raw);
+              job[field] = raw !== null && Number.isSafeInteger(value) && value >= 0 ? value : null;
+            }
+          }
           controller.signal.throwIfAborted();
-          library.getBook(book.id);
-          for (const [field, header] of [['pages', 'Pages'], ['textPages', 'Text-Pages'], ['recognizedCharacters', 'Characters'], ['scannedPages', 'Scanned-Pages'], ['skippedPages', 'Skipped-Pages']]) {
-            const raw = response.headers.get('X-Langy-OCR-' + header), value = Number(raw);
-            job[field] = raw !== null && Number.isSafeInteger(value) && value >= 0 ? value : null;
-          }
           if (job.pages > 0) job.scanProgress = { phase: 'saving', complete: job.pages, total: job.pages };
           job.state = 'importing'; job.updatedAt = now(); persist(job);
           const current = library.getBook(book.id);
           job.result = await library.replacePDF(book.id, { path: temporary, size }, {
-            revision: job.id, expectedRevision: book.contentRevision, ...ocrBookLanguages(current, job.languages),
+            revision: job.id, expectedRevision: book.contentRevision, rotationOnly, turns: job.turns,
+            detectHeaders: job.detectHeaders, ...(rotationOnly ? {} : ocrBookLanguages(current, job.languages)),
           }, { id: book.owner || '' });
           job.state = 'ready'; persist(job); try { onImport(job.result); } catch {}
         } catch (error) { if (job.state !== 'cancelled') {
@@ -183,7 +210,7 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
           job.error = error instanceof RequestError ? error.message : 'PDF OCR ended before the result was saved. Check the reader and OCR service logs, then retry.';
           if (!(error instanceof RequestError)) console.error('PDF OCR request failed', { code: job.errorCode });
         } persist(job); }
-        finally { stopProgress(); controllers.delete(job.id); await rm(temporary, { force: true }); }
+        finally { stopProgress(); controllers.delete(job.id); await Promise.all([temporary, rotated].map(path => rm(path, { force: true }))); }
       });
     } finally {
       running = false;
@@ -194,12 +221,23 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
   function queue(book, body) {
     if (demo) throw new RequestError(403, 'PDF OCR is available on self-hosted installations.');
     if (book.format !== 'pdf') throw new RequestError(422, 'OCR is available for PDF books.');
-    if (body.mode !== undefined && !['redo', 'skip'].includes(body.mode)) throw new RequestError(422, 'Choose a supported OCR mode.');
-    if (!Array.isArray(body.languages) || !body.languages.length || body.languages.length > 20 || body.languages.some((code) => typeof code !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]{1,40}$/u.test(code))) throw new RequestError(422, 'Choose the OCR languages contained in the PDF.');
+    if (book.canEdit === false) throw new RequestError(403, 'Only the book owner can update this PDF.');
+    const rotationOnly = body.mode === 'rotate';
+    if (rotationOnly || body.turns !== undefined) {
+      if (typeof body.turns !== 'string' || !/^[0-3]{1,2000}$/u.test(body.turns) || !/[1-3]/u.test(body.turns)) throw new RequestError(422, 'Choose valid page rotations.');
+      if (body.sourceRevision !== (book.contentRevision || '')) throw new RequestError(409, 'The PDF changed. Reopen the rotation preview.');
+    }
+    if (body.detectHeaders !== undefined && typeof body.detectHeaders !== 'boolean') throw new RequestError(422, 'Choose whether to detect headers.');
+    if (body.mode !== undefined && !['redo', 'skip', 'rotate'].includes(body.mode)) throw new RequestError(422, 'Choose a supported OCR mode.');
+    if (!rotationOnly && (!Array.isArray(body.languages) || !body.languages.length || body.languages.length > 20 || body.languages.some((code) => typeof code !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]{1,40}$/u.test(code)))) throw new RequestError(422, 'Choose the OCR languages contained in the PDF.');
     const existing = [...jobs.values()].find((job) => job.source === book.id && ['queued', 'running', 'importing'].includes(job.state));
     if (existing) return publicJob(existing);
     if ([...jobs.values()].filter((job) => ['queued', 'running', 'importing'].includes(job.state)).length >= 10) throw new RequestError(409, 'Ten PDFs are already queued for OCR. Wait for some scans to finish.');
-    const job = { id: randomUUID(), source: book.id, layout: scanLayout(body.layout), created: Date.now(), provider: connection.settings().provider, connection: connection.fingerprint(), languages: [...new Set(body.languages)], rotate: body.rotate !== false, mode: body.mode || 'redo', state: 'queued' };
+    const job = { id: randomUUID(), source: book.id, turns: body.turns, sourceRevision: book.contentRevision || '',
+      layout: rotationOnly ? status(book)?.layout : scanLayout(body.layout),
+      detectHeaders: rotationOnly ? Boolean(book.removeRunningHeaders) : Boolean(body.detectHeaders),
+      created: Date.now(), provider: connection.settings().provider, connection: connection.fingerprint(),
+      languages: rotationOnly ? [] : [...new Set(body.languages)], rotate: body.rotate !== false, mode: body.mode || 'redo', state: 'queued' };
     jobs.set(job.id, job); persist(job); void pump(); return publicJob(job);
   }
   if (!demo) void pump();
@@ -207,7 +245,7 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
     retry(book, id) {
       const job = jobs.get(id); if (!job || job.source !== book.id) throw new RequestError(404, 'Scan not found.');
       if (job.state !== 'error') throw new RequestError(409, 'Only a failed scan needs retrying.');
-      return queue(book, { languages: job.languages, layout: job.layout, rotate: job.rotate, mode: job.mode });
+      return queue(book, { turns: job.turns, sourceRevision: job.sourceRevision, detectHeaders: job.detectHeaders, languages: job.languages, layout: job.layout, rotate: job.rotate, mode: job.mode });
     },
     cancel(book, id) { const job=jobs.get(id); if (!job || job.source !== book.id) throw new RequestError(404,'Scan not found.');
       if (job.state === 'importing') throw new RequestError(409,'The completed scan is being saved. Wait for it to finish.');

@@ -28,9 +28,14 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
   const active = (job) => ['queued', 'running', 'importing'].includes(job?.state);
   function render(job) {
     current = job;
-    $('#ocr-layout').disabled = submit.disabled = !loaded || active(job);
+    $('#ocr-layout').disabled = !book || active(job);
+    submit.disabled = !loaded || active(job);
     $('#ocr-result').hidden = job?.state !== 'ready';
     if (job?.state === 'ready') $('#ocr-result').href = `#read/${encodeURIComponent(job.book.id)}`;
+    if (job?.mode === 'rotate') {
+      message('#ocr-progress', job.error || (job.state === 'ready' ? 'PDF rotation saved.' : active(job) ? 'Rotating PDF…' : ''));
+      return;
+    }
     const recognized = job?.recognizedCharacters == null ? '' : ` · ${job.recognizedCharacters.toLocaleString()} new characters recognized`;
     const scanned = job?.scannedPages == null ? '' : ` · ${job.scannedPages.toLocaleString()} pages scanned`;
     const skipped = job?.skippedPages > 0 ? ` · ${job.skippedPages.toLocaleString()} pages retained without scanning` : '';
@@ -44,7 +49,8 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
       const result = await api(`/api/books/${encodeURIComponent(book.id)}/ocr`);
       if (version !== epoch) return;
       if (initial) {
-        layout.reset(result.job?.layout, book);
+        book = { ...book, contentRevision: result.revision ?? book.contentRevision ?? '' };
+        layout.reset(result.job?.layout, book, result.job);
         const bookLanguages = [book.language, ...(book.languages || [])];
         const preferred = new Set(preferredOCRLanguages(result.languages, bookLanguages));
         const choices = ocrLanguageOptions(result.languages, readingLanguages(), bookLanguages);
@@ -54,27 +60,40 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
         loaded = result.available && choices.length > 0;
       }
       message('#ocr-error', result.error || (!loaded ? 'No OCR languages installed.' : '')); const before = current?.state; render(result.job);
-      if (result.job?.state === 'ready' && before !== 'ready') await changed();
+      if (result.job?.state === 'ready' && before !== 'ready') {
+        if (!initial) {
+          book = { ...book, contentRevision: result.revision };
+          layout.reset(result.job.layout, book, result.job);
+        }
+        await changed();
+      }
       if (active(result.job)) poll = setTimeout(() => { void load(version); }, 2000);
     } catch (error) { if (version === epoch) { message('#ocr-error', error.message); if (active(current)) poll = setTimeout(() => { void load(version); }, 5000); } }
   }
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault(); if (!loaded || active(current) || !form.reportValidity()) return;
-    const version = epoch;
+  form.addEventListener('submit', event => { event.preventDefault(); void queue(false); });
+  layout.save.addEventListener('click', () => void queue(true));
+  async function queue(rotationOnly) {
+    if (active(current) || $('#ocr-layout').disabled || (!rotationOnly && (!loaded || !form.reportValidity()))) return;
+    const version = epoch, turns = layout.turns();
+    if (rotationOnly && !turns) return;
     submit.disabled = true; message('#ocr-error');
     try {
-      const job = await api(`/api/books/${encodeURIComponent(book.id)}/ocr`, { method: 'POST', body: { languages: [...languages.selectedOptions].map((option) => option.value), rotate: form.elements.rotate.checked, mode: form.elements.mode.value, layout: layout.value() } });
+      const body = { turns, sourceRevision: book.contentRevision, mode: rotationOnly ? 'rotate' : form.elements.mode.value };
+      if (!rotationOnly) Object.assign(body, { languages: [...languages.selectedOptions].map(option => option.value),
+        rotate: !turns && form.elements.rotate.checked, layout: layout.value(), detectHeaders: layout.detectHeaders() });
+      $('#ocr-layout').disabled = true;
+      const job = await api(`/api/books/${encodeURIComponent(book.id)}/ocr`, { method: 'POST', body });
       if (version !== epoch) return;
       render(job);
       if (active(job) || job.state === 'ready') {
-        dialog.close(); toast(job.state === 'ready' ? 'PDF updated' : 'PDF queued for OCR. Follow its progress in Process queue.');
+        dialog.close(); toast(job.state === 'ready' ? 'PDF updated' : rotationOnly ? 'PDF rotation queued.' : 'PDF queued for OCR. Follow its progress in Process queue.');
       } else void load(version);
-    } catch (error) { if (version === epoch) { message('#ocr-error', error.message); submit.disabled = false; } }
-  });
+    } catch (error) { if (version === epoch) { message('#ocr-error', error.message); render(current); } }
+  }
   const stop = () => { epoch++; clearTimeout(poll); layout.close(); };
   dialog.addEventListener('close', stop);
   $('#ocr-result').addEventListener('click', () => dialog.close());
   return { dispose() { stop(); dialog.removeEventListener('close', stop); }, show(value) { layout.reset(); book = value; epoch++; clearTimeout(poll); current = null; loaded = false;
     $('#ocr-book-title').textContent = `Scan ${book.title}`; languages.replaceChildren(); form.elements.rotate.checked = true; form.elements.mode.value = 'redo';
-    message('#ocr-error'); render(null); dialog.showModal(); void load(epoch, true); } };
+    message('#ocr-error'); render(null); $('#ocr-layout').disabled = true; dialog.showModal(); void load(epoch, true); } };
 }

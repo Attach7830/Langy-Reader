@@ -344,10 +344,15 @@ test('PDF OCR offers Spanish and Portuguese beyond account preferences and submi
   await until(() => picker.options.length);
   assert.deepEqual([...picker.options].map(option => option.value), ['por', 'eng', 'chi_sim', 'spa']);
   assert.deepEqual([...picker.selectedOptions].map(option => option.value), ['por']);
+  const headers = document.querySelector('#ocr-layout [data-layout-headers]');
+  assert.equal(headers.checked, false);
+  headers.click();
   picker.querySelector('[value="spa"]').selected = true;
   document.querySelector('#ocr-form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   await until(() => !document.querySelector('#ocr-dialog').open);
   assert.deepEqual(submitted.languages, ['por', 'spa']);
+  assert.equal(submitted.detectHeaders, true);
+  assert.equal(submitted.turns, undefined);
 });
 
 test('submitting OCR closes its dialog only after queue acceptance, while Details and rejected submissions remain open', async (t) => {

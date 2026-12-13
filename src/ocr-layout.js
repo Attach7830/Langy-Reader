@@ -10,6 +10,16 @@ export function ocrLayout(root, { pdf = false } = {}) {
   const numbers = field('numbers'), rtl = field('rtl'), previous = field('prev'), next = field('next');
   const sample = field('sample'), host = field('pdf');
   let book, renderer, controller, total, current = 1, touchStart;
+  const view = field('view'), headers = field('headers'), save = field('save');
+  const offsets = new Map(), buttons = root.querySelectorAll('[data-turn]');
+  let whole = 0, automatic;
+  const turnAt = number => (whole + (offsets.get(number) || 0)) % 4;
+  function turns() {
+    if (!pdf || !total || (!whole && !offsets.size)) return;
+    const value = Array.from({ length: total }, (_, i) => turnAt(i + 1)).join('');
+    if (/[123]/u.test(value)) return value;
+  }
+  field('header-options').hidden = field('rotation').hidden = !pdf;
   const image = document.createElement('img');
   image.alt = '';
   host.hidden = field('nav').hidden = !pdf;
@@ -27,7 +37,22 @@ export function ocrLayout(root, { pdf = false } = {}) {
     if (numbers.checked) return { removePageNumbers: true };
   }
   function update() {
-    options.hidden = !split.checked;
+    field('toggle').hidden = !pdf || split.checked;
+    for (const control of root.querySelectorAll('[data-split-only]')) control.hidden = !split.checked;
+    options.hidden = !split.checked && !(pdf && view.checked);
+    if (pdf) {
+      const manual = Boolean(turns());
+      field('all-angle').textContent = whole * 90 + '°';
+      field('angle').textContent = turnAt(current) * 90 + '°';
+      for (const button of buttons) button.disabled = !renderer;
+      save.disabled = !manual;
+      field('reset').disabled = !whole && !offsets.size;
+      field('manual').hidden = !manual;
+      const rotate = root.form.elements.rotate;
+      if (manual && !rotate.disabled) { automatic = rotate.checked; rotate.checked = false; }
+      if (!manual && rotate.disabled) rotate.checked = automatic;
+      rotate.disabled = manual;
+    }
     field('percent').textContent = divider.value + '%';
     preview.style.setProperty('--divider', divider.value + '%');
     previous.disabled = !renderer || current <= 1;
@@ -36,21 +61,21 @@ export function ocrLayout(root, { pdf = false } = {}) {
     page.value = current;
     page.max = total || 2000;
     field('total').textContent = total ? '/ ' + total : '';
-    field('current').hidden = !current || pdf && !renderer;
+    field('current').hidden = !split.checked || !current || pdf && !renderer;
     let skipped = false;
     try {
       skipped = exceptions().has(current);
       note.hidden = true;
       except.disabled = false;
     } catch (error) {
-      note.textContent = error.message; note.hidden = false; except.disabled = true;
+      note.textContent = error.message; note.hidden = !split.checked; except.disabled = true;
     }
     except.checked = skipped;
-    preview.classList.toggle('single-scan', skipped);
+    preview.classList.toggle('single-scan', !split.checked || skipped);
   }
 
   async function showPdf() {
-    if (!pdf || !book || controller || !split.checked) return;
+    if (!pdf || !book || controller || options.hidden) return;
     const { signal } = controller = new AbortController();
     const loading = field('loading');
     loading.hidden = false;
@@ -59,9 +84,10 @@ export function ocrLayout(root, { pdf = false } = {}) {
       const { openPdf } = await import('./pdf.js');
       if (signal.aborted) return;
       const reader = await openPdf({
-        host, url: '/api/books/' + encodeURIComponent(book.id) + '/file', position: 1, language: book.language, signal,
+        host, url: '/api/books/' + encodeURIComponent(book.id) + '/file?revision=' + encodeURIComponent(book.contentRevision || ''), position: 1, language: book.language, signal,
         hooks: {
           bindWords() {},
+          rotation: number => turnAt(number) * 90,
           position({ target }) { if (!signal.aborted) { current = target; update(); } },
           error(error) { if (!signal.aborted) { loading.textContent = error.message; loading.hidden = false; } },
         },
@@ -83,6 +109,18 @@ export function ocrLayout(root, { pdf = false } = {}) {
   page.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); page.blur(); } });
   previous.addEventListener('click', () => void go(current - 1));
   next.addEventListener('click', () => void go(current + 1));
+  for (const button of buttons) button.addEventListener('click', () => {
+    const step = Number(button.dataset.step);
+    if (button.dataset.turn === 'all') whole = (whole + step) % 4;
+    else offsets.set(current, ((offsets.get(current) || 0) + step) % 4);
+    view.checked = true;
+    update(); void go(current);
+  });
+  field('reset').addEventListener('click', () => {
+    whole = 0; offsets.clear();
+    update(); void go(current);
+  });
+  view.addEventListener('change', () => { update(); void showPdf(); });
   split.addEventListener('change', () => { update(); void showPdf(); });
   single.addEventListener('input', update);
   single.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); single.blur(); } });
@@ -95,7 +133,7 @@ export function ocrLayout(root, { pdf = false } = {}) {
   divider.addEventListener('input', update);
   field('center').addEventListener('click', () => { divider.value = 50; update(); });
   function setFromPointer(event) {
-    if (except.checked || root.disabled) return;
+    if (!split.checked || except.checked || root.disabled) return;
     const surface = pdf ? $('.pdf-sheet', host) : sample;
     if (!surface) return;
     const rect = surface.getBoundingClientRect();
@@ -104,7 +142,7 @@ export function ocrLayout(root, { pdf = false } = {}) {
   }
   // A vertical swipe should only scroll the dialog. Tap or drag horizontally to set the fold.
   preview.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (!split.checked || except.checked || event.button !== 0 || !event.isPrimary) return;
     preview.setPointerCapture(event.pointerId);
     touchStart = event.pointerType === 'touch' ? event : null;
     if (!touchStart) setFromPointer(event);
@@ -129,8 +167,12 @@ export function ocrLayout(root, { pdf = false } = {}) {
     book = undefined; total = undefined;
     image.removeAttribute('src'); sample.replaceChildren();
   }
-  function reset(layout, source) {
+  function reset(layout, source, job) {
     close();
+    whole = 0; offsets.clear();
+    view.checked = Boolean(pdf && job?.turns);
+    if (view.checked) [...job.turns].forEach((n, i) => { if (n !== '0') offsets.set(i + 1, Number(n)); });
+    headers.checked = Boolean(job?.detectHeaders ?? source?.removeRunningHeaders);
     book = source; current = pdf ? 1 : 0;
     split.checked = Boolean(layout?.divider);
     divider.value = layout?.divider || 50;
@@ -146,5 +188,5 @@ export function ocrLayout(root, { pdf = false } = {}) {
     if (!url && image.parentNode) { image.removeAttribute('src'); sample.replaceChildren(); }
     update();
   }
-  return { value, reset, close, showImage };
+  return { value, reset, close, showImage, turns, save, detectHeaders: () => headers.checked };
 }

@@ -205,6 +205,9 @@ export async function openLibrary(dir, limits = null, {
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'coverStyle')) db.exec("ALTER TABLE books ADD COLUMN coverStyle TEXT NOT NULL DEFAULT 'auto'");
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'coverRevision')) db.exec("ALTER TABLE books ADD COLUMN coverRevision TEXT NOT NULL DEFAULT ''");
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'contentRevision')) db.exec("ALTER TABLE books ADD COLUMN contentRevision TEXT NOT NULL DEFAULT ''");
+  for (const [column, type] of [['pdfTextSource', 'TEXT'], ['pdfTurns', 'TEXT'], ['removeRunningHeaders', 'INTEGER NOT NULL DEFAULT 0']]) {
+    if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === column)) db.exec(`ALTER TABLE books ADD COLUMN ${column} ${type}`);
+  }
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'ocrComplete')) db.exec('ALTER TABLE books ADD COLUMN ocrComplete INTEGER NOT NULL DEFAULT 0');
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'series')) db.exec("ALTER TABLE books ADD COLUMN series TEXT NOT NULL DEFAULT ''");
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'seriesIndex')) db.exec('ALTER TABLE books ADD COLUMN seriesIndex REAL');
@@ -256,10 +259,10 @@ export async function openLibrary(dir, limits = null, {
   const editable = (visitor) => visitor?.id ?? shared;
   const l1Folder = (book, visitor) => (!visitor || book.owner === editable(visitor))
     && Boolean(db.prepare('SELECT l1Folder FROM categories WHERE id=? AND owner=?').get(book.categoryId ?? '', book.owner)?.l1Folder);
-  const hasOCR = (book) => book.format === 'pdf' && Boolean(book.ocrComplete || book.contentRevision);
+  const hasOCR = (book) => book.format === 'pdf' && Boolean(book.ocrComplete || (book.pdfTextSource ?? book.contentRevision));
   const sharedWithMe = (book, visitor) => Boolean(!limits && visitor && book.owner !== editable(visitor));
   const sharingRecipients = db.prepare('SELECT recipient FROM book_shares WHERE book=? ORDER BY recipient');
-  function publicBook({ owner, expires, ...book }, visitor) {
+  function publicBook({ owner, expires, pdfTurns, ...book }, visitor) {
     const received = sharedWithMe({ owner }, visitor);
     return { ...book, shared: Boolean(book.shared), ocrComplete: hasOCR(book), l1Folder: l1Folder({ ...book, owner }, visitor),
       canEdit: !visitor || owner === editable(visitor), sharedWithMe: received, categoryId: received ? null : book.categoryId,
@@ -543,8 +546,13 @@ export async function openLibrary(dir, limits = null, {
         // before this point leaves the old PDF selected and readable.
         db.exec('BEGIN');
         try {
-          db.prepare('UPDATE books SET contentRevision=?,bytes=?,updatedAt=?,language=?,languages=?,ocrComplete=1 WHERE id=?')
-            .run(revision, size, Date.now(), assignment.language, JSON.stringify(assignment.languages), id);
+          // A rotation changes the file version, but existing transcript edits and
+          // analysis still refer to the same text. Track box orientation relative to it.
+          const turns = options.rotationOnly ? [...options.turns].map((n, i) => (Number(n) + Number(current.pdfTurns?.[i] || 0)) % 4).join('') : null;
+          db.prepare('UPDATE books SET contentRevision=?,bytes=?,updatedAt=?,language=?,languages=?,ocrComplete=?,pdfTextSource=?,pdfTurns=?,removeRunningHeaders=? WHERE id=?')
+            .run(revision, size, Date.now(), assignment.language, JSON.stringify(assignment.languages),
+              options.rotationOnly ? Number(current.ocrComplete) : 1, options.rotationOnly ? current.pdfTextSource ?? current.contentRevision : null,
+              turns, options.rotationOnly ? current.removeRunningHeaders : Number(Boolean(options.detectHeaders)), id);
           touch(); db.exec('COMMIT'); published = true;
         } catch (error) { db.exec('ROLLBACK'); throw error; }
         // Keep the original upload as a private backup, retaining only the

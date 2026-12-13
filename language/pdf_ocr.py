@@ -118,3 +118,31 @@ async def ocr_pdf(request: Request):
     return FileResponse(output, media_type='application/pdf', filename='searchable.pdf',
                         headers={'X-Langy-OCR-Layout': '1', 'X-Langy-OCR-Pages': str(pages), 'X-Langy-OCR-Text-Pages': str(text_pages)},
                         background=BackgroundTask(shutil.rmtree, folder, ignore_errors=True))
+
+
+@router.post('/pdf/rotate')
+async def rotate_pages(request: Request):
+    from pdf_layout import rotate_pdf
+    turns = request.headers.get('x-langy-page-turns', '')
+    if not re.fullmatch('[0123]{1,2000}', turns):
+        raise HTTPException(422, 'Invalid PDF rotation settings.')
+    folder = Path(tempfile.mkdtemp(prefix='langy-rotate-'))
+    source, output = folder / 'input.pdf', folder / 'output.pdf'
+    try:
+        size = 0
+        with source.open('wb') as stream:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > LIMIT:
+                    raise HTTPException(413, 'PDFs must be at most 120 MiB.')
+                stream.write(chunk)
+        pages = await run_in_threadpool(rotate_pdf, source, output, turns)
+        if output.stat().st_size > LIMIT:
+            raise HTTPException(413, 'The rotated PDF exceeds 120 MiB.')
+        return FileResponse(output, media_type='application/pdf', headers={'X-Langy-Rotated-Pages': str(pages)},
+                            background=BackgroundTask(shutil.rmtree, folder, ignore_errors=True))
+    except Exception as error:
+        shutil.rmtree(folder, ignore_errors=True)
+        if isinstance(error, HTTPException):
+            raise
+        raise HTTPException(422, 'Unable to rotate this PDF.') from error

@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from spanish_morphology import spanish_correction
 from vocabulary_filters import lexical_tokens, lemma_inventory
 from pdf_ocr import router as ocr_router
+from pdf_layout import extract_pages
 from whisper_runtime import AlignmentRuntimeError, runtime as whisper_runtime
 
 app = FastAPI()
@@ -296,9 +297,9 @@ async def extract_pdf(request: Request):
         raise HTTPException(413, "This PDF is too large.")
     try:
         pdf = PdfReader(io.BytesIO(content))
-        chapters = [{"key": f"pdf:{index + 1}", "title": f"Page {index + 1}",
-                     "text": " ".join((page.extract_text() or "").split()), "markers": []}
-                    for index, page in enumerate(pdf.pages)]
+        texts, removed = extract_pages(pdf.pages, request.query_params.get('headers') == '1')
+        chapters = [{"key": f"pdf:{index + 1}", "title": f"Page {index + 1}", "text": text, "markers": []}
+                    for index, text in enumerate(texts)]
         def bookmarks(items):
             for item in items:
                 if isinstance(item, list):
@@ -315,6 +316,6 @@ async def extract_pdf(request: Request):
         if not any(chapter["markers"] for chapter in chapters):
             for chapter in chapters:
                 chapter["markers"] = [{"title": chapter["title"], "from": 0}]
-        return {"chapters": chapters}
+        return {"chapters": chapters, "headersRemoved": removed}
     except Exception:
         raise HTTPException(422, "The PDF text could not be extracted.") from None

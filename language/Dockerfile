@@ -20,7 +20,7 @@ COPY prepare_spanish_lexicon.py spanish-lexicon-sources.json ./
 RUN python prepare_spanish_lexicon.py /opt/models/spanish-morphology
 COPY install_ocr_models.py ./
 RUN python install_ocr_models.py
-COPY app.py whisper_runtime.py spanish_morphology.py spanish_dictionary.py spanish_lexicon.py book_alignment.py vocabulary_filters.py pdf_ocr.py ocr_layout.py ./
+COPY app.py whisper_runtime.py spanish_morphology.py spanish_dictionary.py spanish_lexicon.py book_alignment.py vocabulary_filters.py pdf_ocr.py ocr_layout.py pdf_layout.py ./
 USER langy
 EXPOSE 8000
 CMD ["python", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

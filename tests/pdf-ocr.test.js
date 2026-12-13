@@ -248,3 +248,58 @@ test('a busy OCR service keeps PDFs queued and retries them sequentially instead
   await until(() => books.every((book) => service.status(book)?.state === 'ready'));
   assert.equal(calls, 3); assert.equal(maximum, 1); assert.equal(service.status(books[0]).book.id, books[0].id);
 });
+
+test('rotation is revision-safe, works without OCR, and runs before recognition on combined updates', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'langy-pdf-rotate-'));
+  const library = await openLibrary(dir), path = join(library.uploads, 'turn.pdf');
+  const pdf = label => Buffer.from('%PDF-1.4\n' + label + '\n%%EOF');
+  await writeFile(path, pdf('original'));
+  const book = await library.importBook('turn', { path, originalname: 'turn.pdf', size: pdf('original').length }, { language: 'es' });
+  const calls = [];
+  let service = await openPDFOCR(dir, { library, request: async (url, options) => {
+    const chunks = [];
+    for await (const part of options.body) chunks.push(part);
+    calls.push([url.pathname, options.headers['X-Langy-Page-Turns'], url.searchParams.get('rotate'), Buffer.concat(chunks).toString()]);
+    if (url.pathname === '/pdf/rotate') return new Response(pdf('rotated'), { headers: { 'X-Langy-Rotated-Pages': '3' } });
+    return new Response(pdf('recognized'), { headers: { 'X-Langy-OCR-Pages': '3' } });
+  } });
+  t.after(async () => { service.close(); await rm(dir, { recursive: true, force: true }); });
+  const turn = { mode: 'rotate', turns: '101', sourceRevision: '' };
+  for (const turns of ['', '000', '404', '2'.repeat(2001), [1]]) assert.throws(() => service.queue(book, { ...turn, turns }), { status: 422 });
+  assert.throws(() => service.queue({ ...book, canEdit: false }, turn), { status: 403 });
+  assert.throws(() => service.queue(book, { ...turn, detectHeaders: 'false' }), { status: 422 });
+  const ready = () => until(() => {
+    const state = service.status(book);
+    assert.notEqual(state.state, 'error', state.error);
+    return state.state === 'ready' && state;
+  });
+  service.queue(book, turn);
+  assert.equal((await ready()).turns, undefined);
+  const rotated = library.getBook(book.id);
+  assert.equal(rotated.language, book.language);
+  assert.equal(rotated.ocrComplete, false);
+  assert.equal(rotated.pdfTextSource, '');
+  assert.equal(rotated.pdfTurns, '101');
+  assert.equal(calls.length, 1);
+  assert.throws(() => service.queue(rotated, turn), { status: 409 });
+  service.queue(rotated, { ...turn, sourceRevision: rotated.contentRevision, turns: '303', mode: 'redo', languages: ['spa'], detectHeaders: true });
+  assert.equal((await ready()).detectHeaders, true);
+  assert.deepEqual(calls, [
+    ['/pdf/rotate', '101', null, pdf('original').toString()],
+    ['/pdf/rotate', '303', null, pdf('rotated').toString()],
+    ['/ocr', undefined, '0', pdf('rotated').toString()],
+  ]);
+  const scanned = library.getBook(book.id);
+  assert.equal(scanned.ocrComplete, true);
+  assert.equal(scanned.removeRunningHeaders, 1);
+  assert.equal(scanned.pdfTurns, null);
+  service.queue(scanned, { ...turn, sourceRevision: scanned.contentRevision });
+  await ready();
+  service.close();
+  service = await openPDFOCR(dir, { library });
+  const final = library.getBook(book.id);
+  assert.equal(final.removeRunningHeaders, 1);
+  assert.equal(final.pdfTextSource, scanned.contentRevision);
+  assert.equal(service.status(final).turns, undefined);
+  assert.deepEqual(await readFile(library.filePath(book)), pdf('original'));
+});

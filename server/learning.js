@@ -269,7 +269,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   function epubRevision(book) {
     if (demo || book.format !== 'pdf') return null;
     const revision = transcripts.textRevision(book);
-    if ((!book.ocrComplete && revision === (book.contentRevision || '')) || !indexed(book, revision)) return null;
+    if ((!book.ocrComplete && revision === (book.pdfTextSource ?? book.contentRevision ?? '')) || !indexed(book, revision)) return null;
     return db.prepare('SELECT 1 FROM chapters WHERE book=? AND has_spoken_text(text) LIMIT 1').get(book.id) ? revision || 'ocr' : null;
   }
   function epubText(book) {
@@ -909,7 +909,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const result = completeAudio.status(book, selected, options);
     if (usage && result.audio.state === 'queued' && book.canEdit !== false)
       result.audio.hold = usage.wait(book.owner || '', 'narration:' + result.audio.id);
-    if (book.format === 'pdf' && transcripts.textRevision(book) !== (book.contentRevision || '') && !indexed(book)) result.audio = { state: 'missing' };
+    if (book.format === 'pdf' && transcripts.textRevision(book) !== (book.pdfTextSource ?? book.contentRevision ?? '') && !indexed(book)) result.audio = { state: 'missing' };
     result.audio.rescan = result.audio.id ? rescans.status(book, result.audio.id) : null;
     return { ...result, generated: !demo && book.canEdit !== false
       ? db.prepare("SELECT id,created,duration FROM book_audio WHERE book=? AND state='ready' AND kind='generated' ORDER BY created DESC").all(book.id) : [],

@@ -1402,15 +1402,16 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
 
   <template id="ocr-layout-template">
     <legend>Scan layout</legend>
+    <label class="checkbox-row" data-layout-toggle hidden><input type="checkbox" data-layout-view> Preview and rotate PDF</label>
     <label class="checkbox-row"><input type="checkbox" data-layout-split> Two-page spreads</label>
     <div data-layout-options hidden>
-      <p class="field-note">Move the divider to the fold. Each side is scanned separately, in reading order.</p>
+      <p class="field-note" data-split-only>Move the divider to the fold. Each side is scanned separately, in reading order.</p>
       <div data-layout-preview>
         <div data-layout-pdf class="viewer pdf-viewer"></div>
         <div data-layout-sample aria-hidden="true"></div>
       </div>
       <p class="field-note" data-layout-loading role="status" hidden></p>
-      <div class="ocr-divider-row">
+      <div class="ocr-divider-row" data-split-only>
         <label><span>Divider</span> <output data-layout-percent>50%</output></label>
         <input data-layout-divider type="range" min="10" max="90" step="1" value="50" aria-label="Divider">
         <button type="button" class="button quiet small" data-layout-center>Center</button>
@@ -1421,14 +1422,35 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <span data-layout-total></span>
         <button type="button" class="button secondary" data-layout-next aria-label="Next page">→</button>
       </div>
+      <div data-layout-rotation hidden>
+        <div class="ocr-turn-row">
+          <span>Rotate entire PDF</span><output data-layout-all-angle>0°</output>
+          <button type="button" class="button secondary" data-turn="all" data-step="3" aria-label="Rotate entire PDF left">↶</button>
+          <button type="button" class="button secondary" data-turn="all" data-step="1" aria-label="Rotate entire PDF right">↷</button>
+        </div>
+        <div class="ocr-turn-row">
+          <span>Rotate this page</span><output data-layout-angle>0°</output>
+          <button type="button" class="button secondary" data-turn="page" data-step="3" aria-label="Rotate this page left">↶</button>
+          <button type="button" class="button secondary" data-turn="page" data-step="1" aria-label="Rotate this page right">↷</button>
+        </div>
+        <div class="ocr-turn-actions">
+          <button type="button" class="button secondary small" data-layout-save>Save rotation only</button>
+          <button type="button" class="button quiet small" data-layout-reset>Reset rotations</button>
+        </div>
+      </div>
       <label class="checkbox-row" data-layout-current hidden><input type="checkbox" data-layout-except> Scan this page as a single page</label>
-      <label class="field">Single-page exceptions<input data-layout-single type="text" placeholder="1, 4–6, 21" maxlength="12000" autocomplete="off"></label>
-      <p class="field-note">Use the original scan numbers. These pages will be scanned at full width.</p>
+      <label class="field" data-split-only>Single-page exceptions<input data-layout-single type="text" placeholder="1, 4–6, 21" maxlength="12000" autocomplete="off"></label>
+      <p class="field-note" data-split-only>Use the original scan numbers. These pages will be scanned at full width.</p>
       <p class="form-error" data-layout-note role="alert" hidden></p>
-      <label class="checkbox-row"><input type="checkbox" data-layout-rtl> Read the right side first</label>
+      <label class="checkbox-row" data-split-only><input type="checkbox" data-layout-rtl> Read the right side first</label>
     </div>
+    <p class="field-note" data-layout-manual hidden>Update PDF applies your rotations before OCR and turns off automatic orientation.</p>
     <label class="checkbox-row"><input type="checkbox" data-layout-numbers> Exclude printed page numbers</label>
     <p class="field-note">Omit standalone numbers in the top and bottom margins from newly recognized text.</p>
+    <div data-layout-header-options hidden>
+      <label class="checkbox-row"><input type="checkbox" data-layout-headers> Automatically detect and exclude running headers</label>
+      <p class="field-note">Omit titles repeated near the top of at least three pages from extracted text. The printed pages stay intact.</p>
+    </div>
     <p class="field-note" data-layout-images-note hidden>Set options before adding images. Use Rescan to update an existing page.</p>
   </template>
   <dialog class="modal" id="ocr-dialog" aria-labelledby="ocr-book-title">

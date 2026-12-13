@@ -1289,3 +1289,9 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 .ocr-divider-row .button, [data-layout-nav] .button { min-height: 36px; padding: 5px 9px; font-size: 13px; }
 [data-layout-nav] { margin-block: 6px; }
 .ocr-layout [data-layout-nav] input[type="number"] { max-width: 76px; padding: 4px 6px; }
+[data-layout-preview].single-scan { cursor: default; }
+.ocr-turn-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 42px 42px; align-items: center; gap: 6px; margin-block: 6px; font-size: 14px; }
+.ocr-turn-row output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ocr-turn-row .button { padding: 0; font-size: 23px; min-height: 42px; }
+.ocr-turn-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.ocr-turn-actions .button { flex: 1 1 auto; white-space: normal; min-height: 38px; }

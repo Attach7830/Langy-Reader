@@ -81,9 +81,10 @@ export async function openPdf({ host, url, position, language, hooks, signal }) 
     const page = await pdf.getPage(number);
     if (id !== serial) return;
 
-    const actual = page.getViewport({ scale: 1 });
+    const rotation = (page.rotate + (hooks.rotation?.(number) || 0)) % 360;
+    const actual = page.getViewport({ scale: 1, rotation });
     const fit = Math.max(.05, Math.min((host.clientWidth - 32) / actual.width, (host.clientHeight - 28) / actual.height));
-    const viewport = page.getViewport({ scale: fit * zoom });
+    const viewport = page.getViewport({ scale: fit * zoom, rotation });
     const ratio = Math.min(devicePixelRatio || 1, 2, 4096 / Math.max(viewport.width, viewport.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.ceil(viewport.width * ratio);

@@ -374,7 +374,7 @@ app.get('/api/books/:id/ocr', async (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
   let languages = [], error;
   if (!demo && book.format === 'pdf') { try { languages = await ocr.languages(); } catch (failure) { error = failure.message; } }
-  res.json({ available: !demo && book.format === 'pdf', job: ocr.status(book), languages, error, provider: ocr.settings().provider });
+  res.json({ available: !demo && book.format === 'pdf', job: ocr.status(book), revision: book.contentRevision, languages, error, provider: ocr.settings().provider });
 });
 if (!demo) {
   app.get('/api/books/:id/epub-text', (req, res) => res.json(learning.epubText(library.getBook(req.params.id, req.visitor))));

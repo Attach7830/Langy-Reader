@@ -5,7 +5,14 @@ import { validPdfBoxes } from '../shared/pdf-regions.js';
 import { RequestError } from './books.js';
 
 const empty = { excluded: [], edits: {}, boxes: {}, patterns: [] };
-const contentRevision = (book) => book.contentRevision || '';
+const contentRevision = (book) => book.pdfTextSource ?? book.contentRevision ?? '';
+
+function rotateBoxes(boxes, turns) {
+  for (let i = 0; i < (turns + 4) % 4; i++) {
+    boxes = boxes.map(([x, y, right, bottom]) => [1 - bottom, x, 1 - y, right].map(value => Number(value.toFixed(10))));
+  }
+  return boxes;
+}
 const hasText = (text) => /[\p{L}\p{N}]/u.test(text);
 
 export function pdfTranscripts(db) {
@@ -29,6 +36,7 @@ export function pdfTranscripts(db) {
   function revision(book, field = 'revision') {
     const source = contentRevision(book);
     const row = book.format === 'pdf' && findRevision.get(book.id, source);
+    if (field === 'revision' && book.pdfTextSource != null) return JSON.stringify([book.contentRevision, row?.revision]);
     return row?.[field] ? `pdf-review:${JSON.stringify([source, row[field]])}` : source;
   }
 
@@ -38,8 +46,8 @@ export function pdfTranscripts(db) {
     const total = pageCount.get(book.id).total, review = read(current(book));
     if (!Number.isSafeInteger(number) || number < 1 || number > total) throw new RequestError(422, `Choose a PDF page from 1 to ${total}.`);
     const { original } = pageText.get(book.id, `pdf:${number}`);
-    return { state: 'ready', revision: revision(book), sourceRevision: contentRevision(book), total, excluded: review.excluded, patterns: review.patterns,
-      page: { number, original, text: review.edits[number] ?? original, boxes: review.boxes[number] || [] } };
+    return { state: 'ready', revision: revision(book), sourceRevision: book.contentRevision || '', total, excluded: review.excluded, patterns: review.patterns,
+      page: { number, original, text: review.edits[number] ?? original, boxes: rotateBoxes(review.boxes[number] || [], Number(book.pdfTurns?.[number - 1] || 0)) } };
   }
 
   function save(book, body, invalidate) {
@@ -68,7 +76,7 @@ export function pdfTranscripts(db) {
       if (!validPage(edit?.page) || changedPages.has(edit.page) || !validPdfBoxes(edit.boxes)) {
         throw new RequestError(422, 'Draw valid boxes inside each PDF page.');
       }
-      if (edit.boxes.length) next.boxes[edit.page] = edit.boxes;
+      if (edit.boxes.length) next.boxes[edit.page] = rotateBoxes(edit.boxes, -Number(book.pdfTurns?.[edit.page - 1] || 0));
       else delete next.boxes[edit.page];
       changedPages.add(edit.page);
     }

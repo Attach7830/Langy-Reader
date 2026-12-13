@@ -60,7 +60,8 @@ function chapterMarkers(doc, body, content, targets, title) {
 
 export async function extractBook(book, path, languageCall) {
   if (book.format === 'pdf') {
-    const data = await languageCall('/pdf', await readFile(path), 'application/pdf');
+    const data = await languageCall(book.removeRunningHeaders ? '/pdf?headers=1' : '/pdf', await readFile(path), 'application/pdf');
+    if (book.removeRunningHeaders && !Number.isInteger(data.headersRemoved)) throw new RequestError(503, 'Update the language service to detect running headers.');
     return data.chapters.map((section) => ({ ...section, languages: languageSpans({ text: section.text,
       runs: [{ start: 0, end: section.text.length, node: null }] }, book.language, bookLanguages(book)) }));
   }

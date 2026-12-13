@@ -310,7 +310,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       const download = element('button', 'button quiet small', 'Save offline'); download.type = 'button';
       download.addEventListener('click', () => void offline.open(book)); detail.append(download);
     }
-    if (!safeMode && book.format === 'pdf' && !snapshot.demo) {
+    if (!safeMode && book.format === 'pdf' && !snapshot.demo && book.canEdit !== false) {
       const scan = element('button', 'button quiet small', 'Scan PDF with OCR'); scan.type = 'button';
       scan.setAttribute('aria-label', `Scan ${book.title} with OCR`); scan.addEventListener('click', () => ocr.show(book)); detail.append(scan);
     }

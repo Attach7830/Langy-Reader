@@ -164,6 +164,12 @@ test('PDF review drives vocabulary and generated audio on the original pages, wi
   reopened = await openLearning(dir, library, false, ai, { autoRepair: false });
   assert.equal(reopened.pdfReview(book, 2).page.text, revised);
   assert.deepEqual(reopened.pdfReview(book, 2).page.boxes, nextBoxes);
+  const rotated = { ...book, pdfTextSource: book.contentRevision, pdfTurns: '010', contentRevision: 'rotated' };
+  const turned = reopened.pdfReview(rotated, 2);
+  assert.equal(turned.page.text, revised);
+  assert.equal(turned.sourceRevision, 'rotated');
+  assert.deepEqual(turned.page.boxes, [[.18, .12, .42, .8], [.6, .5, .9, .9]]);
+  assert.throws(() => reopened.savePdfReview(rotated, { revision, excluded: [], edits: [] }), { status: 409 });
   const saved = reopened.pdfTiming(book, recording.id);
   assert.equal(saved.pages[1].start, newStart);
   reopened.savePdfTiming(book, recording.id, { revision: saved.revision, starts: {} });
