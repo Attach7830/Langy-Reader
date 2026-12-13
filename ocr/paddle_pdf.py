@@ -15,19 +15,30 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfgen import canvas
 
-LANGUAGES = ['chi_sim', 'chi_tra', 'chi_sim_vert', 'chi_tra_vert', 'eng', 'jpn']
+LATIN_LANGUAGES = ('spa', 'por')
+LATIN_MODEL = 'latin_PP-OCRv5_mobile_rec'
+LANGUAGES = ['chi_sim', 'chi_tra', 'chi_sim_vert', 'chi_tra_vert', 'eng', 'jpn', *LATIN_LANGUAGES]
 MODELS = dict(text_detection_model_name='PP-OCRv5_server_det', text_recognition_model_name='PP-OCRv5_server_rec')
 LIMIT = 120 * 1024 * 1024
 
 
-def pipeline():
+def models_for(languages):
+    # The Latin recognizer also handles English. Keep the multilingual server
+    # recognizer for mixed Chinese/Japanese pages so we retain their scripts.
+    if any(code in LATIN_LANGUAGES for code in languages) and all(code in (*LATIN_LANGUAGES, 'eng') for code in languages):
+        return {**MODELS, 'text_recognition_model_name': LATIN_MODEL}
+    return MODELS
+
+
+def pipeline(languages=()):
     root = Path(os.environ.get('LANGY_OCR_MODEL_DIR', '/opt/ocr-models'))
-    names = [*MODELS.values(), 'PP-LCNet_x1_0_textline_ori']
+    models = models_for(languages)
+    names = [*models.values(), 'PP-LCNet_x1_0_textline_ori']
     for name in names:
         if any(not (root / name / filename).is_file() for filename in ['inference.json', 'inference.yml', 'inference.pdiparams']): raise ValueError('Pinned OCR models are missing. Rebuild the PaddleOCR service.')
     os.environ['PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK'] = 'True'
     from paddleocr import PaddleOCR
-    return PaddleOCR(**MODELS, text_detection_model_dir=str(root / MODELS['text_detection_model_name']), text_recognition_model_dir=str(root / MODELS['text_recognition_model_name']),
+    return PaddleOCR(**models, text_detection_model_dir=str(root / models['text_detection_model_name']), text_recognition_model_dir=str(root / models['text_recognition_model_name']),
                      textline_orientation_model_name='PP-LCNet_x1_0_textline_ori', textline_orientation_model_dir=str(root / 'PP-LCNet_x1_0_textline_ori'),
                      device='cpu', use_doc_orientation_classify=False,
                      use_doc_unwarping=False, use_textline_orientation=True, enable_mkldnn=True,
@@ -166,7 +177,7 @@ def convert_pdf(source, output, languages, mode='redo', rotate=True, recognize=N
                     import numpy as np
                     if engine is None:
                         if progress: progress({'phase': 'preparing', 'complete': index, 'total': len(writer.pages)})
-                        engine = pipeline()
+                        engine = pipeline(languages)
                         if progress: progress({'phase': 'scanning', 'complete': index, 'total': len(writer.pages)})
                     prediction = next(iter(engine.predict(np.asarray(image)[:, :, ::-1].copy(), use_doc_orientation_classify=False,
                         use_doc_unwarping=False, use_textline_orientation=rotate, text_det_limit_side_len=1280, text_det_limit_type='max')))

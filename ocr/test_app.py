@@ -28,6 +28,8 @@ class ServiceTests(unittest.TestCase):
             headers = {'Authorization': 'Bearer synthetic-test-ocr-key', 'Content-Type': 'application/pdf'}
             languages = client.get('/ocr/languages', headers=headers).json()
             self.assertEqual(languages['engine'], 'paddleocr'); self.assertEqual(languages['protocol'], 1); self.assertIn('chi_tra', languages['languages'])
+            self.assertTrue({'spa', 'por'}.issubset(languages['languages']))
+            self.assertEqual(languages['models']['latin_recognition_model_name'], 'latin_PP-OCRv5_mobile_rec')
             for query in ['languages=missing', 'languages=chi_sim&mode=force']:
                 self.assertEqual(client.post('/ocr?' + query, headers=headers, content=b'%PDF-1.4').status_code, 422)
             folders = []

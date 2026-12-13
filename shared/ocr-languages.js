@@ -1,6 +1,6 @@
 import { baseLanguage } from './language.js';
 export function ocrLanguage(code) {
-  const aliases = { chi_sim: 'zh-Hans', chi_tra: 'zh-Hant', chi_sim_vert: 'zh-Hans', chi_tra_vert: 'zh-Hant', frk: 'de', srp_latn: 'sr-Latn', uzb_cyrl: 'uz-Cyrl' };
+  const aliases = { spa: 'es', por: 'pt', chi_sim: 'zh-Hans', chi_tra: 'zh-Hant', chi_sim_vert: 'zh-Hans', chi_tra_vert: 'zh-Hant', frk: 'de', srp_latn: 'sr-Latn', uzb_cyrl: 'uz-Cyrl' };
   if (aliases[code]) return aliases[code];
   try { return Intl.getCanonicalLocales(code.replace(/_vert$/u, ''))[0]; } catch { return null; }
 }

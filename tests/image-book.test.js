@@ -23,7 +23,7 @@ async function setup(t, results, drafts) {
     if (path === '/api/imports/image-drafts' && !method) return Response.json({ scans: drafts?.saved || [] });
     if (drafts && path.startsWith('/api/imports/image-drafts')) return drafts(path.slice('/api/imports/image-drafts'.length), method, body);
     assert.equal(path, '/api/imports/image-ocr');
-    if (!body) return Response.json({ languages: ['eng', 'spa'] });
+    if (!body) return Response.json({ languages: ['eng', 'spa', 'por'] });
     assert.equal(body.get('language'), 'spa');
     assert.equal(body.getAll('image').length, 1);
     assert.equal(body.get('image').type, 'image/jpeg');
@@ -59,6 +59,23 @@ async function setup(t, results, drafts) {
     select: i => change('#image-pages', String(i), 'change'),
     zip: async () => JSZip.loadAsync(await (await ui.epub()).arrayBuffer()) };
 }
+
+test('image OCR offers Portuguese outside the reading list and passes the chosen code to background scans', async t => {
+  let manifest;
+  const { field, change, click, upload } = await setup(t, [], async (path, method, body) => {
+    if (path === '') { manifest = JSON.parse(body); return Response.json({ id: 'job' }); }
+    return new Response(null, { status: 204 });
+  });
+  const picker = field('#image-language');
+  assert.equal(picker.value, 'spa');
+  assert.equal(picker.options[0].text, 'Spanish (spa)');
+  assert.equal(picker.querySelector('[value="por"]').text, 'Portuguese (por)');
+  field('#book-dialog').close = () => {};
+  change('#image-language', 'por', 'change');
+  click('#image-background');
+  await upload(['Livro/1.png']);
+  assert.equal(manifest.language, 'por');
+});
 
 test('background OCR defaults to automatic import and keeps the selected chapter numbering', async t => {
   let manifest, closed = false;

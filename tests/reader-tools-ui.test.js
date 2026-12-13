@@ -319,6 +319,29 @@ test('Devices displays OPDS connection independently of slow progress sync', asy
   release(); await loaded; assert.equal(document.querySelector('#sync-connection').hidden, false);
 });
 
+test('PDF OCR offers Spanish and Portuguese beyond account preferences and submits both languages', async (t) => {
+  const dom = await browser(t);
+  let submitted;
+  globalThis.fetch = async (_path, options) => {
+    if (options.method === 'POST') {
+      submitted = JSON.parse(options.body);
+      return Response.json({ id: 'scan', state: 'queued' });
+    }
+    return Response.json({ available: true, languages: ['chi_sim', 'spa', 'por', 'eng'] });
+  };
+  const ui = pdfOCR({ changed() {}, readingLanguages: () => ['en'] });
+  t.after(() => ui.dispose());
+  ui.show({ id: 'book', title: 'Leitura', language: 'pt-BR', format: 'pdf' });
+  const picker = document.querySelector('#ocr-languages');
+  await until(() => picker.options.length);
+  assert.deepEqual([...picker.options].map(option => option.value), ['por', 'eng', 'chi_sim', 'spa']);
+  assert.deepEqual([...picker.selectedOptions].map(option => option.value), ['por']);
+  picker.querySelector('[value="spa"]').selected = true;
+  document.querySelector('#ocr-form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  await until(() => !document.querySelector('#ocr-dialog').open);
+  assert.deepEqual(submitted.languages, ['por', 'spa']);
+});
+
 test('submitting OCR closes its dialog only after queue acceptance, while Details and rejected submissions remain open', async (t) => {
   const dom = await browser(t); let job = null, reject = false, posts = 0;
   globalThis.fetch = async (_path, options = {}) => {

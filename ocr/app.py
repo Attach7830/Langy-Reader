@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
-from paddle_pdf import LANGUAGES, LIMIT, MODELS, convert_pdf, offline_recognition
+from paddle_pdf import LANGUAGES, LATIN_MODEL, LIMIT, MODELS, convert_pdf, offline_recognition
 
 app = FastAPI(title='Langy PaddleOCR PDF service'); lock = threading.Lock()
 active_scan = None
@@ -31,7 +31,7 @@ def health(): return {'status': 'ok', 'engine': 'paddleocr', 'protocol': 1}
 @app.get('/ocr/languages')
 def languages(request: Request):
     authorize(request)
-    return {'engine': 'paddleocr', 'protocol': 1, 'languages': LANGUAGES, 'models': MODELS}
+    return {'engine': 'paddleocr', 'protocol': 1, 'languages': LANGUAGES, 'models': {**MODELS, 'latin_recognition_model_name': LATIN_MODEL}}
 
 
 @app.get('/ocr/progress/{job_id}')

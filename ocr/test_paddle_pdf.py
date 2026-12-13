@@ -10,11 +10,20 @@ from PIL import Image
 from pypdf import PdfReader, PdfWriter
 from reportlab.pdfgen import canvas
 import pypdfium2 as pdfium
-from paddle_pdf import convert_pdf, text_layer, offline_recognition
+from paddle_pdf import convert_pdf, text_layer, offline_recognition, models_for
 from install_models import permitted, verified
 
 
 class PDFTests(unittest.TestCase):
+    def test_spanish_and_portuguese_route_to_the_pinned_latin_model(self):
+        sources = json.loads(Path(__file__).with_name('model-sources.json').read_text())
+        for codes in [['spa'], ['por'], ['eng', 'spa', 'por']]:
+            model = models_for(codes)['text_recognition_model_name']
+            self.assertEqual(model, 'latin_PP-OCRv5_mobile_rec')
+            self.assertIn(model, sources)
+        for codes in [['chi_sim', 'spa'], ['por', 'jpn'], ['eng']]:
+            self.assertEqual(models_for(codes)['text_recognition_model_name'], 'PP-OCRv5_server_rec')
+
     def fixture(self, folder, hidden=False, digital=False, rotated=False):
         source = folder / 'scan.pdf'; image = Image.new('RGB', (1200, 800), '#f3f0e9'); image.save(source, 'PDF', resolution=200); image.close()
         writer = PdfWriter(); writer.append(PdfReader(source)); writer.add_metadata({'/Title': 'Reading scan', '/Author': 'Test author'}); writer.add_outline_item('First page', 0)

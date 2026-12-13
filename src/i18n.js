@@ -325,6 +325,7 @@ const phrases = [
   ['Retry OCR', 'Reintentar OCR', 'Repetir OCR', '重试 OCR'],
   ['Discard scan', 'Descartar escaneo', 'Descartar digitalização', '删除扫描结果'],
   ['Delete the scanned pages and text?', '¿Eliminar las páginas escaneadas y el texto?', 'Excluir as páginas digitalizadas e o texto?', '删除已扫描的页面和文字吗？'],
+  ['The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.', 'Los idiomas del libro y tus idiomas de lectura aparecen primero. Selecciona todos los idiomas del PDF. En una computadora, mantén pulsada la tecla Ctrl o Comando para elegir varios.', 'Os idiomas do livro e seus idiomas de leitura aparecem primeiro. Selecione todos os idiomas do PDF. No computador, mantenha Ctrl ou Command pressionado para selecionar vários.', '图书语言和你的阅读语言优先显示。请选择 PDF 中的所有语言。在电脑上按住 Ctrl 或 Command 键可多选。'],
   ['OCR language', 'Idioma del OCR', 'Idioma do OCR', 'OCR 语言'],
   ['Add images', 'Añadir imágenes', 'Adicionar imagens', '添加图片'],
   ['Choose story folder', 'Elegir carpeta del libro', 'Escolher pasta do livro', '选择故事文件夹'],

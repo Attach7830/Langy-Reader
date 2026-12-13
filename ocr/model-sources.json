@@ -7,6 +7,10 @@
     "revision": "b26c3587fda8da3c8ec0ce357214b4d661ff1558",
     "files": { "inference.json": { "git": "67011337d66c66562b8a719c70e40cfcc242ac9e" }, "inference.yml": { "git": "f5156e77296f540e963bdf4f89be90153234a90e" }, "inference.pdiparams": { "sha256": "63853f062a5f4089befc16f565a68277618e0da5cb45468b49d11079de0ada77" } }
   },
+  "latin_PP-OCRv5_mobile_rec": {
+    "revision": "ab2cd5cc5fa6309be2e5acdfe66eca2c2c127d57",
+    "files": { "inference.json": { "git": "c3e40e467fb1cba73ac21a844bdcd03137392ff4" }, "inference.pdiparams": { "sha256": "53cdc8b481a7394bb108f96d0fb3432b0a8f392e22c7d18f06dbb2d42b8b25f9" }, "inference.yml": { "git": "89550cda19e4cebea8807bbbc632a8980bbc8880" } }
+  },
   "PP-LCNet_x1_0_textline_ori": {
     "revision": "cd237a44b0e359d4fe38310a416203cf7403faa5",
     "files": { "inference.json": { "git": "7491116096100398d6a660f2d689fc821023bbfa" }, "inference.yml": { "git": "61977592412f3529cf153ed9c904f6700cb8b9a6" }, "inference.pdiparams": { "sha256": "0de2bcf996cf553e2b848dd7b1769dafffc6917b1ccdf55c1d8efe7909fbf743" } }

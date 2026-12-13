@@ -2,7 +2,7 @@ import { $, api, message, toast } from './ui.js';
 import { accountHeaders } from './auth.js';
 import { translateUI } from './i18n.js';
 import { parseLanguage } from './languages.js';
-import { ocrLanguageName } from './pdf-ocr.js';
+import { ocrLanguageName, ocrLanguageOptions } from './pdf-ocr.js';
 import { ocrLanguage, preferredOCRLanguages } from '../shared/ocr-languages.js';
 import { maxPdfBoxImageBytes, maxPdfBoxPixels, maxPdfBoxSide } from '../shared/pdf-regions.js';
 
@@ -239,16 +239,18 @@ export function imageBook(form, readingLanguages, metadata = {}) {
         language.replaceChildren(new Option(ocrLanguageName(data.language), data.language));
         controller = null; render();
         void api('/api/imports/image-ocr', { process: false }).then(({ languages }) => {
-          if (draftId === reviewId) for (const code of languages) if (code !== data.language)
-            language.add(new Option(ocrLanguageName(code), code));
+          if (draftId === reviewId) for (const option of ocrLanguageOptions(languages, readingLanguages()))
+            if (option.value !== data.language) language.add(option);
         }).catch(() => {});
         return;
       }
       const { languages } = await api('/api/imports/image-ocr', { signal: job.signal, process: false });
       job.signal.throwIfAborted();
       if (!languages.length) throw new Error('No OCR languages installed.');
-      const preferred = preferredOCRLanguages(languages, [parseLanguage(form.elements.language.value), ...(readingLanguages() || [])].filter(Boolean));
-      language.replaceChildren(...languages.map((code) => new Option(`${ocrLanguageName(code)} (${code})`, code)));
+      const bookLanguage = [parseLanguage(form.elements.language.value)].filter(Boolean);
+      const reading = readingLanguages();
+      const preferred = preferredOCRLanguages(languages, [...bookLanguage, ...(reading || [])]);
+      language.replaceChildren(...ocrLanguageOptions(languages, reading, bookLanguage));
       if (preferred.length) language.value = preferred[0];
     } catch (error) {
       if (!job.signal.aborted) { controller = null; render(); message('#image-error', error.message); }

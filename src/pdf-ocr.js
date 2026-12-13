@@ -1,15 +1,25 @@
 import { $, api, element, message, toast } from './ui.js';
-import { selectedOCRLanguages, preferredOCRLanguages } from '../shared/ocr-languages.js';
+import { ocrLanguage, selectedOCRLanguages, preferredOCRLanguages } from '../shared/ocr-languages.js';
 import { defaults } from './settings.js';
 import { androidApp } from './platform.js';
+import { interfaceLanguage } from './i18n.js';
 
 export function ocrLanguageName(code) {
   if (code === 'chi_sim') return 'Mandarin · simplified';
   if (code === 'chi_tra') return 'Mandarin · traditional';
   if (code === 'chi_sim_vert') return 'Mandarin · simplified, vertical text';
   if (code === 'chi_tra_vert') return 'Mandarin · traditional, vertical text';
-  try { return new Intl.DisplayNames('en', { type: 'language' }).of(code.replace('_', '-')); } catch { return code; }
+  try { return new Intl.DisplayNames(interfaceLanguage(), { type: 'language' }).of(ocrLanguage(code) || code.replace('_', '-')); } catch { return code; }
 }
+// Put the current book and the reader’s usual languages first. A one-off
+// scan can use any other model actually installed on this OCR service.
+export function ocrLanguageOptions(available, reading, bookLanguages = []) {
+  const priority = selectedOCRLanguages(available, [...bookLanguages, ...(reading || defaults.readingLanguages)]);
+  const names = new Map(available.map(code => [code, ocrLanguageName(code)]));
+  const alphabetical = [...names.keys()].sort((a, b) => names.get(a).localeCompare(names.get(b), interfaceLanguage()));
+  return [...new Set([...priority, ...alphabetical])].map(code => new Option(`${names.get(code)} (${code})`, code));
+}
+
 export function pdfOCR({ changed, readingLanguages = () => defaults.readingLanguages }) {
   const dialog = $('#ocr-dialog'), form = $('#ocr-form'), languages = $('#ocr-languages'), submit = $('#ocr-submit');
   let book, epoch = 0, poll, loaded = false, current;
@@ -32,13 +42,15 @@ export function pdfOCR({ changed, readingLanguages = () => defaults.readingLangu
       const result = await api(`/api/books/${encodeURIComponent(book.id)}/ocr`);
       if (version !== epoch) return;
       if (initial) {
-        const choices = selectedOCRLanguages(result.languages, readingLanguages() || defaults.readingLanguages);
-        const preferred = new Set(preferredOCRLanguages(choices, [book.language, ...(book.languages || [])]));
-        languages.replaceChildren(...choices.map((code) => { const option = new Option(`${ocrLanguageName(code)} (${code})`, code); option.selected = preferred.has(code); return option; }));
-        if (!languages.selectedOptions.length && languages.options.length) languages.options[0].selected = true;
+        const bookLanguages = [book.language, ...(book.languages || [])];
+        const preferred = new Set(preferredOCRLanguages(result.languages, bookLanguages));
+        const choices = ocrLanguageOptions(result.languages, readingLanguages(), bookLanguages);
+        for (const option of choices) option.selected = preferred.has(option.value);
+        languages.replaceChildren(...choices);
+        if (!languages.selectedOptions.length && choices.length) choices[0].selected = true;
         loaded = result.available && choices.length > 0;
       }
-      message('#ocr-error', result.error || (!loaded ? 'No installed OCR models match your reading languages. Update My reading languages in Settings, or rebuild the language service to install its language packs.' : '')); const before = current?.state; render(result.job);
+      message('#ocr-error', result.error || (!loaded ? 'No OCR languages installed.' : '')); const before = current?.state; render(result.job);
       if (result.job?.state === 'ready' && before !== 'ready') await changed();
       if (active(result.job)) poll = setTimeout(() => { void load(version); }, 2000);
     } catch (error) { if (version === epoch) { message('#ocr-error', error.message); if (active(current)) poll = setTimeout(() => { void load(version); }, 5000); } }
