@@ -103,6 +103,16 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   if (!db.prepare('PRAGMA table_info(analyses)').all().some(({ name }) => name === 'epubSelection')) {
     db.exec("ALTER TABLE analyses ADD COLUMN epubSelection TEXT NOT NULL DEFAULT ''");
   }
+  // Keep the small, ordered display list across requests and server restarts.
+  // Invalidate in the same transaction as edits, OCR, selection and reanalysis.
+  db.exec(`CREATE TABLE IF NOT EXISTS chapter_lists (
+    book TEXT PRIMARY KEY REFERENCES analyses(book) ON DELETE CASCADE, version TEXT NOT NULL, json TEXT NOT NULL
+  ) STRICT;
+  CREATE TRIGGER IF NOT EXISTS list_insert AFTER INSERT ON chapters BEGIN DELETE FROM chapter_lists WHERE book=new.book; END;
+  CREATE TRIGGER IF NOT EXISTS list_delete AFTER DELETE ON chapters BEGIN DELETE FROM chapter_lists WHERE book=old.book; END;
+  CREATE TRIGGER IF NOT EXISTS list_change AFTER UPDATE ON chapters BEGIN DELETE FROM chapter_lists WHERE book=old.book; END;
+  CREATE TRIGGER IF NOT EXISTS list_reset AFTER UPDATE OF state,epubSelection,contentRevision ON analyses
+    BEGIN DELETE FROM chapter_lists WHERE book=old.book; END;`);
   const transcripts = pdfTranscripts(db);
   const narrationSelection = epubNarration(db);
   const audioColumns = new Set(db.prepare('PRAGMA table_info(audio)').all().map(({ name }) => name));
@@ -337,7 +347,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   }
 
   function ensure(book, retry = false) {
-    const previous = db.prepare('SELECT * FROM analyses WHERE book=?').get(book.id);
+    const previous = db.prepare('SELECT state,language,languageSelection,contentRevision,epubSelection FROM analyses WHERE book=?').get(book.id);
     const selection = selectionOf(book), revision = transcripts.textRevision(book);
     if (!previous || previous.language !== book.language || previous.languageSelection !== selection || previous.contentRevision !== revision || (retry && !['queued', 'running'].includes(previous.state))) {
       resetAnalysis(book, selection, revision);
@@ -397,14 +407,18 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
 
   function info(book, { startWork = true } = {}) {
     if (startWork) ensure(book);
-    const row = db.prepare('SELECT state, lemmas, wordCount, method, error, metrics FROM analyses WHERE book=?').get(book.id) ?? { state: 'missing' };
-    const count = row.lemmas ? JSON.parse(row.lemmas).length : null;
+    const row = db.prepare(`SELECT state, json_array_length(lemmas) AS lemmaCount, wordCount, method, error, metrics,
+      (SELECT version FROM chapter_lists WHERE book=analyses.book) AS chapterVersion,
+      EXISTS(SELECT 1 FROM book_audio b WHERE b.book=analyses.book AND b.kind='generated'
+        AND b.state IN ('queued','assembling')) AS audioPending
+      FROM analyses WHERE book=?`).get(book.id) ?? { state: 'missing' };
     if (startWork && row.state === 'ready' && !estimates.status(book)) estimates.queue(book);
     const reading = estimates.status(book);
     const counts = vocabulary.bookCounts(book), textJob = textJobs.get(book.id);
     const counting = { state: counts ? 'ready' : textJob?.state || (row.state === 'error' ? 'error' : startWork ? 'queued' : 'missing'),
       error: textJob?.error?.message || null };
-    return { state: row.state, lemmaCount: count, wordCount: row.wordCount ?? null, counts, counting, reading, method: row.method ?? null, error: row.error ?? null,
+    return { state: row.state, lemmaCount: row.lemmaCount ?? null, wordCount: row.wordCount ?? null, counts, counting, reading, method: row.method ?? null, error: row.error ?? null,
+      audioPending: Boolean(row.audioPending), chapterVersion: row.chapterVersion || undefined,
       vocabulary: row.metrics ? JSON.parse(row.metrics) : null };
   }
 
@@ -449,19 +463,26 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
 
   function chapters(book, options) {
     const analysis = info(book, options);
+    const result = { analysis, narration: narration(book), rescanAvailable: !demo };
+    if (analysis.chapterVersion) {
+      if (options?.chapterVersion === analysis.chapterVersion) return result;
+      const stored = db.prepare('SELECT json FROM chapter_lists WHERE book=?').get(book.id);
+      if (stored) return { ...result, chapters: JSON.parse(stored.json) };
+    }
     // The dialog needs counts and availability. Playback loads word timings via unit().
     const rows = db.prepare(`SELECT key,title,digest,metrics,coalesce(json_array_length(lemmas),0) AS lemmaCount,
       length(trim(text)) AS characters,has_spoken_text(text) AS narratable FROM chapters WHERE book=? ORDER BY ordinal`).all(book.id);
     const selection = indexed(book) ? narrationSelection.forBook(book, rows, { reportOutdated: true }) : null;
-    return {
-      analysis,
-      narration: narration(book), rescanAvailable: !demo,
-      chapters: rows.filter(({ key }) => !selection || selection.included.has(key))
+    result.chapters = rows.filter(({ key }) => !selection || selection.included.has(key))
         .map(({ key, title, characters, lemmaCount, metrics, narratable }) => ({
           key, title, characters, lemmaCount, vocabulary: metrics ? JSON.parse(metrics) : null,
           narratable: Boolean(narratable) && (!demo || characters <= 20000),
-        })),
-    };
+        }));
+    if (analysis.state === 'ready' && indexed(book)) {
+      analysis.chapterVersion = randomUUID();
+      db.prepare('INSERT OR REPLACE INTO chapter_lists VALUES(?,?,?)').run(book.id, analysis.chapterVersion, JSON.stringify(result.chapters));
+    }
+    return result;
   }
 
   function queue(book, key, replace = false, start = true, { ranges = null, cleanup = [], masks } = {}) {
@@ -909,6 +930,17 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       return result;
     },
     textProcesses: () => [...textJobs].map(([book, job]) => ({ book, state: job.state, error: job.error?.message || null })),
+    async sentenceSections(book) {
+      if (!indexed(book)) {
+        if (scheduler) scheduler.outside(() => ensure(book)); else ensure(book);
+        if (!await prepareText(book)) throw new RequestError(409, 'Finish indexing the book before translating.');
+      }
+      return db.prepare('SELECT key,text,digest,languages,speechBlocks FROM chapters WHERE book=? ORDER BY ordinal').all(book.id)
+        .map(row => ({ ...row, languages: JSON.parse(row.languages || '[]'), blocks: JSON.parse(row.speechBlocks || '[]') }));
+    },
+    sentenceSection(book,key) {
+      return indexed(book) && db.prepare('SELECT text,digest FROM chapters WHERE book=? AND key=?').get(book.id,key);
+    },
     translationSections(book) {
       if (!indexed(book)) {
         ensure(book);

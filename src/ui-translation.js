@@ -27,7 +27,10 @@ export function translationSettings() {
     async save() {
       if (!config) return;
       const body = { enabled: enabled.checked, members: members.checked, baseUrl: url.value.trim(), model: model.value.trim() };
-      if (Object.keys(body).some(key => body[key] !== config[key])) config = await api(endpoint, { method: 'PUT', body });
+      if (Object.keys(body).some(key => body[key] !== config[key])) {
+        config = await api(endpoint, { method: 'PUT', body });
+        window.dispatchEvent(new CustomEvent('langy-library-changed'));
+      }
     },
   };
 }
@@ -36,7 +39,8 @@ export function translationPanel(dialog, refresh) {
   const panel = $('#book-translation'), status = $('#translation-status'), target = $('#translation-target');
   const options = $('#translation-options'), audio = $('#translation-audio'), sample = $('#translation-sample');
   const link = $('#translation-open'), start = $('#translation-start'), preview = $('#translation-preview');
-  let names;
+  const sentenceStart = $('#sentence-start'), sentenceOptions = $('#sentence-options');
+  let names, limited;
   let endpoint, controller, timer, last;
   function stop() {
     clearTimeout(timer);
@@ -46,7 +50,16 @@ export function translationPanel(dialog, refresh) {
     audio.disabled = !['en','es','pt','zh','fr','it','hi','ja'].includes(target.value.split('-')[0]);
     if (audio.disabled) audio.checked = false;
   }
-  function render({ enabled, source, languages, job }) {
+  function render({ enabled, source, languages, job, native, sentences }) {
+    const pending = ['queued', 'running'].includes(sentences?.state);
+    sentenceOptions.hidden = limited || !enabled;
+    sentenceStart.disabled = !native || pending;
+    sentenceStart.textContent = translateUI(sentences?.state === 'error' ? 'Retry' : sentences?.state === 'ready'
+      ? 'Refresh sentence translations' : 'Save sentence translations');
+    $('#sentence-status').textContent = !native ? translateUI('Set your native language in Settings → Language help.')
+      : [new Intl.DisplayNames(document.documentElement.lang || 'en', { type: 'language' }).of(native),
+        sentences?.error || (sentences && translateUI(pending ? 'In progress' : 'Completed')),
+        sentences && sentences.complete + ' / ' + sentences.total].filter(Boolean).join(' · ');
     const busy = job && ['queued','running','importing'].includes(job.state);
     $('#translation-setup').hidden = enabled;
     options.hidden = !enabled;
@@ -65,7 +78,7 @@ export function translationPanel(dialog, refresh) {
     last = job?.state;
     status.textContent = job?.error || (job ? [names.of(job.target), translateUI(job.state === 'queued' ? 'Queued' : busy ? 'In progress' : 'Completed'),
       job.complete + ' / ' + job.total].join(' · ') : '');
-    if (busy) timer = setTimeout(() => void request(), 2000);
+    if (busy || pending) timer = setTimeout(() => void request(), 2000);
   }
   async function request(action = '') {
     stop();
@@ -89,6 +102,18 @@ export function translationPanel(dialog, refresh) {
       if (!signal.aborted) { options.inert = false; status.textContent = error.message; }
     }
   }
+  sentenceStart.addEventListener('click', async () => {
+    stop();
+    sentenceStart.disabled = true;
+    controller = new AbortController();
+    const { signal } = controller;
+    try {
+      await api(endpoint.replace(/translation$/, 'sentence-translations'), { signal, method: 'POST', body: {} });
+      if (!signal.aborted) { void refresh().catch(() => {}); void request(); }
+    } catch (error) {
+      if (!signal.aborted) { sentenceStart.disabled = false; $('#sentence-status').textContent = error.message; }
+    }
+  });
   target.addEventListener('change', () => { sample.hidden = true; updateAudio(); });
   preview.addEventListener('click', () => void request('preview'));
   start.addEventListener('click', () => void request('start'));
@@ -102,6 +127,8 @@ export function translationPanel(dialog, refresh) {
     show(book, available) {
       stop();
       endpoint = '/api/books/' + encodeURIComponent(book.id) + '/translation';
+      limited = book.l1Folder;
+      sentenceOptions.hidden = true;
       panel.hidden = !available;
       panel.open = false;
       target.replaceChildren();

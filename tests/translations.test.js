@@ -46,7 +46,9 @@ async function fixture(t, respond) {
   const book = library.getBook('source', visitor);
   const sections = ['Primero.', 'Segundo.'], scheduled = [];
   const services = { library, scheduler, accounts: { enabled:true, visitorForOwner:id => ({ id }), policyForOwner:() => ({ active:true }) },
-    learning: { translationSections:() => sections, scheduleAudiobook:(book, options) => scheduled.push({book, options}) } };
+    learning: { sentenceSections: async () => [{ key:'epub:0', text:sections.join(' '), digest:sections.join(' ') }],
+      sentenceSection: (_book,key) => key === 'epub:0' && { text:sections.join(' '), digest:sections.join(' ') },
+      translationSections:() => sections, scheduleAudiobook:(book, options) => scheduled.push({book, options}) } };
   const connection = { enabled:true, members:true, model:'translategemma:4b', baseUrl:'http://127.0.0.1:' + server.address().port };
   const app = openTranslations(dir, services);
   return { app, book, library, visitor, connection, sections, scheduled, scheduler, restart:() => openTranslations(dir, services) };
@@ -110,4 +112,35 @@ test('queued translations can be cancelled or invalidated before sending any tex
   await until(() => app.status(book).job.state === 'error');
   assert.equal(calls, 0);
   assert.equal(scheduled.length, 0);
+});
+
+test('sentence pairs resume, survive restart, stay private and never create a second book', async t => {
+  const calls = [];
+  const { app, book, connection, restart, sections, library, visitor } = await fixture(t, text => {
+    calls.push(text);
+    return calls.length === 2 ? '' : 'PT ' + text;
+  });
+  assert.throws(() => app.sentences.queue(book, 'pt'), /disabled/);
+  app.save(connection);
+  assert.throws(() => app.sentences.queue(book, ''), /native language/);
+  assert.throws(() => app.sentences.queue({...book,canEdit:false}, 'pt'), /disabled/);
+  const job = app.sentences.queue(book, 'pt');
+  assert.equal(app.sentences.queue(book, 'pt').id, job.id);
+  await until(() => app.sentences.status(book,'pt')?.state === 'error');
+  assert.equal(app.sentences.read(book,'pt','epub:0').pairs.length,1);
+  app.sentences.queue(book,'pt');
+  await until(() => app.sentences.status(book,'pt')?.state === 'ready');
+  const next = restart().sentences;
+  assert.deepEqual(next.read(book,'pt','epub:0').pairs.map(p => ({...p})), [
+    {from:0,to:8,translation:'PT Primero.'}, {from:9,to:17,translation:'PT Segundo.'},
+  ]);
+  assert.equal(next.read(book,'en','epub:0').job,null);
+  assert.equal(next.read({...book,owner:'another'},'pt','epub:0').job,null);
+  assert.equal(next.read({...book,l1Folder:true},'pt','epub:0').job,null);
+  assert.equal(library.snapshot(visitor).books.length,1);
+  assert.deepEqual(calls, ['Primero.', 'Segundo.', 'Segundo.']);
+  sections[0] = 'Otro.';
+  assert.equal(next.read(book,'pt','epub:0').pairs.length,0);
+  next.forget(book.id);
+  assert.equal(next.status(book,'pt'),null);
 });

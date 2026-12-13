@@ -44,7 +44,24 @@ export function epubNarration(db) {
   ) STRICT`);
   const stored = db.prepare('SELECT source,revision,selection FROM epub_narration WHERE book=?');
   const text = db.prepare('SELECT text FROM chapters WHERE book=? AND key=?');
-  const chapters = (book) => db.prepare('SELECT key,title,digest,has_spoken_text(text) AS narratable FROM chapters WHERE book=? ORDER BY ordinal').all(book.id);
+  // The selection editor needs all source sections, even excluded ones. A
+  // vocabulary update or a change to the selection leaves this list intact.
+  db.exec(`CREATE TABLE IF NOT EXISTS epub_sections (
+    book TEXT PRIMARY KEY REFERENCES analyses(book) ON DELETE CASCADE, json TEXT NOT NULL
+  ) STRICT;
+  CREATE TRIGGER IF NOT EXISTS epub_sections_insert AFTER INSERT ON chapters BEGIN DELETE FROM epub_sections WHERE book=new.book; END;
+  CREATE TRIGGER IF NOT EXISTS epub_sections_delete AFTER DELETE ON chapters BEGIN DELETE FROM epub_sections WHERE book=old.book; END;
+  CREATE TRIGGER IF NOT EXISTS epub_sections_edit AFTER UPDATE OF key,ordinal,title,digest,text ON chapters
+    BEGIN DELETE FROM epub_sections WHERE book=old.book; END;`);
+  const cached = db.prepare('SELECT json FROM epub_sections WHERE book=?');
+  const save = db.prepare('INSERT OR REPLACE INTO epub_sections VALUES(?,?)');
+  function chapters(book) {
+    const list = cached.get(book.id);
+    if (list) return JSON.parse(list.json);
+    const sections = db.prepare('SELECT key,title,digest,has_spoken_text(text) AS narratable FROM chapters WHERE book=? ORDER BY ordinal').all(book.id);
+    if (sections.length) save.run(book.id, JSON.stringify(sections));
+    return sections;
+  }
   const revision = (source, row) => `${source}:${row?.revision || ''}`;
 
   function get(book, key) {

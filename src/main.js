@@ -24,6 +24,7 @@ import { narration } from './narration.js';
 import { readingProgressSync } from './reading-sync.js';
 import { syncPositionDialog } from './sync-position-dialog.js';
 import { pinyinOverlay, pinyinToolbar } from './pinyin.js';
+import { sentenceReader } from './sentence-reader.js';
 import { readingVocabulary } from './reading-vocabulary.js';
 import { renderSummaryDetail } from './summary-detail.js';
 import { pageNavigation } from './page-navigation.js';
@@ -128,6 +129,7 @@ const bookTools = readingBookTools({ book: () => activeBook, renderer: () => ren
 const questions = pageQuestions({ book: () => activeBook, renderer: () => renderer, preferences: outputPreferences, request: api });
 const readingTime = readingTimeTracker({ book: () => activeBook, renderer: () => renderer, request: api,
   eligible: () => !document.hidden && document.hasFocus() && !readerScreen.hidden && !document.querySelector('dialog[open]') });
+const sentences = sentenceReader({ book: () => activeBook, renderer: () => renderer, closeSummary: () => showSummary(false) });
 const vocabulary = readingVocabulary({ book: () => activeBook, renderer: () => renderer, request: api, onDisplay: readingTime.evidence });
 viewer.addEventListener('scroll', () => vocabulary.refresh(), { passive: true });
 
@@ -281,7 +283,8 @@ function applySettings(updated, aiChanged, notify = true) {
   if (settings.cacheCovers === false) void coverCache.clear().catch(() => {});
   document.documentElement.dataset.immersion = String(settings.immersionMode);
   $('#immersion-toggle').setAttribute('aria-pressed', String(settings.immersionMode));
-  if (libraryChanged && !activeBook) void library.refresh().catch((error) => message('#library-error', error.message));
+  if (libraryChanged && activeBook) updateComprehension();
+  if (libraryChanged) void library.refresh().catch((error) => message('#library-error', error.message));
   else if (libraryFormatChanged) library.render();
   words.clear(); phrases.clear();
   applyAppearance();
@@ -309,6 +312,7 @@ function outputPreferences() { return languageHelpPreferences(comprehensionPrefe
 function updateComprehension() {
   applyAppearance();
   const limitedHelp = safeMode || Boolean(activeBook?.l1Folder);
+  sentences.available(!limitedHelp && activeBook?.sentenceTranslation && activeBook.sentenceTranslation.target === settings.nativeLanguage);
   $('#summarize').hidden = limitedHelp; $('.word-settings').hidden = limitedHelp; $('#character-guide-tools').hidden = limitedHelp;
   const tools = $('#book-tools-button'), label = limitedHelp ? 'Search book' : 'Search book and character guide';
   tools.title = label; tools.setAttribute('aria-label', label);
@@ -325,6 +329,11 @@ function updateActiveBook(snapshot) {
     void openBook(current, epub); return;
   }
   const l1Changed = Boolean(current.l1Folder) !== Boolean(activeBook.l1Folder);
+  if (current.sentenceTranslation?.id !== activeBook.sentenceTranslation?.id) {
+    sentences.close();
+    activeBook = { ...activeBook, sentenceTranslation: current.sentenceTranslation };
+    updateComprehension();
+  }
   if (!l1Changed && !editionChanged) return;
   activeBook = { ...activeBook, l1Folder: current.l1Folder, epubRevision: current.epubRevision };
   updateFormatLink();
@@ -419,10 +428,12 @@ function positionChanged(position) {
   if (renderer) void audio.refresh({ seekToPage: changed && !position.reflowed });
   pinyin.refresh();
   vocabulary.refresh();
+  sentences.refresh();
 }
 
 function showSummary(visible) {
   visible = visible && !activeBook?.l1Folder;
+  if (visible) sentences.close();
   summaryPanel.hidden = !visible;
   stage.classList.toggle('summary-open', visible);
   $('#summarize').setAttribute('aria-expanded', String(visible));
@@ -615,6 +626,7 @@ function closeReader({ keepPlayback = false } = {}) {
   loadController = undefined;
   renderer?.destroy();
   renderer = undefined;
+  sentences.close();
   activeBook = undefined;
   readingPdfEpub = false;
   pinyinButton.refresh();
@@ -704,7 +716,7 @@ async function openBook(book, textEdition = readingPdfEpub && activeBook?.id ===
       hooks: {
         keydown, bindWords: (...args) => { const wordCleanup = words.bind(...args), phraseCleanup = phrases.bind(args[0]); return () => { wordCleanup?.(); phraseCleanup(); }; }, bindPageNavigation: pageGestures.bind,
         followLink: (target) => signal.aborted ? false : returnHistory.follow(target),
-        layout: () => { pinyin.refresh(); vocabulary.refresh(); },
+        layout: () => { pinyin.refresh(); vocabulary.refresh(); sentences.refresh(); },
         position: (position) => { if (!signal.aborted) positionChanged(position); },
         error: (error) => { if (!signal.aborted) reportError(error); },
       },
@@ -877,6 +889,7 @@ function keydown(event) {
   if (event.key === 'Escape') {
     if (fallbackFullscreen) { fallbackFullscreen = false; syncFullscreen(); }
     else if (!summaryPanel.hidden) closeSummary();
+    else sentences.close();
     return;
   }
   const action = readingShortcut(event, settings);

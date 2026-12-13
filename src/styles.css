@@ -1220,3 +1220,17 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 #book-batch-list, #book-batch-progress { overflow-wrap: anywhere; }
 #book-batch-progress progress { width: 100%; accent-color: var(--focus); }
 #book-form:has(#book-batch:not([hidden])) .modal-footer { position: sticky; bottom: 0; background: var(--surface); z-index: 1; }
+
+#sentence-panel { padding-block-start: 0; overscroll-behavior: contain; }
+#sentence-panel .summary-heading {
+  position: sticky; top: 0; padding-block: 10px; margin: 0;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+#sentence-pairs { font-size: 1.05rem; line-height: 1.6; overflow-wrap: anywhere; }
+#sentence-pairs details { padding-block: 12px; border-bottom: 1px solid var(--border); }
+#sentence-pairs summary { cursor: pointer; font-weight: 500; }
+#sentence-pairs p { margin: 6px 0 0; padding-inline-start: 1em; font-size: .95em; color: var(--muted); }
+#sentence-toggle[aria-expanded="true"] { background: var(--brand-soft); }
+@media (max-width: 760px) {
+  .reader-screen:has(#sentence-panel:not([hidden])) > .process-queue-toggle { visibility: hidden; }
+}

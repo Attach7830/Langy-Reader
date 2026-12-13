@@ -118,18 +118,25 @@ const storageFor = (visitor) => demo ? library.storage(visitor) : accountStorage
 const covers = await openCoverSearch(dir,{demo});
 const freeFonts = fontDownloads({fonts:userFonts,uploads:library.uploads});
 const vocabularyMeaning = vocabularyMeanings({ vocabulary: learning.vocabulary, ai, lookupSynonyms });
-const archive = await openArchive(dir, { usage, library, demo, scheduler, lookupTitle: lookupArchiveTitle, canUseShared: accounts.canUseArchiveKey, visitorForOwner: accounts.visitorForOwner, activeOwner: (owner) => accounts.policyForOwner(owner).active, onImport: (book, details) => scheduler.outside(() => learning.scheduleAudiobook(library.getBook(book.id), details)) });
+const translations = demo ? null : openTranslations(dir, { accounts, library, learning, scheduler });
+function afterImport(book, details = {}, visitor) {
+  const source = library.getBook(book.id, visitor);
+  learning.scheduleAudiobook(source, details);
+  const target = details.sentenceTarget;
+  if (target && !source.l1Folder && translations?.allowed(source.owner)
+      && target === nativeLanguage(accounts.visitorForOwner(source.owner))) translations.sentences.queue(source, target);
+}
+const archive = await openArchive(dir, { usage, library, demo, scheduler, lookupTitle: lookupArchiveTitle, canUseShared: accounts.canUseArchiveKey, visitorForOwner: accounts.visitorForOwner, activeOwner: (owner) => accounts.policyForOwner(owner).active, onImport: (book, details) => scheduler.outside(() => afterImport(book, details)) });
 const ocr = await openPDFOCR(dir, { library, demo, scheduler, onImport: (book) => scheduler.outside(() => learning.ensure(library.getBook(book.id))) });
 const audiobookshelf = await openAudiobookshelf(dir, { library, learning, demo, scheduler });
 const kavita = await openKavita(dir, { demo });
-const webImports = await openBookImports(dir,{library,demo,scheduler,connector:kavita,reserveStorage,visitorForOwner:accounts.visitorForOwner,activeOwner:(owner)=>demo||accounts.policyForOwner(owner).active,onImport:(book,details)=>scheduler.outside(()=>{learning.ensure(library.getBook(book.id));learning.scheduleAudiobook(library.getBook(book.id),details);})});
-const translations = demo ? null : openTranslations(dir, { accounts, library, learning, scheduler });
+const webImports = await openBookImports(dir,{library,demo,scheduler,connector:kavita,reserveStorage,visitorForOwner:accounts.visitorForOwner,activeOwner:(owner)=>demo||accounts.policyForOwner(owner).active,onImport:(book,details)=>scheduler.outside(() => afterImport(book, details))});
 imageDrafts = demo ? null : openImageDrafts(dir, { ocr, scheduler, reserveStorage, policy: accounts.policyForOwner,
-  library, visitorForOwner: accounts.visitorForOwner, onImport: (book, fields) => learning.scheduleAudiobook(book, fields) });
+  library, visitorForOwner: accounts.visitorForOwner, onImport: afterImport });
 const processes = openProcesses(dir, { imageDrafts, translations, accounts, library, webImports, archive, discovery, learning, demo, account: readingAccount, scheduler });
 scheduler.resume();
 const uploadLimit = limits?.upload ?? maxUpload;
-const upload = multer({ dest: library.uploads, limits: { fileSize: uploadLimit, files: 1, fields: 13, fieldSize: 4096 } });
+const upload = multer({ dest: library.uploads, limits: { fileSize: uploadLimit, files: 1, fields: 14, fieldSize: 4096 } });
 const audioUpload = multer({ dest: library.uploads, limits: { fileSize: maxAudioUpload, files: 1, fields: 1, fieldSize: 1024 } });
 const chapterUpload = multer({ storage: chapterStorage(library.uploads), limits: { fileSize: maxAudioUpload, files: chapterFileLimit, fields: 1, fieldSize: 1024 } });
 const demoUploads = demo ? [limitJobs({ perMinute: 32, perVisitor: 8 })] : [];
@@ -299,7 +306,17 @@ if (translations) {
     if (!book.canEdit) throw new RequestError(403, 'Only the owner can translate this book.');
     return book;
   };
-  app.get('/api/books/:id/translation', (req, res) => res.json(translations.status(source(req))));
+  app.get('/api/books/:id/translation', (req, res) => {
+    const book = source(req), native = nativeLanguage(req.visitor);
+    res.json({ ...translations.status(book), native, sentences: translations.sentences.status(book, native) });
+  });
+  app.get('/api/books/:id/sentence-translations', (req, res) => {
+    const key = typeof req.query.key === 'string' ? req.query.key : '';
+    res.json(translations.sentences.read(source(req), nativeLanguage(req.visitor), key));
+  });
+  app.post('/api/books/:id/sentence-translations', (req, res) => {
+    res.status(202).json(translations.sentences.queue(source(req), nativeLanguage(req.visitor)));
+  });
   app.post('/api/books/:id/translation', (req, res) => res.status(202).json(translations.queue(source(req), req.body ?? {})));
   app.post('/api/books/:id/translation/preview', async (req, res) => {
     const controller = new AbortController();
@@ -533,7 +550,7 @@ app.delete('/api/settings/kavita', (req,res)=>res.json(kavita.remove(req.visitor
 app.get('/api/kavita/catalogue', async(req,res)=>res.json(await kavita.catalogue(req.visitor,req.query)));
 app.get('/api/kavita/covers/:id', async(req,res)=>{const image=await kavita.cover(req.params.id,req.visitor);res.set('Cache-Control','private, no-store').type(image.thumbnailType).send(image.thumbnail);});
 app.post('/api/imports/kavita', (req,res)=>res.status(202).json(webImports.queueKavita(req.body ?? {},req.visitor)));
-const conversionUpload = multer({dest:library.uploads,limits:{fileSize:Math.min(uploadLimit,conversionLimit),files:1,fields:13,fieldSize:4096}}).single('file');
+const conversionUpload = multer({dest:library.uploads,limits:{fileSize:Math.min(uploadLimit,conversionLimit),files:1,fields:14,fieldSize:4096}}).single('file');
 app.post('/api/imports/convert', ...demoUploads, (req,res,next)=>{req.conversionUpload=true;conversionUpload(req,res,next);}, async(req,res)=>res.status(202).json(await webImports.queueFile(req.file,req.body ?? {},req.visitor)));
 app.get('/api/imports/web', (req,res)=>res.json({jobs:webImports.list(req.visitor)}));
 app.post('/api/imports/web/:id/retry',(req,res)=>res.status(202).json(webImports.retry(req.params.id,req.visitor)));
@@ -595,11 +612,13 @@ app.get('/api/library', async (req, res) => {
     const analysis = learning.info(source, { startWork: !safeMode });
     return { ...book, ...(safeMode ? { canEdit: false } : {}),
       ...(book.format === 'pdf' ? { epubRevision: learning.epubRevision(source) } : {}),
+      sentenceTranslation: safeMode ? null : translations?.sentences.status(source, native),
       learning: learningLanguages(analysis, native), audioSynced: learning.audioSynced(book) };
   });
   const reader = learning.vocabulary.profile(req.visitor);
   res.json({
     ...snapshot,
+    sentenceTranslationEnabled: !safeMode && Boolean(translations?.allowed(req.visitor?.id || '')),
     progress: demo ? null : progressSync.snapshot(req.visitor),
     storage: safeMode ? null : await storageFor(req.visitor),
     imports: safeMode ? [] : webImports.list(req.visitor),
@@ -682,14 +701,16 @@ app.post('/api/books', ...demoUploads, (req, _res, next) => {
 }, upload.single('file'), async (req, res) => {
   let narrationOptions;
   try {
-    const allowed = new Set(['title','author','language','languages','categoryId','coverStyle','coverUrl','autoAudiobook','audiobookDelayMinutes','shared','shareWith','series','seriesIndex']);
+    const allowed = new Set(['title','author','language','languages','categoryId','coverStyle','coverUrl','autoAudiobook','audiobookDelayMinutes','shared','shareWith','series','seriesIndex','sentenceTarget']);
     if (Object.keys(req.body ?? {}).some((key) => !allowed.has(key))) throw new RequestError(400, 'Too many book details were submitted. Refresh the page and try again.');
     if (Object.entries(req.body ?? {}).some(([key, value]) => typeof value !== 'string' || !['coverUrl', 'shareWith'].includes(key) && Buffer.byteLength(value) > 1024)) throw new RequestError(400, 'One of the book details is too long or invalid. Shorten it and try again.');
+    if (req.body.sentenceTarget && (!translations?.allowed(req.visitor?.id || '') || req.body.sentenceTarget !== nativeLanguage(req.visitor)))
+      throw new RequestError(422, 'Check your native language and book translation settings.');
     narrationOptions = importNarrationOptions(req.body ?? {});
     if (demo && narrationOptions) throw new RequestError(403, 'Scheduled audiobook generation is available on self-hosted installations.');
   } catch (error) { if (req.file?.path) await rm(req.file.path, { force: true }); throw error; }
   const imported = await library.importBook(randomUUID(), req.file, req.body ?? {}, req.visitor);
-  learning.scheduleAudiobook(library.getBook(imported.id, req.visitor), narrationOptions ?? {});
+  afterImport(imported, { ...narrationOptions, sentenceTarget: req.body.sentenceTarget }, req.visitor);
   res.status(201).json(imported);
 });
 app.post('/api/books/:id/cover', ...demoUploads, async (req, res) => res.json(await library.importCover(req.params.id, req.body?.url, req.visitor)));
@@ -722,9 +743,13 @@ app.delete('/api/books/:id', async (req, res) => {
 });
 app.get('/api/books/:id/learning', (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
-  const result = learning.chapters(book, { startWork: !req.visitor?.safeMode }), native = nativeLanguage(req.visitor);
-  res.json({ ...result, epubRevision: learning.epubRevision(book), rescanAvailable: result.rescanAvailable && book.canEdit !== false && !req.visitor?.safeMode, analysis: learningLanguages(result.analysis, native), chapters: result.chapters.map((chapter) => learningLanguages(chapter, native)),
-    familiarity: learning.vocabulary.familiarity(book, learning.vocabulary.profile(req.visitor)) });
+  const result = learning.chapters(book, { startWork: !req.visitor?.safeMode, chapterVersion: req.query.chapterVersion }), native = nativeLanguage(req.visitor);
+  // The library already supplies the reader's familiarity. Avoid rebuilding
+  // their entire exposure history on each audio progress poll.
+  const familiarity = req.query.familiarity === 'library' ? undefined
+    : learning.vocabulary.familiarity(book, learning.vocabulary.profile(req.visitor));
+  res.json({ ...result, epubRevision: learning.epubRevision(book), rescanAvailable: result.rescanAvailable && book.canEdit !== false && !req.visitor?.safeMode, analysis: learningLanguages(result.analysis, native), chapters: result.chapters?.map((chapter) => learningLanguages(chapter, native)),
+    familiarity });
 });
 app.post('/api/books/:id/learning', (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);

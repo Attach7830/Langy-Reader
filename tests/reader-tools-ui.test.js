@@ -1,3 +1,4 @@
+import { sentenceReader } from '../src/sentence-reader.js';
 import { adjustEpubTiming } from '../src/epub-timing.js';
 import { proficiencyPage } from '../src/proficiency.js';
 import { kavitaConnection } from '../src/kavita.js';
@@ -110,8 +111,12 @@ test('EPUB section selection opens passage exclusions and saves cleanup for the 
   assert.deepEqual(submitted, { revision: 'edition', sectionKeys: ['first', 'second'],
     exclusions: [{ key: 'first', from: 0, to: 3 }], cleanup: ['numerals', 'latin', 'symbols'] });
 
+  const firstOption = included.options[0];
   editor.open(book);
+  assert.equal(included.options[0], firstOption);
+  assert.equal(included.disabled, true);
   await until(() => !text.disabled);
+  assert.equal(included.options[0], firstOption);
   assert.deepEqual(Array.from(included.selectedOptions, (option) => option.value), ['first', 'second']);
   assert.equal(symbols.getAttribute('aria-pressed'), 'true');
   assert.equal(cleaned.textContent, '你好。');
@@ -255,11 +260,13 @@ test('Analysis & audio shows the saved summary and file size before details arri
   assert.equal(document.querySelector('#learning-epub-download[download]').pathname, '/api/books/one/download.epub');
   assert.equal(document.querySelector('#learning-file-size').textContent, 'File size: 1.5 MiB · EPUB');
   assert.equal(document.querySelector('#learning-word-count').textContent, '48 words');
+  assert.equal(document.querySelector('#generate-book-audio').disabled, false, 'saved selected word count is enough before details arrive');
   assert.match(document.querySelector('#learning-estimate').textContent, /Intermediate/u);
   await until(() => !document.querySelector('#upload-audio-form').hidden);
   assert.match(document.querySelector('#learning-stats').textContent, /12 unique lemmas/u);
   details.resolve();
   await until(() => document.querySelector('#learning-word-count').textContent === '51 words');
+  assert.equal(document.querySelector('#generate-book-audio').disabled, true, 'authoritative empty chapter selection takes precedence');
   document.querySelector('#learning-dialog').close();
   await ui.refresh();
 });
@@ -930,13 +937,13 @@ test('bulk selection follows filters, supports ranges, and shares owned titles w
 test('folder imports filter files, send separate book details and retry only failed uploads', async (t) => {
   const dom = await browser(t), uploads = [], $ = selector => document.querySelector(selector);
   let queueChecks = 0;
-  const ui = libraryScreen({ progress: {}, onRemove() {}, async detectMetadata(file) {
+  const ui = libraryScreen({ progress: {}, preferences: () => ({ nativeLanguage:'en' }), onRemove() {}, async detectMetadata(file) {
     return file.name === 'retry.pdf' ? { title: 'PDF title', author: 'PDF author', language: 'pt' } : {};
   } });
   t.after(() => ui.dispose());
   globalThis.fetch = async (path, { body }) => {
     if (path === '/api/library') return Response.json({ books: [], categories: [{ id: 'folder', name: 'My books' }],
-      imports: Array.from({ length: 10 }, () => ({ state: 'converting' })), maxUpload: 120 * 1024 ** 2, demo: false, sharingAvailable: true, storage: { available: false } });
+      sentenceTranslationEnabled:true, imports: Array.from({ length: 10 }, () => ({ state: 'converting' })), maxUpload: 120 * 1024 ** 2, demo: false, sharingAvailable: true, storage: { available: false } });
     if (path === '/api/imports/web') {
       queueChecks++;
       return Response.json({ jobs: [{ state: 'ready' }] });
@@ -954,6 +961,8 @@ test('folder imports filter files, send separate book details and retry only fai
   form.elements.coverUrl.value = 'invalid URL';
   form.elements.categoryId.value = 'folder';
   $('#book-sharing-mode').value = 'everyone';
+  assert.equal(form.elements.sentenceTarget.checked, false);
+  form.elements.sentenceTarget.click();
   form.elements.autoAudiobook.click();
   const files = ['first.EPUB', 'sub/retry.pdf', 'sub/文.md', 'unchecked.rtf', 'other.png', '.hidden/file.pdf', 'empty.pdf', 'large.docx'].map(path => {
     const file = new dom.window.File([path], path.split('/').at(-1));
@@ -981,6 +990,7 @@ test('folder imports filter files, send separate book details and retry only fai
     const metadata = ['title', 'author', 'language'].map(key => body.get(key));
     assert.deepEqual(metadata, body.get('file').name === 'retry.pdf' ? ['PDF title', 'PDF author', 'pt'] : [null, null, null]);
     assert.equal(body.get('categoryId'), 'folder');
+    assert.equal(body.get('sentenceTarget'), 'en');
     assert.equal(body.get('autoAudiobook'), 'true');
     assert.equal(body.get('shared'), 'true');
   }
@@ -1086,4 +1096,113 @@ test('an unsynced EPUB upload can be aligned explicitly without generating anoth
   await until(() => document.querySelector('#epub-timing-status').textContent.includes('Preparing'));
   assert.deepEqual(requests[1], ['/api/books/book/recordings/file/sync', 'POST']);
   document.querySelector('#epub-timing-dialog').close();
+});
+
+test('audio requests use ready library counts, ignore stale details and prevent duplicate submissions', async (t) => {
+  await browser(t);
+  const held = Promise.withResolvers(), submit = Promise.withResolvers(), refreshed = Promise.withResolvers();
+  const learning = { state: 'ready', counts: { words: 0, characters: 250 }, wordCount: 0 };
+  const books = [{}, {canEdit:false}, {learning:{...learning,audioPending:true}}, {learning:{...learning,state:'running'}}]
+    .map((fields,index) => ({ id: String(index), title:'Story'+index, format:'epub', language:'zh', learning, familiarity:{byLanguage:[]}, ...fields }));
+  let calls = 0, posts = 0;
+  const pending = {state:'queued',complete:0,total:2};
+  globalThis.fetch = async (path, options) => {
+    if (path === '/api/library') return Response.json({books,categories:[],demo:false});
+    if (path.endsWith('/narration')) {
+      posts++; await submit.promise; return Response.json({audio:pending});
+    }
+    if (path.includes('/learning')) {
+      if (path.startsWith('/api/books/0/')) {
+        assert.ok(path.endsWith('?familiarity=library'));
+        await (++calls === 1 ? held : refreshed).promise;
+      }
+      return Response.json({analysis:learning,chapters:[{narratable:true}],narration:{audio:{state:'missing'}}});
+    }
+    if (path.endsWith('/recordings')) return Response.json({available:true,recordings:[]});
+    return Response.json({connected:false, job:null});
+  };
+  const ui = libraryScreen({progress:{},onRemove(){}});
+  t.after(()=>{held.resolve(); submit.resolve(); refreshed.resolve(); ui.dispose();});
+  await ui.refresh();
+  const button = document.querySelector('#generate-book-audio'), dialog = document.querySelector('#learning-dialog');
+  for (const i of [1,2,3,0]) {
+    document.querySelector('[aria-label="Analysis and audio for Story'+i+'"]').click();
+    assert.equal(button.disabled,i!==0);
+    if(i) { dialog.close(); await delay(5); }
+  }
+  button.click(); await delay(15); button.click();
+  assert.equal(posts,1); assert.equal(button.disabled,true);
+  submit.resolve(); await until(()=>calls===2);
+  held.resolve(); await delay(10);
+  assert.equal(button.disabled,true);
+  assert.match(document.querySelector('#book-audio-status').textContent,/Generating book audio/);
+  refreshed.resolve(); await until(()=>!button.disabled);
+  dialog.close(); await delay(10);
+});
+
+test('sentence reading follows visible words and toggles a single meaning or all without a new request', async t => {
+  await browser(t);
+  const $ = selector => document.querySelector(selector);
+  let first = true, calls = 0;
+  const book = { id:'test', language:'es', format:'epub', sentenceTranslation:{target:'en'} };
+  const track = () => ({ match: () => [[0,0],[1,1]], visible: n => first || n === 1 });
+  const view = { vocabularyPages: () => [{key:'epub:0',track}] };
+  const reader = sentenceReader({book:()=>book, renderer:()=>view, closeSummary(){}, request:async path=>{
+    calls++;
+    assert.equal(path,'/api/books/test/sentence-translations?key=epub%3A0');
+    return {job:{state:'ready',target:'en'}, text:'Hola. Adiós.',pairs:[
+      {from:0,to:5,translation:'<b>Hello.</b>'},{from:6,to:12,translation:'Goodbye.'}]};
+  }});
+  t.after(reader.close);
+  reader.available(true);
+  $('#sentence-toggle').click();
+  await until(()=>$('#sentence-pairs').children.length === 2);
+  const [one,two] = $('#sentence-pairs').children;
+  assert.equal(one.querySelector('p').textContent,'<b>Hello.</b>');
+  assert.equal(one.querySelector('b'),null);
+  $('#sentence-visibility').click();
+  assert.ok(!one.open && !two.open);
+  two.querySelector('summary').click();
+  assert.ok(!one.open && two.open);
+  first = false; reader.refresh();
+  await until(()=>$('#sentence-pairs').children.length === 1);
+  assert.equal($('#sentence-pairs p').textContent,'Goodbye.');
+  assert.equal(calls,1);
+  reader.available(false);
+  assert.ok($('#sentence-panel').hidden && $('#sentence-toggle').hidden);
+});
+
+test('reopening analysis restores the chapter list instantly while audio status refreshes', async t => {
+  await browser(t);
+  const $ = selector => document.querySelector(selector);
+  const held = Promise.withResolvers(), learning = { state:'ready', counts:{words:4} };
+  const book = { id:'saved', language:'es', format:'epub', title:'Saved', learning };
+  let queries = [];
+  globalThis.fetch = async path => {
+    if (path === '/api/library') return Response.json({books:[book],categories:[],demo:false});
+    if (path.includes('/learning')) {
+      queries.push(path);
+      if (queries.length > 1) await held.promise;
+      return Response.json({analysis:{...learning,chapterVersion:'v1'},narration:{audio:{state:'missing'}},
+        chapters: queries.length === 1 ? [{key:'epub:0',title:'Stored chapter',narratable:true}] : undefined});
+    }
+    return Response.json({available:true,recordings:[],connected:false,job:null});
+  };
+  const ui = libraryScreen({progress:{},onRemove(){}});
+  t.after(()=>{held.resolve();ui.dispose();});
+  await ui.refresh();
+  const open = () => $('[aria-label="Analysis and audio for Saved"]').click();
+  open();
+  await until(()=>$('#learning-chapters').textContent.includes('Stored chapter'));
+  $('#learning-dialog').close();
+  await delay(5);
+  open();
+  assert.match($('#learning-chapters').textContent,/Stored chapter/);
+  await until(()=>queries.length === 2);
+  assert.ok(queries[1].includes('chapterVersion=v1'));
+  const row = $('#learning-chapters').firstChild;
+  held.resolve(); await delay(20);
+  assert.equal($('#learning-chapters').firstChild,row);
+  $('#learning-dialog').close();
+  await delay(10);
 });

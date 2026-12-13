@@ -373,6 +373,18 @@ test('authenticated book word counts and reading totals persist across saved vie
       JSON.stringify([{ from: 0, to: text.indexOf('中'), language: 'es' }, { from: text.indexOf('中'), to: text.length, language: 'zh' }]));
   const snapshot = () => response(base, '/api/library', { headers: json });
   assert.deepEqual((await snapshot()).books.find((book) => book.id === 'sync-book').learning.counts, { words: 4, characters: 2 });
+  const light = await response(base, "/api/books/sync-book/learning?familiarity=library", { headers: json });
+  assert.equal(light.familiarity, undefined); assert.equal(light.analysis.audioPending, false);
+  const version = light.analysis.chapterVersion;
+  assert.ok(version);
+  const cached = () => response(base, '/api/books/sync-book/learning?chapterVersion=' + version, { headers: json });
+  assert.equal((await cached()).chapters, undefined);
+  assert.equal((await snapshot()).books.find(book => book.id === 'sync-book').learning.chapterVersion, version);
+  db.prepare('UPDATE chapters SET title=? WHERE book=?').run('Edited chapter', 'sync-book');
+  const updated = await cached();
+  assert.notEqual(updated.analysis.chapterVersion, version);
+  assert.equal(updated.chapters[0].title, 'Edited chapter');
+  assert.ok((await response(base, "/api/books/sync-book/learning", { headers: json })).familiarity);
   async function seen(from, to) {
     await response(base, '/api/books/sync-book/vocabulary/seen', { method: 'POST', headers: json,
       body: JSON.stringify({ key: 'epub:0', digest, session: 'one', ranges: [{ from, to }] }) });
@@ -387,6 +399,9 @@ test('authenticated book word counts and reading totals persist across saved vie
   await response(base, '/api/books/sync-book/read-status', { method: 'PATCH', headers: json, body: '{"read":false}' });
   assert.equal((await snapshot()).vocabulary.reading.words, 2);
   base = await f.start(); assert.equal((await snapshot()).vocabulary.reading.words, 2);
+  const restored = await cached();
+  assert.equal(restored.analysis.chapterVersion, updated.analysis.chapterVersion);
+  assert.equal(restored.chapters[0].title, 'Edited chapter');
 });
 
 test('book discovery uses the existing login and validates preferences before making AI or search requests', async (t) => {
@@ -536,4 +551,40 @@ test('the priority API keeps one active task and permits only the owner to promo
   await response(base, priority, { method: 'POST', headers: member, status: 403 });
   await response(base, priority, { method: 'POST', headers: member, body: JSON.stringify(drop), status: 403 });
   release();
+});
+
+test('import saves L1 sentences only on request and keeps them after restarting the server', async t => {
+  let calls = 0;
+  const model = createHTTPServer(async (req,res) => {
+    for await (const _ of req) {} // consume the prompt
+    calls++;
+    res.end(JSON.stringify({done:true,done_reason:'stop',message:{content:'An English sentence.'}}));
+  }).listen(0,'127.0.0.1');
+  await once(model,'listening');
+  t.after(() => model.close());
+  const f = await fixture(t);
+  let base = await f.start();
+  await response(base,'/api/settings/reader',{headers:json,method:'PATCH',body:JSON.stringify({revision:0,changes:{nativeLanguage:'en'}})});
+  await response(base,'/api/settings/translation',{headers:json,method:'PUT',body:JSON.stringify({
+    enabled:true,model:'test',baseUrl:'http://127.0.0.1:' + model.address().port })});
+  const data = new FormData();
+  data.set('language','es');
+  data.set('sentenceTarget','en');
+  data.set('file',new Blob([f.bytes],{type:'application/epub+zip'}),'test.epub');
+  const {id} = await response(base,'/api/books',{method:'POST',headers:{Authorization:basic},body:data,status:201});
+  const path = '/api/books/' + id + '/sentence-translations';
+  const read = () => response(base,path + '?key=epub%3A0',{headers:json});
+  let result = await read();
+  for (let n=0;n<200 && ['queued','running'].includes(result.job?.state);n++) { await delay(50); result = await read(); }
+  assert.equal(result.job?.state,'ready',JSON.stringify(result.job));
+  assert.ok(result.pairs.length);
+  assert.equal(result.pairs[0].translation,'An English sentence.');
+  const snapshot = await response(base,'/api/library',{headers:json});
+  assert.equal(snapshot.sentenceTranslationEnabled,true);
+  assert.equal(snapshot.books.find(b=>b.id===id).sentenceTranslation.target,'en');
+  assert.equal(snapshot.books.find(b=>b.id==='sync-book').sentenceTranslation,null);
+  const total = calls;
+  base = await f.start();
+  assert.deepEqual(await read(),result);
+  assert.equal(calls,total);
 });

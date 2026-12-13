@@ -58,9 +58,9 @@ export function openProcesses(dir, { library, imageDrafts, translations, archive
     read('learning.sqlite', "SELECT book,state,error FROM analyses WHERE state!='ready'", (row) => add('analysis', row, 'Vocabulary analysis'));
     read('learning.sqlite', "SELECT book,state,error,queuedAt FROM estimates WHERE state!='ready'", (row) => add('estimate', row, 'Reading demand estimate'));
     for (const row of translations?.list() || []) {
-      if (admin || row.owner === (visitor?.id || '')) add('translation', row, 'Translate book', {
-        progress: row.complete / row.total * 100, detail: row.target,
-        counter: { complete: row.complete, total: row.total, unit: 'passages' },
+      if (admin || row.owner === (visitor?.id || '')) add('translation', row, row.sentences ? 'Translate sentences' : 'Translate book', {
+        progress: row.total ? row.complete / row.total * 100 : 0, detail: row.target,
+        counter: { complete: row.complete, total: row.total, unit: row.sentences ? 'sentences' : 'passages' },
       });
     }
     for (const row of imageDrafts?.list() || []) {

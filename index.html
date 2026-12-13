@@ -275,6 +275,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       <div class="reader-actions">
         <button class="button quiet reader-primary-action" id="contents-button" type="button" title="Book sections" aria-label="Book sections" aria-controls="contents-dialog"><i data-lucide="list"></i><span>Sections</span></button>
         <button class="button quiet reader-primary-action" id="audio-toggle" type="button" title="Narration" aria-label="Narration" aria-pressed="false"><i data-lucide="headphones"></i><span>Audio</span></button>
+        <button class="icon-button" id="sentence-toggle" type="button" aria-label="Sentence translations" title="Sentence translations" aria-controls="sentence-panel" aria-expanded="false" hidden><i data-lucide="languages"></i></button>
         <button class="icon-button" id="fullscreen" type="button" title="Full screen" aria-label="Full screen" aria-pressed="false"><i data-lucide="maximize"></i></button>
         <details id="reader-more" class="reader-more"><summary class="icon-button" aria-label="More reading tools" title="More reading tools">•••</summary><div class="reader-more-menu">
         <a class="button quiet" id="reader-format-link" hidden><i data-lucide="book-open"></i><span></span></a>
@@ -295,6 +296,14 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <div id="reader-message" class="reader-message" role="status" hidden></div>
         <output id="text-size-feedback" class="text-size-feedback" role="status" hidden></output>
       </div>
+      <aside id="sentence-panel" class="summary-panel" aria-label="Sentence translations" hidden>
+        <div class="summary-heading">
+          <button class="button secondary small" id="sentence-visibility" type="button">Hide translations</button>
+          <button class="icon-button" id="sentence-close" type="button" aria-label="Close" title="Close"><i data-lucide="x"></i></button>
+        </div>
+        <p class="field-note" id="sentence-progress" role="status"></p>
+        <div id="sentence-pairs" data-user-content></div>
+      </aside>
       <aside id="summary-panel" class="summary-panel" aria-labelledby="summary-title" hidden>
         <div class="summary-heading">
           <span class="panel-mark"><i data-lucide="sparkles"></i></span>
@@ -930,6 +939,8 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <p class="field-note">Recipients can read and listen with their own progress. Downloaded copies stay on their devices after access is removed.</p>
         </section>
         <section id="book-auto-audio" class="form-stack">
+          <label class="checkbox-row"><input name="sentenceTarget" type="checkbox" aria-describedby="sentence-import-note"> Save sentence translations in my native language (L1)</label>
+          <p id="sentence-import-note" class="field-note"></p>
           <label class="checkbox-row"><input name="autoAudiobook" type="checkbox"> Automatically generate an audiobook if none exists</label>
           <label class="field">Wait after import (minutes) <input name="audiobookDelayMinutes" type="number" min="1" max="10080" step="1" value="10" disabled required></label>
           <p class="field-note">Uses your Kokoro connection after this delay and once text analysis is ready. Add your own audiobook before then to skip generation. Applies to each book in a batch; the server continues while the app is closed. Cancel a waiting schedule in the book’s Audio tools.</p>
@@ -991,6 +1002,10 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       <details id="book-translation" hidden>
         <summary>Translate book</summary>
         <p id="translation-setup" class="field-note" hidden>Enable book translation in Settings → Narration or ask the administrator.</p>
+        <div id="sentence-options" hidden>
+          <button type="button" class="button secondary small" id="sentence-start">Save sentence translations</button>
+          <p class="field-note" id="sentence-status" role="status"></p>
+        </div>
         <div id="translation-options" class="settings-fields" hidden>
           <p class="field-note">Save the audiobook text as a separate EPUB. The original stays unchanged. Images and layout are omitted.</p>
           <label class="field">Translation language <select id="translation-target"></select></label>
@@ -1029,6 +1044,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <button class="button quiet" id="cancel-book-audio" type="button" hidden>Cancel queued audio</button>
       </div>
       <label class="checkbox-row"><input type="checkbox" id="replace-book-audio"> Replace existing recordings</label>
+      <p id="generation-status" class="field-note" role="status" hidden></p>
       <p id="book-audio-status" class="field-note" role="status"></p>
       <div id="generated-recordings" class="form-stack"></div>
       <a id="book-audio-download" class="button secondary" hidden>Download complete book MP3</a>

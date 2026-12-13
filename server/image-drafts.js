@@ -35,7 +35,7 @@ function manifest(input) {
       ...importNarrationOptions(input.importFields ?? {}),
       languages: normalizeBookLanguages(input.importFields?.languages),
     };
-    for (const key of ['coverStyle', 'coverUrl', 'shared', 'shareWith']) {
+    for (const key of ['coverStyle', 'coverUrl', 'shared', 'shareWith', 'sentenceTarget']) {
       const value = input.importFields?.[key];
       if (typeof value === 'string' && value.length <= 4096) options.importFields[key] = value;
     }

@@ -1,3 +1,4 @@
+import { sentenceTranslations } from './sentence-translations.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -74,6 +75,8 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
     const policy = accounts.policyForOwner(owner);
     return config.enabled && policy.active && !policy.safeMode && (!accounts.enabled || policy.role === 'admin' || config.members);
   };
+  const sentences = sentenceTranslations({ db, library, learning, accounts, scheduler, allowed,
+    connection: () => config, translate, chunks: translationPassages });
   function save(input) {
     let url;
     try { url = new URL(input.baseUrl); } catch { throw problem('Enter an Ollama server URL.'); }
@@ -83,6 +86,7 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
     const next = { enabled: input.enabled === true, members: input.members === true, baseUrl: url.href.replace(/\/+$/u, ''), model: input.model };
     db.prepare('INSERT OR REPLACE INTO settings VALUES(1,?)').run(JSON.stringify(next));
     config = next;
+    sentences.abort();
     for (const controller of [...active.values(), ...previews.values()]) controller.abort();
     return config;
   }
@@ -197,6 +201,7 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
     } finally { active.delete(id); }
   }
   function forget(book) {
+    sentences.forget(book);
     const job = row(book);
     if (job) active.get(job.id)?.abort();
     db.prepare('DELETE FROM jobs WHERE book=? OR id=?').run(book, book);
@@ -205,12 +210,15 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
   for (const job of db.prepare("SELECT * FROM jobs WHERE state='queued'").all()) start(job);
   return {
     settings: admin => admin ? config : { managed: true, enabled: config.enabled && config.members },
-    save, status, queue, preview, forget,
-    list: () => db.prepare("SELECT * FROM jobs WHERE state!='ready'").all(),
+    save, status, queue, preview, forget, sentences, allowed,
+    list: () => [...db.prepare("SELECT * FROM jobs WHERE state!='ready'").all(), ...sentences.list()],
     cancel(book, id) {
+      if (sentences.cancel(book,id)) return;
       const job = row(book.id);
       if (job?.id !== id || !['running','queued'].includes(job.state)) throw new RequestError(409, 'Translation is no longer cancellable.');
-      forget(book.id);
+      active.get(id)?.abort();
+      db.prepare('DELETE FROM jobs WHERE id=?').run(id);
+      scheduler.wake(true);
     },
   };
 }

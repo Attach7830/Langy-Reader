@@ -1,3 +1,4 @@
+import { translateUI } from './i18n.js';
 import { setEpubDownload } from './epub-download.js';
 import { importExtensions, importAccept, fileExtension, convertsToEPUB, conversionLimit, pendingImportStates } from '../shared/import-formats.js';
 import { $, api, bookFormatLabel, drawIcons, element, icon, message, toast } from './ui.js';
@@ -80,6 +81,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       sharing.apply(data, false);
       const fields = bookForm.elements;
       return { ...Object.fromEntries(data), languages: languagePicker.value(), coverStyle: fields.coverStyle.value,
+        sentenceTarget: fields.sentenceTarget.checked && !fields.sentenceTarget.disabled ? fields.sentenceTarget.value : '',
         coverUrl: fields.coverUrl.value.trim(), autoAudiobook: fields.autoAudiobook.checked,
         audiobookDelayMinutes: fields.audiobookDelayMinutes.value };
     },
@@ -89,6 +91,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       coverPicker.set(options);
       const fields = bookForm.elements;
       fields.coverUrl.value = options.coverUrl || '';
+      fields.sentenceTarget.checked = Boolean(options.sentenceTarget && options.sentenceTarget === fields.sentenceTarget.value);
       fields.autoAudiobook.checked = Boolean(options.autoAudiobook);
       fields.audiobookDelayMinutes.value = options.audiobookDelayMinutes ?? 10;
       fields.audiobookDelayMinutes.disabled = !fields.autoAudiobook.checked;
@@ -117,6 +120,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     void showLearning(book, { textChanged: true });
   } });
   let learningBook, learningTimer, libraryTimer, learningVisit = 0, libraryVisit = 0, learningParts = {}, learningPending = {};
+  const chapterLists = new Map();
+  const chapterKey = book => JSON.stringify([book.id, preferences().nativeLanguage, book.language, book.languages, book.contentRevision]);
   let snapshot = { categories: [], books: [], maxUpload: 120 * 1024 ** 2, demo: false };
   const selection = librarySelection({ render, refresh, safeMode });
   const editableTiming = (book) => !safeMode && !snapshot.demo && ['pdf', 'epub'].includes(book?.format) && book.canEdit !== false;
@@ -546,11 +551,23 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
         element('p', 'field-note', `${analysis.reading?.sampledPassages || 0} excerpts across ${analysis.reading?.sampledSections || 0} of ${analysis.reading?.totalSections || 0} sections.`),
         ...evidence.map((quote) => element('blockquote', '', quote)),
       );
-      $('#generate-book-audio').disabled = analysis.state !== 'ready' || !result.chapters.some((chapter) => chapter.narratable);
       const audio = result.narration.audio;
-      const working = ['queued', 'assembling'].includes(audio.state);
+      const working = analysis.audioPending || ['queued', 'assembling'].includes(audio.state);
       const scheduled = result.narration.scheduled;
-      $('#generate-book-audio').disabled ||= working || learningBook?.canEdit === false;
+      // Counts come from the selected text, including EPUB exclusions. The server
+      // still validates the current selection and permissions when queueing.
+      const readable = learningParts.hasDetails ? result.chapters.some(chapter => chapter.narratable)
+        : !snapshot.demo && (analysis.counts?.words > 0 || analysis.counts?.characters > 0);
+      const reason = learningParts.submitting ? 'Requesting book audio…'
+        : safeMode || learningBook.canEdit === false ? 'Only the book owner can generate audio.'
+        : snapshot.offline ? 'Connect to Langy to generate audio.'
+        : working ? 'Book audio is already queued.'
+        : analysis.state === 'error' ? 'Retry book analysis before generating audio.'
+        : analysis.state !== 'ready' ? 'Waiting for book analysis…'
+        : readable ? '' : learningParts.hasDetails ? 'No text is available for narration.' : 'Checking for narratable text…';
+      $('#generate-book-audio').disabled = Boolean(reason);
+      $('#replace-book-audio').disabled = Boolean(reason);
+      message('#generation-status', reason && !(working && ['queued', 'assembling'].includes(audio.state)) ? reason : '');
       $('#cancel-book-audio').hidden = learningBook?.canEdit === false || !working && scheduled?.state !== 'waiting';
       $('#book-audio-status').textContent = audio.hold || (audio.state === 'ready' ? audio.segments?.some((part) => part.pageOnly)
         ? 'Complete book recording ready. Some pages use page-level sync.' : audio.approximateSections
@@ -578,7 +595,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       const download = $('#book-audio-download');
       download.hidden = audio.state !== 'ready';
       if (audio.state === 'ready') { download.href = audio.url; download.download = learningBook.title + '.mp3'; }
-      message('#learning-error', analysis.error || audio.error || analysis.reading?.error);
+      message('#learning-error', learningParts.generationError || analysis.error || audio.error || analysis.reading?.error);
       // Recordings and iVoox updates do not change the chapter list.
       if (learningParts.renderedChapters !== result.chapters) {
         learningParts.renderedChapters = result.chapters;
@@ -601,7 +618,9 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       const availability = chapter.narratable ? '' : chapter.characters ? 'Above demo narration limit' : 'No selectable text';
       const value = chapter.nativeExcluded ? null : chapter.vocabulary?.count ?? chapter.lemmaCount;
       const count = value == null ? '' : `${availability ? ' · ' : ''}${vocabularyLabel(chapter.vocabulary) || `${value} ${chapter.vocabulary?.unit || 'lemmas'}`}`;
-      metadata.append(element('strong', '', chapter.title), element('span', 'book-meta', availability + count));
+      const title = element('strong', '', chapter.title);
+      title.setAttribute('data-user-content', '');
+      metadata.append(title, element('span', 'book-meta', availability + count));
       row.append(metadata);
       return row;
     });
@@ -612,30 +631,53 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     if (!learningDialog.open || !learningBook) return;
     clearTimeout(learningTimer);
     const id = learningBook.id, visit = learningVisit;
-    const requests = [['result', `/api/books/${id}/learning`], ['uploaded', `/api/books/${id}/recordings`],
+    const reuse = !snapshot.offline && learningParts.result.familiarity && learningParts.result.analysis.state === 'ready';
+    const params = new URLSearchParams();
+    if (reuse) params.set('familiarity', 'library');
+    const keyAtRequest = chapterKey(learningBook);
+    const cached = chapterLists.get(keyAtRequest);
+    if (cached && cached.chapters === learningParts.result.chapters) params.set('chapterVersion', cached.version);
+    const requests = [['result', `/api/books/${id}/learning${params.size ? '?' + params : ''}`], ['uploaded', `/api/books/${id}/recordings`],
       ...(!snapshot.demo ? [['imported', `/api/books/${id}/ivoox`]] : [])];
     learningParts.errors = {};
     await Promise.allSettled(requests.filter(([key]) => !learningPending[key]).map(async ([key, path]) => {
-      learningPending[key] = true;
+      const request = learningPending[key] = new AbortController();
       try {
-        const value = await api(path);
+        const value = await api(path, { signal: request.signal });
+        if (request.signal.aborted) return;
         if (visit !== learningVisit || learningBook?.id !== id || !learningDialog.open) return;
+        if (key === 'result') {
+          const version = value.analysis.chapterVersion;
+          if (!value.chapters && cached && version === cached.version) value.chapters = cached.chapters;
+          if (version && value.chapters) {
+            chapterLists.set(keyAtRequest, { version, chapters: value.chapters });
+            if (chapterLists.size > 24) chapterLists.delete(chapterLists.keys().next().value);
+          } else chapterLists.delete(keyAtRequest);
+          learningParts.hasDetails = true;
+          if (reuse && value.analysis.state === 'ready' && value.familiarity === undefined)
+            value.familiarity = learningParts.result.familiarity;
+        }
         learningParts[key] = value; renderLearning(id);
       } catch (error) {
+        if (request.signal.aborted) return;
         if (visit !== learningVisit || learningBook?.id !== id || !learningDialog.open) return;
         learningParts.errors[key] = error.message; renderLearning(id);
-      } finally { if (visit === learningVisit) delete learningPending[key]; }
+      } finally { if (learningPending[key] === request) delete learningPending[key]; }
     }));
   }
 
   async function showLearning(book, { textChanged = false } = {}) {
     // Keep the library summary visible while the chapter and audio requests finish.
     learningVisit++; learningPending = {};
-    learningParts = { result: {
+    const cached = chapterLists.get(chapterKey(book));
+    if (textChanged) chapterLists.delete(chapterKey(book));
+    const reuseList = !textChanged && book.learning?.state === 'ready' && cached
+      && (!book.learning.chapterVersion || cached.version === book.learning.chapterVersion);
+    learningParts = { hasDetails: Boolean(reuseList), result: {
       analysis: !textChanged && book.learning || { state: 'loading' },
       familiarity: textChanged ? null : book.familiarity,
       epubRevision: textChanged ? undefined : book.epubRevision,
-      chapters: [], narration: { audio: { state: 'loading' } },
+      chapters: reuseList ? cached.chapters : [], narration: { audio: { state: 'loading' } },
     } };
     audioUI.reset();
     learningBook = book;
@@ -708,16 +750,25 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   });
   $('#open-book-vocabulary').addEventListener('click', () => { if (learningBook) bookVocabularyUI.open(learningBook); });
   $('#generate-book-audio').addEventListener('click', async (event) => {
-    if (!learningBook) return;
-    event.target.disabled = true;
+    if (!learningBook || event.currentTarget.disabled || learningParts.submitting) return;
+    const { id } = learningBook, parts = learningParts;
+    parts.submitting = true; parts.generationError = '';
+    renderLearning(id);
     try {
-      await api(`/api/books/${learningBook.id}/narration`, {
+      const { audio } = await api(`/api/books/${id}/narration`, {
         method: 'POST', body: { replace: $('#replace-book-audio').checked },
       });
+      if (parts !== learningParts || !learningDialog.open) return;
+      // A details request started before the click may still report no job.
+      learningPending.result?.abort();
+      delete learningPending.result;
+      parts.result.narration.audio = audio;
       void learningStatus();
     } catch (error) {
-      message('#learning-error', error.message);
-      event.target.disabled = false;
+      parts.generationError = error.message;
+    } finally {
+      parts.submitting = false;
+      if (parts === learningParts && learningDialog.open) renderLearning(id);
     }
   });
   learningDialog.addEventListener('close', () => {
@@ -847,6 +898,14 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
 
   function showFolderLanguage() {
     const folder = snapshot.categories.find((entry) => entry.id === bookForm.elements.categoryId.value), language = folder?.language;
+    const target = bookForm.elements.sentenceTarget;
+    target.value = preferences().nativeLanguage || '';
+    target.disabled = Boolean(editingBook || folder?.l1Folder || !target.value || !snapshot.sentenceTranslationEnabled || snapshot.offline);
+    if (target.disabled) target.checked = false;
+    $('#sentence-import-note').textContent = folder?.l1Folder ? translateUI('Unavailable in L1 folders.')
+      : !target.value ? translateUI('Set your native language in Settings → Language help.')
+      : !snapshot.sentenceTranslationEnabled ? translateUI('Enable book translation in Settings → Narration or ask the administrator.')
+      : languageName(target.value) + ' · ' + translateUI('Generated in the background for each book. Show or hide translations while reading.');
     const input = bookForm.elements.language;
     input.readOnly = Boolean(language);
     input.required = false;
@@ -904,6 +963,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     languagePicker.set(languages); showFolderLanguage(); showSlowImport(job);
     sharing.set(job.details, snapshot.sharingAvailable);
     coverPicker.set(job.details || {});
+    bookForm.elements.sentenceTarget.checked = Boolean(job.details?.sentenceTarget && job.details.sentenceTarget === bookForm.elements.sentenceTarget.value);
     bookForm.elements.autoAudiobook.checked = Boolean(job.details?.autoAudiobook);
     bookForm.elements.audiobookDelayMinutes.value = job.details?.audiobookDelayMinutes ?? 10;
     bookForm.elements.audiobookDelayMinutes.disabled = !bookForm.elements.autoAudiobook.checked;
@@ -1036,6 +1096,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       const language = parseLanguage(fields.language.value.trim());
       if (fields.language.value.trim() && !language) return message('#book-error', 'Choose a language or enter a valid language code.');
       if (language) details.set('language', language);
+      if (fields.sentenceTarget.checked && !fields.sentenceTarget.disabled) details.set('sentenceTarget', fields.sentenceTarget.value);
       if (fields.autoAudiobook.checked) {
         details.set('autoAudiobook', 'true');
         details.set('audiobookDelayMinutes', fields.audiobookDelayMinutes.value);
@@ -1193,5 +1254,5 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   bookDialog.addEventListener('close', () => { if (!bookDialog.open) sharing.cancel(); });
   categoryDialog.addEventListener('cancel', (event) => { if (categoryPending) event.preventDefault(); });
 
-  return { refresh, render, editableTiming, showAudioTiming, dispose() { disposed = true; fileBatch.dispose(); selection.dispose(); images.dispose(); sharing.cancel(); for (const controller of pendingCovers.values()) controller.abort(); pendingCovers.clear(); learningVisit++; unwatchApp(); surface.removeEventListener('langy-library-changed', libraryChanged); surface.removeEventListener('langy-audio-updated', libraryChanged); surface.removeEventListener('langy-open-process', openProcess); surface.removeEventListener('langy-packs-changed', refreshDownloaded); surface.removeEventListener('langy-offline-account', refreshDownloaded); offline.dispose(); ocr.dispose(); clearTimeout(downloadExpiry); clearTimeout(libraryTimer); clearTimeout(learningTimer); clearInterval(storageTimer); }, get state() { return snapshot; } };
+  return { refresh, render, editableTiming, showAudioTiming, dispose() { disposed = true; chapterLists.clear(); fileBatch.dispose(); selection.dispose(); images.dispose(); sharing.cancel(); for (const controller of pendingCovers.values()) controller.abort(); pendingCovers.clear(); learningVisit++; unwatchApp(); surface.removeEventListener('langy-library-changed', libraryChanged); surface.removeEventListener('langy-audio-updated', libraryChanged); surface.removeEventListener('langy-open-process', openProcess); surface.removeEventListener('langy-packs-changed', refreshDownloaded); surface.removeEventListener('langy-offline-account', refreshDownloaded); offline.dispose(); ocr.dispose(); clearTimeout(downloadExpiry); clearTimeout(libraryTimer); clearTimeout(learningTimer); clearInterval(storageTimer); }, get state() { return snapshot; } };
 }

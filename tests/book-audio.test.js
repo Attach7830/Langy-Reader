@@ -57,6 +57,7 @@ test('complete narration keeps sample timing, chapters, cache, cancellation, and
     const complete = service.status(book).audio;
     assert.equal(complete.state, 'ready');
     assert.equal(service.isSynced(book), true);
+    assert.equal(complete.complete, 2); assert.equal(complete.total, 2);
     db.prepare("UPDATE chapters SET digest='changed' WHERE key='epub:0'").run();
     assert.equal(service.isSynced(book), false, 'alignment for old text cannot label revised text as synced');
     db.prepare("UPDATE chapters SET digest='digest-0' WHERE key='epub:0'").run();

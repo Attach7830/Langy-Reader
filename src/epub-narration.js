@@ -14,7 +14,16 @@ export function epubNarrationEditor({ saved }) {
     if (patterns.selective) session.cleanup = session.cleanup.filter((kind) => kind !== 'numerals');
     render();
   });
-  let session, poll;
+  let session, poll, listedBook, listedSections;
+  // Keep the existing options visible during revalidation. They stay disabled
+  // until the server confirms the latest selection and source revision.
+  function listSections(book, sections) {
+    if (listedBook === book.id && listedSections?.length === sections.length
+        && sections.every(({key,title}, i) => listedSections[i].key === key && listedSections[i].title === title)) return;
+    listedBook = book.id;
+    listedSections = sections;
+    included.replaceChildren(...sections.map(({key,title}) => new Option(title, key)));
+  }
 
   function controls() {
     const ready = Boolean(session?.revision && !session.saving && !session.stale);
@@ -114,7 +123,7 @@ export function epubNarrationEditor({ saved }) {
         const { sectionKeys, exclusions, cleanup = [] } = data.selection;
         patterns.set(data.selection.patterns);
         editor.revision = data.revision; editor.sections = data.sections; editor.exclusions = exclusions; editor.cleanup = cleanup;
-        included.replaceChildren(...data.sections.map(({ key, title }) => new Option(title, key)));
+        listSections(editor.book, data.sections);
         message('#epub-narration-note', data.outdated ? 'The EPUB text changed. Choose sections and exclusions again.' : '');
         showSection(data.section);
         chooseSections(sectionKeys ?? []);
@@ -177,7 +186,8 @@ export function epubNarrationEditor({ saved }) {
     if (dialog.open) return;
     session = { book, path: `/api/books/${encodeURIComponent(book.id)}/epub-narration`, controller: new AbortController(),
       request: 0, keys: new Set(), sections: [], exclusions: [], cleanup: [] };
-    included.replaceChildren(); section.replaceChildren(); text.value = ''; summary.replaceChildren(); summary.hidden = true;
+    if (listedBook !== book.id) listSections(book, []);
+    section.replaceChildren(); text.value = ''; summary.replaceChildren(); summary.hidden = true;
     patterns.set(); preview.open = false; preview.hidden = true; previewText.textContent = '';
     message('#epub-narration-note'); controls(); dialog.showModal(); void load();
   } };

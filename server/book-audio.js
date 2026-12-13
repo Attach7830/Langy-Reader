@@ -41,8 +41,8 @@ export function bookNarration({ db, folder, library, demo, previewAudio = false,
 
   function publicRecording(row, { textEdition = false } = {}) {
     if (!row) return { state: 'missing' };
-    const parts = JSON.parse(row.parts);
-    const complete = parts.filter(({ id }) => db.prepare("SELECT id FROM audio WHERE id=? AND state='ready'").get(id)).length;
+    const { total, complete } = db.prepare(`SELECT count(*) AS total, count(a.id) AS complete
+      FROM json_each(?) p LEFT JOIN audio a ON a.id=json_extract(p.value,'$.id') AND a.state='ready'`).get(row.parts);
     let timing, pdfTimingAvailable;
     if (row.state === 'ready') {
       const segments = JSON.parse(row.segments), markers = JSON.parse(row.markers);
@@ -55,7 +55,7 @@ export function bookNarration({ db, folder, library, demo, previewAudio = false,
       pdfTimingAvailable = hasAdjustablePageStarts(segments, row.duration);
     }
     return {
-      id: row.id, state: row.state, error: row.error, complete, total: parts.length, duration: row.duration,
+      id: row.id, state: row.state, error: row.error, complete, total, duration: row.duration,
       kind: row.kind, name: row.name, quality: row.quality ? JSON.parse(row.quality) : null, alignmentRevision: row.alignmentRevision,
       ...(row.state === 'ready' ? {
         url: `/api/books/${row.book}/audio/${row.id}`,
