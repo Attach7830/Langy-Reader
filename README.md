@@ -329,6 +329,26 @@ The meter updates when the library refreshes and every minute while visible. **R
 
 Demo visitors see only their personal upload allowance (four books, 20 MiB each); the demo does not expose the server's disk capacity. The shared demo storage cap still applies independently.
 
+### Optional Ubuntu host maintenance
+
+On a systemd host with a local Docker Engine, run the following from the checkout. This installs two timers for the whole host. It leaves all running containers in place.
+
+```bash
+sudo python3 -I scripts/host-maintenance.py install
+```
+
+- Every Sunday at 03:30 server time, Docker prunes unused build cache older than seven days across projects on its local builder. A missed run catches up when the timer starts again. Future builds may take longer. The job never runs image, container, network or volume pruning.
+- Every 15 minutes the server checks the filesystem mounted at `/`. When usage reaches 80%, it writes a warning to the system journal. It repeats the warning daily until usage drops below 80%, then logs the recovery. Ubuntu also shows a current warning at login when the dynamic message of the day is enabled. Alerts stay on the server. Separate drives and NAS shares are outside the scope of this check.
+
+The installed files are independent of the checkout. Run the installer again to update them. Use these commands to check the schedule and logs.
+
+```bash
+systemctl list-timers --all langy-build-cache.timer langy-disk-check.timer
+sudo journalctl -u langy-disk-check.service -u langy-build-cache.service --since '7 days ago'
+```
+
+To disable both timers and remove the installed units and login message, run `sudo python3 -I scripts/host-maintenance.py remove`.
+
 ## Move an existing library to another drive
 
 Prepare and mount the destination drive first, with a persistent mount configured in `/etc/fstab`. The migration helper does not format disks. For example, with your data drive already mounted at `/srv/langy`, run from the repository:

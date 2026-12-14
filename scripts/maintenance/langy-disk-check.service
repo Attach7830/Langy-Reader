@@ -1,0 +1,16 @@
+# Managed by Langy host maintenance
+[Unit]
+Description=Warn when the root filesystem reaches 80 percent usage
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /etc/update-motd.d/95-langy-disk --journal
+RuntimeDirectory=langy-disk-check
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+StandardOutput=journal
+SyslogLevelPrefix=yes
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
