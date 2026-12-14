@@ -133,9 +133,11 @@ function stylesheet(settings, fixed) {
     ::highlight(langy-sentence) { background-color: #6da68f45; }
     ::highlight(langy-narration) { background-color: #f6ca64; color: #262c24; }
     ::highlight(langy-passage) { background-color: #3bb8d266; }
-    body p { overflow-wrap: break-word; }
-    body p.sample-chapter { margin: 1em 0 .62em; font: 400 .75em/1.4 "DM Sans", sans-serif !important; text-transform: uppercase; letter-spacing: .14em; opacity: .72; }
-    .sample-chapter + h1 { margin: 0 0 .7em; }
+    body p { overflow-wrap: break-word; text-wrap: pretty; }
+    body :is(h1, h2, h3) { text-wrap: balance; overflow-wrap: break-word; }
+    body p.sample-chapter { margin: 1.5em 0 .75em; font: 400 .65em/1.4 "DM Sans", sans-serif !important; text-transform: uppercase; letter-spacing: .12em; opacity: .8; }
+    .sample-chapter + h1 { margin: 0 0 .8em; font-size: 1.7em; font-weight: 400; letter-spacing: -.02em; }
+    .sample-chapter ~ p { margin-block: .8em; }
   `;
 }
 
