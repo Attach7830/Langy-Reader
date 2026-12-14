@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { isOcrContinuation, repairSplitWords } from './ocr-words.js';
-import { isChapterHeading } from './epub-headings.js';
+import { isChapterHeading, ocrHeadingBlocks, ocrHeadingCandidates } from './epub-headings.js';
 
 const xmlCharacters = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
 const xml = (value) => String(value ?? '').replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
@@ -18,9 +18,25 @@ function continues(previous, next) {
   return /[\p{L}\p{N}][,;\u00ad\u2010-]?$/u.test(last.at(-1)) && /^\p{Ll}/u.test(next.text.trimStart());
 }
 
-export function pdfSections(pages) {
+// Format a copy for the EPUB only. A saved scan may have a single newline
+// after a heading, or already carry explicit heading paragraphs from reflow.
+function spacePage(page) {
+  const candidates = ocrHeadingCandidates(page.text, page.headings);
+  if (!candidates.length) return page;
+  const parts = [], headings = [];
+  for (const { from, to, kind } of ocrHeadingBlocks(page.text, candidates)) {
+    const chunk = page.text.slice(from, to).trim();
+    if (!chunk) continue;
+    if (kind === 'heading') { headings.push(parts.length); parts.push(chunk); }
+    else parts.push(...paragraphs(chunk));
+  }
+  return { ...page, text: parts.join('\n\n'), headings };
+}
+
+export function pdfSections(pages, spaceHeadings = false) {
   const groups = [];
-  for (const page of pages) {
+  for (const source of pages) {
+    const page = spaceHeadings ? spacePage(source) : source;
     const group = groups.at(-1);
     if (group && continues(group.at(-1), page)) group.push(page);
     else groups.push([page]);
@@ -66,14 +82,14 @@ function pageContent(page, next, book, chapterHeadings, grouped) {
   return `<div id="page-${xml(number)}" data-pdf-page="${xml(number)}">${heading}${content}</div>${separator}`;
 }
 
-export async function pdfEpub(book, { pages, chapterHeadings = false }, groups = !chapterHeadings && book.format === 'pdf' ? pdfSections(pages) : pages.map(page => [page])) {
+export async function pdfEpub(book, { pages, chapterHeadings = false, spaceHeadings = false }, groups = !chapterHeadings && book.format === 'pdf' ? pdfSections(pages, spaceHeadings) : pages.map(page => [page])) {
   const zip = new JSZip();
   zip.file('mimetype', 'application/epub+zip');
   zip.file('META-INF/container.xml', documentHeader + '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="EPUB/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
   const language = xml(book.language || 'und'), title = xml(book.title), creator = xml(book.author);
   const modified = new Date(Number(book.updatedAt) || 0).toISOString().replace(/\.\d{3}Z$/u, 'Z');
   const toc = [], manifest = [], spine = [];
-  const spacing = book.sectionHeadings || book.chapterBreaks
+  const spacing = book.sectionHeadings || book.chapterBreaks || spaceHeadings
     ? '<style type="text/css">h2 { font-size: 1.15em; margin: 1.4em 0 1em; break-after: avoid; page-break-after: avoid; } p + p { margin-top: 1em; }</style>'
     : book.separateRunningHeaders ? '<style type="text/css">p + p { margin-top: 1em; }</style>' : '';
   // The reader serializes XHTML into an HTML iframe. Use plain selectors

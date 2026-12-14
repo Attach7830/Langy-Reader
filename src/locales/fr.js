@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "EPUB tools": "Outils EPUB",
+  "Edit page text": "Modifier le texte de la page",
+  "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "Les modifications utilisent le texte enregistré. Le PDF reste intact et la reconnaissance de texte ne se relance pas.",
+  "Discard unsaved EPUB settings and edit this page?": "Abandonner les réglages EPUB non enregistrés et modifier cette page ?",
+  "You can edit text and adjust chapter spacing after scanning. For an imported book, open EPUB tools from its ⋯ menu.": "Après la numérisation, vous pouvez modifier le texte et ajuster l’espacement des chapitres. Pour un livre déjà importé, ouvrez Outils EPUB dans le menu ⋯ de la couverture.",
   "Set OCR windows before scanning": "Définir les zones OCR avant la numérisation",
   "OCR window": "Zone OCR",
   "Drag a box around the text. Move it or drag a corner to resize.": "Encadrez le texte par glissement. Déplacez le cadre ou faites glisser un coin pour le redimensionner.",
@@ -1646,7 +1651,6 @@ export default {
   "Set book details before choosing files. Keep this window open until the upload finishes. Langy imports the EPUB automatically unless you choose to review it first.": "Définir les détails du livre avant de choisir les fichiers. Gardez cette fenêtre ouverte jusqu'à la fin du téléchargement. Langy importe automatiquement l'EPUB à moins que vous ne choisissiez de la revoir en premier.",
   "Set book languages": "Langues du livre",
   "Set book title": "Définir le titre du livre",
-  "Set options before adding images. Use Rescan to update an existing page.": "Définir les options avant d'ajouter des images. Utilisez Rescan pour mettre à jour une page existante.",
   "Set series": "Série définie",
   "Set start at playhead": "Démarrage à la tête de jeu",
   "Set title": "Définir le titre",

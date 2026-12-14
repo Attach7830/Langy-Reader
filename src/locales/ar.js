@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "EPUB tools": "أدوات EPUB",
+  "Edit page text": "تحرير نص الصفحة",
+  "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "تُطبَّق التغييرات على النص المحفوظ. يبقى ملف PDF كما هو ولن تُعاد عملية التعرّف الضوئي على النص.",
+  "Discard unsaved EPUB settings and edit this page?": "هل تريد تجاهل إعدادات EPUB غير المحفوظة وتحرير هذه الصفحة؟",
+  "You can edit text and adjust chapter spacing after scanning. For an imported book, open EPUB tools from its ⋯ menu.": "يمكنك تحرير النص وضبط تباعد الفصول بعد المسح. إذا كنت قد استوردت الكتاب، فافتح أدوات EPUB من قائمة ⋯ على الغلاف.",
   "Set OCR windows before scanning": "تحديد مناطق التعرّف على النص قبل المسح",
   "OCR window": "منطقة التعرّف على النص",
   "Drag a box around the text. Move it or drag a corner to resize.": "اسحب لرسم إطار حول النص. حرّك الإطار أو اسحب إحدى زواياه لتغيير حجمه.",
@@ -1646,7 +1651,6 @@ export default {
   "Set book details before choosing files. Keep this window open until the upload finishes. Langy imports the EPUB automatically unless you choose to review it first.": "حدد تفاصيل الكتاب قبل اختيار الملفات. أبقي هذه النافذة مفتوحة حتى ينتهي التحميل. إيراد Langy EPUB تلقائيًا ما لم تختار مراجعتها أولاً.",
   "Set book languages": "تحديد لغات الكتاب",
   "Set book title": "عنوان الكتاب المحدد",
-  "Set options before adding images. Use Rescan to update an existing page.": "حدد الخيارات قبل إضافة الصور. استخدم Rescan لتحديث صفحة موجودة.",
   "Set series": "سلسلة المجموعات",
   "Set start at playhead": "أبدأ في اللعب",
   "Set title": "عنوان المجموعة",

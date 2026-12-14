@@ -97,7 +97,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const coverPicker = bookCoverPicker(bookForm, $('#book-cover-options'));
   const bulkImport = archiveBulk(bookForm);
   const fileBatch = bookFileBatch(bookForm, detectMetadata);
-  const ocr = pdfOCR({ changed: refresh, readingLanguages, review(book, ai) {
+  const ocr = pdfOCR({ changed: refresh, readingLanguages, editEpub: openEpubTools, review(book, ai) {
     if (editablePdf(book)) pdfReview.open(book, { ai });
   } });
   const languagePicker = bookLanguagePicker(bookForm);
@@ -160,7 +160,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   }
   const pdfTiming = adjustPdfTiming({ saved: timingSaved });
   const epubTiming = adjustEpubTiming({ saved: timingSaved });
-  const epubNarration = epubNarrationEditor({ saved(book, options) {
+  const epubNarration = epubNarrationEditor({ editPage: (book, page) => pdfReview.open(book, { page }), saved(book, options) {
     const current = snapshot.books.find(item => item.id === book.id) || book;
     Object.assign(current, options);
     toast('Audiobook text selection saved.');
@@ -173,6 +173,13 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const selection = librarySelection({ render, refresh, safeMode });
   const editableTiming = (book) => !safeMode && !snapshot.demo && ['pdf', 'epub'].includes(book?.format) && book.canEdit !== false;
   const editablePdf = (book) => book?.format === 'pdf' && editableTiming(book);
+  const editableEpub = (book) => !snapshot.offline && editableTiming(book)
+    && (book.format === 'epub' || book.ocrComplete || Boolean(book.epubRevision));
+  function openEpubTools(book) {
+    if (!editableEpub(book)) return;
+    if (learningDialog.open) learningDialog.close();
+    epubNarration.open(book);
+  }
   const pdfPicker = $('#pdf-picker'), pdfSearch = $('#pdf-picker-search');
   const pdfTools = $('#library-pdf-tools'), mobilePdfTools = $('#mobile-pdf-tools');
   function listPdfs() {
@@ -411,6 +418,12 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       download.addEventListener('click', () => void offline.open(book));
       addAction(download, 'hard-drive-download');
     }
+    if (editableEpub(book)) {
+      const tools = element('button', 'button secondary small book-epub-tools', 'EPUB tools');
+      tools.type = 'button';
+      tools.addEventListener('click', () => openEpubTools(book));
+      addAction(tools, 'file-text');
+    }
     if (editablePdf(book)) {
       const tools = element('button', 'button secondary small book-pdf-tools', 'PDF tools');
       tools.type = 'button';
@@ -579,6 +592,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       listEntry.epubRevision = result.epubRevision;
       render();
     }
+    if (result.epubRevision !== undefined) learningBook.epubRevision = result.epubRevision;
+    $('#edit-epub-narration').hidden = !editableEpub(learningBook);
     const uploaded = learningParts.uploaded || { available: false, recordings: [] }, imported = learningParts.imported || { job: null };
       const analysis = result.analysis;
       $('#find-similar-books').disabled = analysis.state !== 'ready';
@@ -820,7 +835,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     learningBook = book;
     translation.show(book, !snapshot.demo && !safeMode && book.canEdit !== false);
     $('#learning-pdf-tools').hidden = $('#review-pdf-text').hidden = !editablePdf(book);
-    $('#edit-epub-narration').hidden = snapshot.demo || book.format !== 'epub' || book.canEdit === false;
     const timing = $('#adjust-audio-timing');
     timing.hidden = !editableTiming(book);
     if (!timing.hidden) {
@@ -850,10 +864,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     const book = learningBook;
     if (editablePdf(book)) { learningDialog.close(); pdfReview.open(book); }
   });
-  $('#edit-epub-narration').addEventListener('click', () => {
-    const book = learningBook;
-    if (book?.format === 'epub' && book.canEdit !== false && !snapshot.demo) { learningDialog.close(); epubNarration.open(book); }
-  });
+  $('#edit-epub-narration').addEventListener('click', () => openEpubTools(learningBook));
   $('#adjust-audio-timing').addEventListener('click', () => {
     const selected = learningBook.format === 'epub' && preferences().audioRecordings?.[learningBook.id];
     showAudioTiming(learningBook, selected ? { id: selected } : learningParts.result?.narration?.audio);

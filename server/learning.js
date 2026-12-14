@@ -12,7 +12,7 @@ import { RequestError } from './books.js';
 import { extractBook, languageChunks, readEpubSections } from './book-text.js';
 import { pdfTranscripts } from './pdf-transcript.js';
 import { epubNarration } from './epub-narration.js';
-import { chapterHeadingCandidates, spokenHeadings } from '../shared/epub-headings.js';
+import { chapterHeadingCandidates, ocrHeadingBlocks, ocrHeadingCandidates, spokenHeadings } from '../shared/epub-headings.js';
 import { narrationChunks, narrationWord } from './narration-text.js';
 import { selectedTextParts } from './selected-text.js';
 import { narrationOptions, sectionLanguages } from './language-voices.js';
@@ -274,7 +274,10 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const revision = transcripts.textRevision(book);
     if ((!book.ocrComplete && revision === (book.pdfTextSource ?? book.contentRevision ?? '')) || !indexed(book, revision)) return null;
     // Earlier EPUB locations used one spine item per scan. Resume those by PDF page instead.
-    return db.prepare('SELECT 1 FROM chapters WHERE book=? AND has_spoken_text(text) LIMIT 1').get(book.id) ? 'flow-2:' + (revision || 'ocr') : null;
+    if (!db.prepare('SELECT 1 FROM chapters WHERE book=? AND has_spoken_text(text) LIMIT 1').get(book.id)) return null;
+    // An extra heading can change the spine. Resume by PDF page if the
+    // saved CFI came from a different layout, without invalidating the scan.
+    return 'flow-2:' + (revision || 'ocr') + (narrationSelection.readerOptions(book).spaceHeadings ? ':headings' : '');
   }
   function reviewedHeadings(original, text) {
     if (!original?.headings.length) return [];
@@ -295,9 +298,9 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         if (headings.length) page.headings = headings;
         return page;
       });
-    return { revision, total, pages };
+    return { revision, total, pages, ...narrationSelection.readerOptions(book) };
   }
-  function prepareText(book, retry = false) {
+  function prepareText(book, retry = false, reusePdfPages = false) {
     const revision = transcripts.textRevision(book);
     if (indexed(book, revision)) {
       if (!vocabulary.bookCounts(book)) {
@@ -318,7 +321,11 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const extract = async () => {
       if (!current()) return false;
       job.state = 'running';
-      const extracted = await workerContext.run(job.controller, () => extractBook(book, library.filePath(book), languageCall, book.pdfLayoutRevision ? library.pdfLayout(book) : undefined));
+      // A transcript-only revision already has every original page in the
+      // index, including the source for previously edited or excluded pages.
+      const pages = reusePdfPages ? db.prepare(`SELECT key,title,digest,COALESCE(pdfSourceText,text) AS text
+        FROM chapters WHERE book=? ORDER BY ordinal`).all(book.id) : book.pdfLayoutRevision ? library.pdfLayout(book) : undefined;
+      const extracted = await workerContext.run(job.controller, () => extractBook(book, library.filePath(book), languageCall, pages));
       if (!current()) return false;
       const sections = transcripts.apply(book, extracted);
       // Persist selectable text before calling NLP. Illustrations and a failed
@@ -333,6 +340,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
           digest=excluded.digest,markers=excluded.markers,languages=excluded.languages,speechBlocks=excluded.speechBlocks,pdfSourceText=excluded.pdfSourceText`);
         for (const [ordinal, section] of sections.entries()) save.run(book.id, section.key, ordinal, section.title, section.text,
           hash(section.text), JSON.stringify(section.markers || [{ title: section.title, from: 0 }]), JSON.stringify(section.languages || []), JSON.stringify(section.speechBlocks || []), section.pdfSourceText ?? null);
+        if (reusePdfPages) narrationSelection.reconcilePageEdits(book, pages);
         vocabulary.saveBookCounts(book, sections);
         db.prepare('UPDATE analyses SET textVersion=1,epubTitleVersion=1 WHERE book=?').run(book.id);
         db.exec('COMMIT');
@@ -363,14 +371,14 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     db.prepare('DELETE FROM reading_book_counts WHERE book=?').run(book.id);
   }
 
-  function ensure(book, retry = false) {
+  function ensure(book, retry = false, reusePdfPages = false) {
     const previous = db.prepare('SELECT state,language,languageSelection,contentRevision,epubSelection FROM analyses WHERE book=?').get(book.id);
     const selection = selectionOf(book), revision = transcripts.textRevision(book);
     if (!previous || previous.language !== book.language || previous.languageSelection !== selection || previous.contentRevision !== revision || (retry && !['queued', 'running'].includes(previous.state))) {
       resetAnalysis(book, selection, revision);
     }
-    if (book.format === 'epub') refreshEpubAnalysis(book, previous?.epubSelection ?? '');
-    void prepareText(book, retry).catch(() => {});
+    refreshEpubAnalysis(book, previous?.epubSelection ?? '');
+    void prepareText(book, retry, reusePdfPages).catch(() => {});
     void work();
   }
 
@@ -442,7 +450,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         UNION ALL SELECT 1 FROM audio_rescans WHERE book=? AND state IN ('queued','running') LIMIT 1`).get(book.id, book.id, book.id, book.id);
       if (busy) throw new RequestError(409, 'Wait for this book’s audio work to finish or cancel it before applying text changes.', 'BOOK_AUDIO_BUSY');
       resetAnalysis(book);
-    })) ensure(book);
+    })) ensure(book, false, true);
     return { revision: transcripts.revision(book) };
   }
 
@@ -535,7 +543,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const textRanges = ranges ? JSON.stringify(ranges) : null;
     const textMasks = masks?.length ? JSON.stringify(masks) : null;
     const textCleanup = cleanup.length ? JSON.stringify(cleanup) : null;
-    const headings = detectHeadings && spokenHeadings(chapterHeadingCandidates(row.text, JSON.parse(row.speechBlocks || '[]'), row.title),
+    const headings = detectHeadings && spokenHeadings(book.format === 'pdf' ? ocrHeadingCandidates(row.text)
+      : chapterHeadingCandidates(row.text, JSON.parse(row.speechBlocks || '[]'), row.title),
       row.text, masks, cleanup, (from, to) => !ranges || ranges.some(([a, b]) => from >= a && to <= b));
     const textHeadings = headings?.length ? JSON.stringify(headings) : null;
     const candidates = db.prepare('SELECT * FROM audio WHERE book=? AND chapter=? AND digest=? AND options=? AND textRanges IS ? AND textCleanup IS ? AND textMasks IS ? AND textHeadings IS ? ORDER BY created DESC,rowid DESC')
@@ -638,8 +647,10 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       const cleanup = JSON.parse(job.textCleanup || '[]'), words = textWords(row.text, language);
       const source = job.textMasks ? { ...row, text: maskMatches(row.text, JSON.parse(job.textMasks)) } : row;
       if (job.textHeadings) {
-        const starts = new Set(JSON.parse(job.textHeadings).map(heading => heading.from));
-        source.speechBlocks = JSON.parse(row.speechBlocks).map(block => starts.has(block.from) ? { ...block, kind: 'heading' } : block);
+        const headings = JSON.parse(job.textHeadings);
+        const starts = new Set(headings.map(heading => heading.from));
+        source.speechBlocks = book.format === 'pdf' ? ocrHeadingBlocks(source.text, headings)
+          : JSON.parse(row.speechBlocks).map(block => starts.has(block.from) ? { ...block, kind: 'heading' } : block);
       }
       const spokenWords = words.map((token, tokenIndex) => ({ ...token, tokenIndex,
         word: narrationWord(source.text.slice(token.from, token.to).trim(), cleanup) })).filter(({ word }) => word);
@@ -964,6 +975,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       scheduled: scheduledAudio.status(book), recordings: demo ? [] : recordings.list(book).filter((item) => item.state === 'ready').map(({ id, name }) => ({ id, name })) };
   }
   return {
+    stopPolling() { clearInterval(timer); },
     storageFiles(book) {
       const audio = db.prepare('SELECT id FROM audio WHERE book=?').all(book).map(({ id }) => join(folder, `${id}.mp3`));
       const complete = db.prepare('SELECT id FROM book_audio WHERE book=?').all(book).map(({ id }) => join(folder, `${id}.mp3`));

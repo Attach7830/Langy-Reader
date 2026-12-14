@@ -22,7 +22,7 @@ export function ocrLanguageOptions(available, reading, bookLanguages = []) {
   return [...new Set([...priority, ...alphabetical])].map(code => new Option(`${names.get(code)} (${code})`, code));
 }
 
-export function pdfOCR({ changed, review, readingLanguages = () => defaults.readingLanguages }) {
+export function pdfOCR({ changed, review, editEpub, readingLanguages = () => defaults.readingLanguages }) {
   const dialog = $('#ocr-dialog'), form = $('#ocr-form'), languages = $('#ocr-languages'), submit = $('#ocr-submit');
   const layout = ocrLayout($('#ocr-layout'), { pdf: true });
   let book, epoch = 0, poll, loaded = false, current, available = false, languageError;
@@ -32,6 +32,12 @@ export function pdfOCR({ changed, review, readingLanguages = () => defaults.read
     if (tab === 'layout') void layout.showPdf();
   });
   const reviewController = new dialog.ownerDocument.defaultView.AbortController();
+  const epubTools = $('#ocr-epub-tools');
+  epubTools.addEventListener('click', () => {
+    if (epubTools.hidden || !editEpub || active(current)) return;
+    dialog.close();
+    editEpub(book);
+  }, { signal: reviewController.signal });
   for (const [selector, ai] of [['#ocr-review', false], ['#ocr-cleanup', true]]) {
     $(selector).addEventListener('click', () => {
       dialog.close();
@@ -64,6 +70,7 @@ export function pdfOCR({ changed, review, readingLanguages = () => defaults.read
   const active = (job) => ['queued', 'running', 'importing'].includes(job?.state);
   function render(job) {
     current = job;
+    epubTools.hidden = !editEpub || !(book.ocrComplete || book.epubRevision) || active(job);
     form.elements.mode.disabled = $('#ocr-layout').disabled = !available || active(job);
     updateMode();
     $('#ocr-result').hidden = job?.state !== 'ready';
@@ -89,10 +96,14 @@ export function pdfOCR({ changed, review, readingLanguages = () => defaults.read
     try {
       const result = await api(`/api/books/${encodeURIComponent(book.id)}/ocr`);
       if (version !== epoch) return;
+      if (result.epubRevision !== undefined) book = { ...book, epubRevision: result.epubRevision };
       // A scan may finish before the library card refreshes. Prefer the
       // completed in-place job when deciding whether to reuse its text.
       const completed = result.job?.state === 'ready' && result.job.inPlace && result.job.book?.ocrComplete;
-      if (completed && (initial || active(current))) form.elements.mode.value = 'reflow';
+      if (completed) {
+        book = { ...book, ocrComplete: true };
+        if (initial || active(current)) form.elements.mode.value = 'reflow';
+      }
       if (initial) {
         book = { ...book, contentRevision: result.revision ?? book.contentRevision ?? '' };
         layout.reset(result.job?.layout, book, result.job);
@@ -104,7 +115,7 @@ export function pdfOCR({ changed, review, readingLanguages = () => defaults.read
         if (!languages.selectedOptions.length && choices.length) choices[0].selected = true;
         available = result.available;
         loaded = available && choices.length > 0;
-        if (result.job?.mode === 'reflow' || !loaded || (book.ocrComplete && !active(result.job))) form.elements.mode.value = 'reflow';
+        if (result.job?.mode === 'reflow' || !loaded || ((book.ocrComplete || book.epubRevision) && !active(result.job))) form.elements.mode.value = 'reflow';
         else if (!completed && result.job?.mode === 'skip') form.elements.mode.value = 'skip';
       }
       languageError = result.error || (!loaded ? 'No OCR languages installed.' : '');
@@ -152,6 +163,6 @@ export function pdfOCR({ changed, review, readingLanguages = () => defaults.read
   return { dispose() { stop(); reviewController.abort(); dialog.removeEventListener('close', stop); }, show(value) { layout.reset(); book = value; epoch++; clearTimeout(poll); current = null; available = loaded = false;
     $('#ocr-book-title').textContent = book.title;
     tabs.select('scan');
-    languages.replaceChildren(); form.elements.rotate.checked = true; form.elements.mode.value = book.ocrComplete ? 'reflow' : 'redo';
+    languages.replaceChildren(); form.elements.rotate.checked = true; form.elements.mode.value = book.ocrComplete || book.epubRevision ? 'reflow' : 'redo';
     message('#ocr-error'); render(null); $('#ocr-layout').disabled = true; dialog.showModal(); void load(epoch, true); } };
 }

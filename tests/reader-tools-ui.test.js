@@ -36,6 +36,36 @@ async function browser(t) {
   return dom;
 }
 
+test('EPUB tools use the stored edition and open the original scan number for corrections', async t => {
+  await browser(t);
+  const book = { id: 'scan', format: 'pdf', epubRevision: 'saved' };
+  const requests = [], edited = [], sections = [{ key: 'pdf:5', title: 'Page 5' }];
+  globalThis.fetch = async path => {
+    requests.push(path);
+    return Response.json({ state: 'ready', revision: 'ready', selection: { sectionKeys: ['pdf:5'], exclusions: [] },
+      sections, section: { key: 'pdf:5', text: 'Chapter 1\nThe river.', headings: [{ from: 0, to: 9 }] } });
+  };
+  const editor = epubNarrationEditor({ editPage: (...args) => edited.push(args) });
+  editor.open(book);
+  const form = document.querySelector('#epub-narration-form'), edit = form.querySelector('#epub-edit-page');
+  await until(() => !edit.disabled);
+  assert.equal(form.querySelector('#epub-edition-note').hidden, false);
+  assert.equal(edit.hidden, false);
+  form.querySelector('#epub-space-headings').click();
+  assert.equal(form.querySelector('#epub-narration-preview p').textContent, 'Chapter 1\n\nThe river.');
+  window.confirm = () => false;
+  edit.click();
+  assert.equal(edited.length, 0);
+  window.confirm = () => true;
+  edit.click();
+  assert.deepEqual(edited, [[book, 5]]);
+  assert.deepEqual(requests, ['/api/books/scan/epub-narration']);
+  editor.open({ id: 'images', format: 'epub' });
+  await until(() => !form.elements.included.disabled);
+  assert.equal(edit.hidden, true);
+  assert.equal(form.querySelector('#epub-edition-note').hidden, true);
+});
+
 test('EPUB section selection opens passage exclusions and saves cleanup for the included sections', async (t) => {
   const dom = await browser(t);
   const sections = [{ key: 'first', title: 'First' }, { key: 'skipped', title: 'Interlude' }, { key: 'second', title: 'Second' }];
@@ -704,7 +734,9 @@ test('format and shared-book filters combine, persist in preferences and expose 
   assert.equal(simplified.pathname, '/api/books/own/download.epub');
   const icons = [...document.querySelectorAll('#book-actions-body > .button')].map(button =>
     button.querySelector('svg[aria-hidden="true"]')?.dataset.lucide);
-  assert.deepEqual(icons, ['download','headphones','file-scan','book-check','archive','pencil']);
+  assert.deepEqual(icons, ['download','headphones','file-text','file-scan','book-check','archive','pencil']);
+  assert.equal(card().querySelector('.book-epub-tools').textContent, 'EPUB tools');
+  assert.equal(document.querySelector('[data-book="theirs"] .book-epub-tools'), null);
   assert.equal(document.querySelector('[data-book="theirs"] .book-learning a[download]').pathname, '/api/books/theirs/download.epub');
   document.querySelector('#book-actions-dialog').close();
   progress.own.readingFormat = 'epub';
@@ -716,6 +748,12 @@ test('format and shared-book filters combine, persist in preferences and expose 
   assert.equal(document.querySelector('#book-actions-body a:not([download])'), null);
   document.querySelector('#book-actions-dialog').close();
   books[0].epubRevision = null;
+  await ui.refresh();
+  assert.ok(card().querySelector('.book-epub-tools'), 'a completed scan can be opened while indexing');
+  books[0].ocrComplete = false;
+  await ui.refresh();
+  assert.equal(card().querySelector('.book-epub-tools'), null);
+  books[0].ocrComplete = true;
   await ui.refresh();
   assert.equal(coverLink().hash, '#read/own');
   const toggle = document.querySelector('#show-shared-books'); toggle.checked = false; toggle.dispatchEvent(new dom.window.Event('change'));
@@ -1621,17 +1659,23 @@ test('reuse PDF text keeps the heading controls available without an OCR model',
 
 test('a newly completed scan defaults to reuse even if the library card is still stale', async t => {
   await browser(t);
+  let opened;
   globalThis.fetch = async () => Response.json({
     available: true, revision: 'new', languages: ['spa'],
     job: { state: 'ready', mode: 'skip', inPlace: true, sectionHeadings: true, book: { id: 'finished', ocrComplete: true } },
   });
-  const ui = pdfOCR({ changed() {} });
+  const ui = pdfOCR({ changed() {}, editEpub(book) { opened = book; } });
   t.after(() => ui.dispose());
   ui.show({ id: 'finished', title: 'Book', format: 'pdf', language: 'es', ocrComplete: false });
   await until(() => !document.querySelector('#ocr-submit').disabled);
   assert.equal(document.querySelector('#ocr-form [name=mode]').value, 'reflow');
   assert.equal(document.querySelector('#ocr-layout [data-layout-sections]').checked, true);
-  document.querySelector('#ocr-dialog').close();
+  const tools = document.querySelector('#ocr-epub-tools');
+  assert.equal(tools.hidden, false);
+  tools.click();
+  assert.equal(document.querySelector('#ocr-dialog').open, false);
+  assert.equal(opened.id, 'finished');
+  assert.equal(opened.ocrComplete, true);
 });
 
 test('the default translation action links to the original and only an explicit export creates an EPUB', async t => {

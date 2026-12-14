@@ -197,7 +197,8 @@ export function bookNarration({ db, folder, library, demo, previewAudio = false,
           // Keep linked contents and replace approximate distance markers with detected chapters.
           const at = new Map(original.filter(marker => !marker.title.startsWith('Reading marker · ')).map(marker => [marker.from, marker]));
           for (const { from, title } of JSON.parse(part.textHeadings)) {
-            if (!at.has(from) || /^Section \d+$/u.test(at.get(from).title)) at.set(from, { from, title });
+            if (!at.has(from) || /^Section \d+$/u.test(at.get(from).title)
+              || book.format === 'pdf' && /^Page \d+$/u.test(at.get(from).title)) at.set(from, { from, title });
           }
           original = [...at.values()].sort((a, b) => a.from - b.from);
         }

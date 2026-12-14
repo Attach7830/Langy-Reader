@@ -77,7 +77,12 @@ test('PDF review drives vocabulary and generated audio on the original pages, wi
   const ai = { async readingLevel() { return { band: 'Intermediate' }; } };
   const learning = await openLearning(dir, library, false, ai, { autoRepair: false });
   let reopened;
-  t.after(async () => { await (reopened || learning).remove(book.id); await rm(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    const active = reopened || learning;
+    active.stopPolling();
+    await active.remove(book.id);
+    await rm(dir, { recursive: true, force: true });
+  });
   await learning.save({ baseUrl: 'http://kokoro.test/v1', model: 'kokoro', voice: 'zf_xiaobei', speed: 1 });
   await waitFor(() => learning.info(book).state === 'ready');
   const initial = learning.pdfReview(book, 2);
@@ -164,6 +169,8 @@ test('PDF review drives vocabulary and generated audio on the original pages, wi
   assert.deepEqual(await readFile(learning.audioFile(book, recording.id)), file);
   assert.deepEqual(await readFile(library.filePath(book)), bytes);
 
+  // Simulate a restart without two workers syncing the same audio files.
+  learning.stopPolling();
   reopened = await openLearning(dir, library, false, ai, { autoRepair: false });
   assert.equal(reopened.pdfReview(book, 2).page.text, revised);
   assert.deepEqual(reopened.pdfReview(book, 2).page.boxes, nextBoxes);
@@ -229,6 +236,26 @@ test('PDF review drives vocabulary and generated audio on the original pages, wi
   const plain = reopened.queueBook(book);
   await waitFor(() => reopened.narration(book, plain.id).audio.state === 'ready');
   assert.deepEqual(spoken, ['Read books [12] today.', 'More stories [7].']);
+
+  // EPUB settings on the saved edition affect the next recording while
+  // keeping the original PDF page keys for playback and text review.
+  reopened.savePdfReview(book, { revision: reopened.pdfReview(book, 2).revision, excluded: [1, 3],
+    edits: [{ page: 4, text: '第四章\n大家吃粽子。' }] });
+  await waitFor(() => reopened.info(book).state === 'ready');
+  const editor = reopened.epubAudioText(book);
+  reopened.saveEpubAudioText(book, { revision: editor.revision, sectionKeys: ['pdf:4'], exclusions: [], detectHeadings: true });
+  await waitFor(() => reopened.info(book).state === 'ready');
+  spoken.length = 0;
+  const selected = reopened.queueBook(book);
+  const selectedAudio = await waitFor(() => {
+    const audio = reopened.narration(book, selected.id).audio;
+    assert.notEqual(audio.state, 'error', audio.error);
+    return audio.state === 'ready' && audio;
+  });
+  assert.deepEqual(spoken, ['第四章。', '大家吃粽子。']);
+  assert.deepEqual(selectedAudio.segments.map(segment => segment.key), ['pdf:4']);
+  assert.equal(selectedAudio.markers[0].title, '第四章');
+  assert.equal(reopened.epubText(book).pages.length, 2);
   assert.deepEqual(await readFile(library.filePath(book)), bytes);
 });
 

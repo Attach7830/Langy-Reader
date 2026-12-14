@@ -4,7 +4,7 @@ export { pdfEpub };
 // A rendered section can contain several PDF pages. Keep page-local text
 // offsets for search, vocabulary, audio and switching back to the scan.
 export async function pdfEdition(book, edition) {
-  const groups = pdfSections(edition.pages);
+  const groups = pdfSections(edition.pages, edition.spaceHeadings);
   const archive = await pdfEpub(book, edition, groups);
   const sections = groups.map(group => group.map(page => page.number));
   const pages = sections.flat();

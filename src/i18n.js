@@ -768,7 +768,6 @@ const phrases = [
   ['Read the right side first', 'Leer primero el lado derecho', 'Ler primeiro o lado direito', '先读右页'],
   ['Exclude printed page numbers', 'Excluir los números de página impresos', 'Excluir números de página impressos', '排除印刷页码'],
   ['Omit standalone numbers in the top and bottom margins.', 'Omite los números aislados en los márgenes superior e inferior.', 'Omite números isolados nas margens superior e inferior.', '省略上下页边距中独立出现的数字。'],
-  ['Set options before adding images. Use Rescan to update an existing page.', 'Elige las opciones antes de añadir imágenes. Vuelve a escanear para actualizar una página existente.', 'Escolha as opções antes de adicionar imagens. Digitalize novamente para atualizar uma página existente.', '请在添加图片前设置选项。要更新已有页面，请重新扫描。'],
   ['Correct text orientation', 'Corregir la orientación del texto', 'Corrigir a orientação do texto', '校正文字方向'],
   ['Correct page rotation and skew', 'Corregir giro e inclinación', 'Corrigir rotação e inclinação', '校正页面旋转和倾斜'],
   ['Server URL', 'URL del servidor', 'URL do servidor', '服务器 URL'], ['API key', 'Clave API', 'Chave de API', 'API 密钥'], ['Remove saved API key', 'Eliminar clave API guardada', 'Remover chave de API salva', '删除已保存的 API 密钥'],

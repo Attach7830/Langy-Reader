@@ -30,7 +30,8 @@ async function fixture(t,{demo=false,ollamaURL='http://127.0.0.1:1',languageURL=
     await rm(folder, { recursive: true, force: true });
   });
   const base = `http://127.0.0.1:${port}`;
-  for (let attempt = 0; attempt < 150; attempt++) {
+  // Cold starts under parallel test load can take more than three seconds.
+  for (let attempt = 0; attempt < 500; attempt++) {
     if (child.exitCode !== null) throw new Error(output);
     try { if ((await fetch(base + '/healthz', { signal: AbortSignal.timeout(500) })).ok) return { base, folder }; }
     catch { /* Await startup. */ }
@@ -157,6 +158,84 @@ test('demo conversion jobs use the visitor cookie and remain hidden from other s
   const response=await fetch(base+'/api/imports/convert',{method:'POST',headers:{Cookie:cookie},body:data}),queued=await response.json();assert.equal(response.status,202,JSON.stringify(queued));let job;
   for(let index=0;index<100;index++){job=(await(await fetch(base+'/api/imports/web',{headers:{Cookie:cookie}})).json()).jobs.find((item)=>item.id===queued.id);if(['ready','error'].includes(job?.state))break;await delay(30);}assert.equal(job.state,'ready',job.error);
   const other=await(await fetch(base+'/api/imports/web')).json();assert.deepEqual(other.jobs,[]);const library=await(await fetch(base+'/api/library',{headers:{Cookie:cookie}})).json();assert.ok(library.books.some((item)=>item.id===job.book));
+});
+
+test('EPUB tools edit a completed scan in place without another OCR or PDF extraction request', async t => {
+  const calls = [];
+  const searchable = '%PDF-1.4\nsearchable output\n%%EOF';
+  const worker = httpServer(async (req, res) => {
+    const path = req.url.split('?')[0];
+    calls.push(path);
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    if (path === '/ocr') {
+      res.writeHead(200, { 'Content-Type': 'application/pdf', 'X-Langy-OCR-Pages': '3', 'X-Langy-OCR-Text-Pages': '2' });
+      return res.end(searchable);
+    }
+    res.setHeader('Content-Type', 'application/json');
+    if (path === '/pdf') {
+      const texts = body.includes('searchable output') ? ['', 'Chapter 1\nThe story begins.', 'Another page.'] : ['', '', ''];
+      return res.end(JSON.stringify({ chapters: texts.map((text, i) => ({ key: 'pdf:' + (i+1), title: 'Page ' + (i+1), text })) }));
+    }
+    res.end(JSON.stringify({ languages: ['eng'], tokens: [], lemmas: [], method: 'contextual' }));
+  });
+  worker.listen(0, '127.0.0.1'); await once(worker, 'listening');
+  t.after(() => { worker.closeAllConnections(); worker.close(); });
+  const { base } = await fixture(t, { languageURL: 'http://127.0.0.1:' + worker.address().port });
+  const form = new FormData();
+  form.set('file', new Blob(['%PDF-1.4\nscan\n%%EOF']), 'scan.pdf');
+  form.set('language', 'en');
+  const book = await (await fetch(base + '/api/books', { method: 'POST', body: form })).json();
+  const url = base + '/api/books/' + book.id;
+  const send = (path, body, method = 'PUT') => fetch(url + path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  async function tools() {
+    for (let n = 0; n < 150; n++) {
+      const response = await fetch(url + '/epub-narration');
+      if (response.ok) {
+        const data = await response.json();
+        if (data.state === 'ready') return data;
+        assert.equal(data.state, 'indexing');
+      } else assert.equal(response.status, 409, await response.text());
+      await delay(40);
+    }
+    assert.fail('No text edition. Worker calls ' + calls.join(', '));
+  }
+  assert.equal((await fetch(url + '/epub-narration')).status, 409);
+  assert.equal((await send('/ocr', { mode: 'redo', languages: ['eng'] }, 'POST')).status, 202);
+  const first = await tools();
+  const afterScan = calls.length;
+  assert.equal(calls.filter(path => path === '/ocr').length, 1);
+  assert.deepEqual(first.selection.sectionKeys, ['pdf:2', 'pdf:3']);
+  assert.deepEqual(first.section.headings, [{ from: 0, to: 9 }]);
+  assert.equal((await fetch(url + '/epub-timing')).status, 422);
+  const oldEdition = await (await fetch(url + '/epub-text')).json();
+  const settings = { ...first.selection, revision: first.revision, spaceHeadings: true, detectHeadings: true, sectionKeys: ['pdf:2'] };
+  const update = await send('/epub-narration', settings);
+  assert.equal(update.status, 200, await update.text());
+  assert.equal((await send('/epub-narration', settings)).status, 409);
+  const edition = await (await fetch(url + '/epub-text')).json();
+  assert.equal(edition.spaceHeadings, true);
+  assert.notEqual(edition.revision, oldEdition.revision);
+  assert.deepEqual(edition.pages, oldEdition.pages);
+  const review = await (await fetch(url + '/pdf-review?page=2')).json();
+  const corrected = 'Chapter 1\nThe corrected story.';
+  assert.equal((await send('/pdf-review', { revision: review.revision, edits: [{ page: 2, text: corrected }], excluded: [] })).status, 200);
+  const again = await tools();
+  assert.equal(again.section.text, corrected);
+  assert.equal(again.outdated, false);
+  assert.deepEqual(again.selection.sectionKeys, ['pdf:2'], 'page choices survive text corrections');
+  assert.equal(again.selection.spaceHeadings, true);
+  assert.equal((await send('/epub-narration', { ...again.selection, revision: again.revision, exclusions: [{ key: 'pdf:2', from: 0, to: 9 }] })).status, 200);
+  const copy = await JSZip.loadAsync(await (await fetch(url + '/download.epub')).arrayBuffer());
+  assert.match(await copy.file('EPUB/page-2.xhtml').async('text'), /<h2 dir="auto">Chapter 1<\/h2><p dir="auto">The corrected story\.<\/p>/);
+  assert.match(await copy.file('EPUB/page-3.xhtml').async('text'), /Another page\./, 'audio exclusions do not delete text');
+  const latest = await (await fetch(url + '/pdf-review?page=2')).json();
+  assert.equal((await send('/pdf-review', { revision: latest.revision, edits: [{ page: 2, text: 'A completely different passage.' }], excluded: [] })).status, 200);
+  assert.equal((await tools()).outdated, true, 'never silently move an exclusion to different text');
+  assert.equal(await (await fetch(url + '/file')).text(), searchable);
+  const library = await (await fetch(base + '/api/library')).json();
+  assert.deepEqual(library.books.filter(item => item.id !== 'sample').map(item => item.id), [book.id]);
+  assert.deepEqual(calls.slice(afterScan).filter(path => path.startsWith('/ocr') || path === '/pdf'), []);
 });
 
 test('simplified EPUB downloads use the reviewed PDF text and omit excluded pages', async (t) => {

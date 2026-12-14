@@ -8,6 +8,26 @@ import { pdfEdition, pdfEpub } from '../src/pdf-epub.js';
 
 const book = { id: 'test', format: 'pdf', title: 'Lectura', language: 'es', sectionHeadings: true };
 
+test('spacing the saved OCR edition respects the original page map, split titles and explicit section headings', async () => {
+  const pages = [
+    { number: 1, text: 'El último párrafo termina en' },
+    { number: 2, text: 'otra página.\n\nCapítulo IV\nUn día nuevo.\n\nUn subtítulo\n\nSigue la historia.', headings: [2] },
+    { number: 4, text: '2\n车老师\n第二天，来了一个小学老师。' },
+  ];
+  const original = structuredClone(pages);
+  const edition = { pages, total: 4, spaceHeadings: true };
+  const { archive, pdfSource } = await pdfEdition(book, edition);
+  assert.deepEqual(pdfSource.sections, [[1, 2], [4]]);
+  const reader = await JSZip.loadAsync(archive), saved = await JSZip.loadAsync(await pdfEpub(book, edition));
+  const page = (zip, n) => zip.file('EPUB/page-' + n + '.xhtml').async('text');
+  const first = await page(reader, 1);
+  assert.equal(first, await page(saved, 1));
+  assert.match(first, /data-pdf-page="2"/);
+  assert.match(first, /<h2 dir="auto">Capítulo IV<\/h2><p dir="auto">Un día nuevo\.<\/p><h2 dir="auto">Un subtítulo<\/h2>/);
+  assert.match(await page(saved, 4), /<h2 dir="auto">2\n车老师<\/h2><p dir="auto">第二天/);
+  assert.deepEqual(pages, original);
+});
+
 test('spaced hyphens, wrapped words, nonbreaking spaces and discretionary hyphens in Spanish OCR', () => {
   const source = 'La lectura co- mienza. Po-\u00a0demos leer to- das las pa-\r\n labras\n' +
     'en el con- texto: tele‐ visión, intertex- tura, tam- bién, condi- ciones, expre- sión,\n' +
