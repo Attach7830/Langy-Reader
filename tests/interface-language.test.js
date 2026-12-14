@@ -42,6 +42,22 @@ test('interface language switches independently, retains select values, and neve
   assert.equal(chooser.textContent, 'Retry image');
   assert.equal(chooser.getAttribute('aria-label'), 'Book options for Read · $&');
 });
+test('Spanish settings distinguish clearing the AI and cover caches from saving them', async () => {
+  await loadInterfaceLanguage('es');
+  const es = value => translateUI(value, 'es');
+  const dom = new JSDOM(await readFile(new URL('../index.html', import.meta.url), 'utf8'));
+  const label = selector => es(dom.window.document.querySelector(selector).textContent.trim());
+  assert.equal(label('#language-ai summary'), 'Respuestas guardadas de la IA');
+  assert.equal(label('#language-ai label'), 'Guardar y reutilizar las respuestas de la IA');
+  assert.equal(label('#clear-ai-cache'), 'Borrar las respuestas guardadas de la IA');
+  assert.match(label('#language-ai .field-note'), /se borran las respuestas guardadas/);
+  assert.match(es('Saved AI answers cleared. New requests may use tokens.'), /^Se borraron las respuestas guardadas de la IA\./);
+  assert.equal(label('#clear-cover-cache'), 'Borrar la caché de portadas');
+  assert.match(es('Cached cover images cleared. Covers will load again when needed.'), /^Se borró la caché de portadas\./);
+  assert.equal(es('AI connection · OpenAI'), 'Conexión de IA · OpenAI');
+  dom.window.close();
+});
+
 test('all interface catalogs include the same labels and keep their placeholders', async () => {
   const dom = new JSDOM(await readFile(new URL('../index.html',import.meta.url),'utf8'));
   const values = [...dom.window.document.querySelectorAll('[name="uiLanguage"] option')].map(option => option.value);
