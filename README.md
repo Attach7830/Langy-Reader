@@ -695,6 +695,10 @@ git pull --ff-only origin main &&
 sudo python3 scripts/update-demo.py DEMO_TUNNEL_ID
 ```
 
+For reader-only changes, add `--reader-only` to reuse the installed demo language image. If both isolated images are already installed and the switch stopped, fix the reported problem and use `--resume` to finish with the existing images. This only resumes that deployment. Pulling newer source still requires a reader build for the changes to take effect.
+
+The updater checks available space for the non-root database user before switching containers. It budgets 2 GiB of free space for runtime plus 4 GiB for a reader build and 10 GiB for a fresh language build. Actual build sizes can vary. It never prunes Docker or deletes library files.
+
 The updater builds from the committed source and reuses the demo's local model. It checks the demo volume and connector before switching services. It runs the reader and language services on internal bridges. Only the connector joins the outbound network. It publishes no ports, including the former loopback port 8089. Check the demo at `https://langy.srtw.win/healthz`. Use the updater for future upgrades to keep the isolated network configuration.
 
 Visitors can use the bundled books, limited uploads, generated covers, reading profiles and local language tools. The demo runs one AI generation at a time. A visitor gets up to three AI requests per minute, with eight total across visitors. The same limits apply to actual model calls in a rolling minute, including retries and multi-part summaries. Narration is a preview. External searches, cover URLs, online font catalogues, and personal integrations stay off.
