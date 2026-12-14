@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "EPUB tools": "EPUB 工具",
+  "Edit page text": "编辑本页文字",
+  "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "直接修改已保存的文字。原 PDF 保持不变，也不会重新运行 OCR。",
+  "Discard unsaved EPUB settings and edit this page?": "放弃尚未保存的 EPUB 设置并编辑此页吗？",
+  "You can edit text and adjust chapter spacing after scanning. For an imported book, open EPUB tools from its ⋯ menu.": "扫描后可编辑文字并调整章节间距。对于已导入的书籍，请从封面的 ⋯ 菜单中打开「EPUB 工具」。",
   "Set OCR windows before scanning": "扫描前设置各页的 OCR 区域",
   "OCR window": "OCR 区域",
   "Drag a box around the text. Move it or drag a corner to resize.": "拖动以框选文字。可移动选框或拖动边角调整大小。",

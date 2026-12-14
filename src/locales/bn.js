@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "EPUB tools": "EPUB টুল",
+  "Edit page text": "পৃষ্ঠার লেখা সম্পাদনা করুন",
+  "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "পরিবর্তনগুলো সংরক্ষিত লেখায় প্রয়োগ করা হবে। PDF অপরিবর্তিত থাকবে এবং OCR আবার চলবে না।",
+  "Discard unsaved EPUB settings and edit this page?": "EPUB-এর অসংরক্ষিত সেটিংস বাতিল করে এই পৃষ্ঠাটি সম্পাদনা করবেন?",
+  "You can edit text and adjust chapter spacing after scanning. For an imported book, open EPUB tools from its ⋯ menu.": "স্ক্যান করার পর লেখা সম্পাদনা করতে ও অধ্যায়ের ব্যবধান বদলাতে পারবেন। আগে থেকেই আমদানি করা বইয়ের প্রচ্ছদের ⋯ মেনু থেকে EPUB টুল খুলুন।",
   "Set OCR windows before scanning": "স্ক্যান করার আগে OCR এলাকা নির্ধারণ করুন",
   "OCR window": "OCR এলাকা",
   "Drag a box around the text. Move it or drag a corner to resize.": "লেখার চারদিকে বাক্স আঁকুন। বাক্সটি সরান বা আকার বদলাতে কোণ ধরে টানুন।",
@@ -1646,7 +1651,6 @@ export default {
   "Set book details before choosing files. Keep this window open until the upload finishes. Langy imports the EPUB automatically unless you choose to review it first.": "ফাইল নির্বাচন করার আগে বইয়ের বিবরণ সেট করুন. আপলোড শেষ না হওয়া পর্যন্ত এই উইন্ডোটি খোলা রাখুন। ল্যাঙ্গি ইপ্যাব স্বয়ংক্রিয়ভাবে আমদানি করে যদি আপনি এটি প্রথমে পর্যালোচনা করতে চান না।",
   "Set book languages": "বইয়ের ভাষা বেছে নিন",
   "Set book title": "সেট বইয়ের শিরোনাম",
-  "Set options before adding images. Use Rescan to update an existing page.": "ছবি যোগ করার আগে বিকল্পগুলি সেট করুন। একটি বিদ্যমান পৃষ্ঠা আপডেট করতে Rescan ব্যবহার করুন.",
   "Set series": "সেট সিরিজ",
   "Set start at playhead": "খেলার শুরু",
   "Set title": "সেট শিরোনাম",

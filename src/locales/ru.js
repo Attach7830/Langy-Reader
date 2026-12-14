@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "EPUB tools": "Инструменты EPUB",
+  "Edit page text": "Изменить текст страницы",
+  "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "Изменения применяются к сохранённому тексту. PDF остаётся без изменений, повторное распознавание не запускается.",
+  "Discard unsaved EPUB settings and edit this page?": "Отменить несохранённые настройки EPUB и изменить эту страницу?",
+  "You can edit text and adjust chapter spacing after scanning. For an imported book, open EPUB tools from its ⋯ menu.": "После сканирования можно править текст и отступы между главами. Если книга уже импортирована, откройте «Инструменты EPUB» в меню ⋯ на обложке.",
   "Set OCR windows before scanning": "Задать области распознавания до сканирования",
   "OCR window": "Область распознавания",
   "Drag a box around the text. Move it or drag a corner to resize.": "Обведите текст рамкой. Её можно перемещать и менять размер, потянув за угол.",
@@ -1646,7 +1651,6 @@ export default {
   "Set book details before choosing files. Keep this window open until the upload finishes. Langy imports the EPUB automatically unless you choose to review it first.": "Установите детали книги перед выбором файлов. Держите это окно открытым до окончания загрузки. Langy импортирует EPUB автоматически, если вы не решите сначала его просмотреть.",
   "Set book languages": "Выбрать языки книги",
   "Set book title": "Название книги",
-  "Set options before adding images. Use Rescan to update an existing page.": "Установите параметры перед добавлением изображений. Используйте Rescan для обновления существующей страницы.",
   "Set series": "Серия сериалов",
   "Set start at playhead": "Начало игры Playhead",
   "Set title": "Заголовок",

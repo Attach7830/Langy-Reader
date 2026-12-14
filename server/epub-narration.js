@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { textWords } from '../shared/reading-text.js';
 import { cleanupPatterns, cleanText } from '../shared/text-cleanup.js';
 import { RequestError } from './books.js';
-import { chapterHeadingCandidates } from '../shared/epub-headings.js';
+import { chapterHeadingCandidates, ocrHeadingCandidates } from '../shared/epub-headings.js';
 
 const empty = { start: null, end: null, exclusions: [] };
 const hasLocations = ({ sectionKeys, start, end, exclusions }) => Boolean(sectionKeys || start || end || exclusions.length);
@@ -71,12 +71,16 @@ export function epubNarration(db) {
     return source + ':' + (row?.revision || '') + (options.detectHeadings ? ':headings' : '') + (options.spaceHeadings ? ':space' : '');
   }
 
+  // The simplified EPUB omits blank or manually skipped PDF pages. Its
+  // selections still use the original pdf:N keys, never renumbered indices.
+  const editableSections = (book, all) => book.format === 'pdf' ? all.filter(section => section.narratable) : all;
   function get(book, key) {
-    const sections = chapters(book), row = stored.get(book.id), source = sourceOf(sections);
+    const all = chapters(book), row = stored.get(book.id), source = sourceOf(all);
+    const sections = editableSections(book, all);
     const saved = row ? JSON.parse(row.selection) : empty;
     const outdated = Boolean(row && row.source !== source && hasLocations(saved));
     const { start, end, sectionKeys, exclusions } = outdated ? empty : saved;
-    const included = sectionKeys ?? (row && !outdated ? between(sections, start, end).map((section) => section.key) : null);
+    const included = sectionKeys ?? ((row || book.format === 'pdf') && !outdated ? between(sections, start, end).map((section) => section.key) : null);
     const chosen = included ? new Set(included) : null;
     const current = key === undefined ? sections.find((section) => section.narratable && (!chosen || chosen.has(section.key))) || sections[0]
       : sections.find((section) => section.key === key);
@@ -86,8 +90,8 @@ export function epubNarration(db) {
       if (!content.has(key)) content.set(key, text.get(book.id, key).text);
       return content.get(key);
     };
-    const blocks = structure.get(book.id, current.key);
-    const headings = chapterHeadingCandidates(read(current.key), JSON.parse(blocks.speechBlocks || '[]'), current.title);
+    const headings = book.format === 'pdf' ? ocrHeadingCandidates(read(current.key))
+      : chapterHeadingCandidates(read(current.key), JSON.parse(structure.get(book.id, current.key).speechBlocks || '[]'), current.title);
     // Present saved audiobook boundaries as editable exclusions in their sections.
     const cuts = exclusions.filter((range) => !chosen || chosen.has(range.key));
     if (start?.offset > 0) cuts.push({ key: start.key, from: 0, to: start.offset });
@@ -203,6 +207,22 @@ export function epubNarration(db) {
       return { ...(row?.removeLinks ? { removeLinks: true } : {}), ...(row?.spaceHeadings ? { spaceHeadings: true } : {}) };
     },
     analysisRevision: (book) => stored.get(book.id)?.revision || '',
+    // Manual corrections preserve page IDs. Only carry offsets across when
+    // their own page is unchanged. Otherwise the editor asks for review.
+    reconcilePageEdits(book, before) {
+      const row = stored.get(book.id);
+      if (!row || row.source !== sourceOf(before)) return;
+      const selection = JSON.parse(row.selection);
+      if (!hasLocations(selection)) return;
+      const after = chapters(book);
+      const pages = new Map(after.map(page => [page.key, page]));
+      if (selection.sectionKeys?.some(key => !pages.get(key)?.narratable)) return;
+      const old = new Map(before.map(page => [page.key, page.digest]));
+      for (const point of [selection.start, selection.end, ...selection.exclusions]) {
+        if (point && (!pages.has(point.key) || old.get(point.key) !== pages.get(point.key).digest)) return;
+      }
+      db.prepare('UPDATE epub_narration SET source=? WHERE book=?').run(sourceOf(after), book.id);
+    },
     *outdatedAnalyses() {
       const rows = db.prepare(`SELECT n.book,n.source,n.selection FROM epub_narration n JOIN analyses a ON a.book=n.book
         WHERE a.state='ready' AND a.textVersion=1`).all();
@@ -213,7 +233,7 @@ export function epubNarration(db) {
     save(book, body) {
       const sections = chapters(book), row = stored.get(book.id), source = sourceOf(sections);
       if (body?.revision !== revision(source, row)) throw new RequestError(409, 'This EPUB or its audiobook settings changed. Reopen the editor.');
-      const selection = normalize(book, sections, body);
+      const selection = normalize(book, editableSections(book, sections), body);
       if (!plan(book, sections, selection).size) throw new RequestError(422, 'Keep some readable text for audio and analysis.');
       const value = JSON.stringify(selection);
       if (row?.source !== source || row.selection !== value) {
@@ -228,7 +248,7 @@ export function epubNarration(db) {
       return get(book);
     },
     forBook(book, sections, { reportOutdated = false } = {}) {
-      const row = book.format === 'epub' && stored.get(book.id);
+      const row = stored.get(book.id);
       if (!row) return null;
       const { spaceHeadings, ...selection } = JSON.parse(row.selection);
       const hasOffsets = hasLocations(selection);

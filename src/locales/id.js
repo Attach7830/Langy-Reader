@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "EPUB tools": "Alat EPUB",
+  "Edit page text": "Edit teks halaman",
+  "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "Perubahan diterapkan pada teks tersimpan. PDF tetap utuh dan OCR tidak dijalankan ulang.",
+  "Discard unsaved EPUB settings and edit this page?": "Buang pengaturan EPUB yang belum disimpan dan edit halaman ini?",
+  "You can edit text and adjust chapter spacing after scanning. For an imported book, open EPUB tools from its ⋯ menu.": "Anda dapat mengedit teks dan mengatur jarak bab setelah pemindaian. Untuk buku yang sudah diimpor, buka Alat EPUB dari menu ⋯ di sampulnya.",
   "Set OCR windows before scanning": "Atur area OCR sebelum memindai",
   "OCR window": "Area OCR",
   "Drag a box around the text. Move it or drag a corner to resize.": "Seret untuk membingkai teks. Pindahkan bingkai atau seret sudutnya untuk mengubah ukuran.",
@@ -1646,7 +1651,6 @@ export default {
   "Set book details before choosing files. Keep this window open until the upload finishes. Langy imports the EPUB automatically unless you choose to review it first.": "Atur rincian buku sebelum memilih berkas. Biarkan jendela ini terbuka sampai upload selesai. Langy mengimpor EPUB secara otomatis kecuali Anda memilih untuk memeriksanya terlebih dahulu.",
   "Set book languages": "Atur bahasa buku",
   "Set book title": "Atur judul buku",
-  "Set options before adding images. Use Rescan to update an existing page.": "Atur opsi sebelum menambahkan gambar. Gunakan Rescan untuk memutakhirkan halaman yang telah ada.",
   "Set series": "Atur seri",
   "Set start at playhead": "Set awal di playhead",
   "Set title": "Atur judul",

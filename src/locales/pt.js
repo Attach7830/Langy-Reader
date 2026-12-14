@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "EPUB tools": "Ferramentas de EPUB",
+  "Edit page text": "Editar texto da página",
+  "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "As alterações usam o texto salvo. O PDF fica intacto e o OCR não é executado novamente.",
+  "Discard unsaved EPUB settings and edit this page?": "Descartar as configurações do EPUB não salvas e editar esta página?",
+  "You can edit text and adjust chapter spacing after scanning. For an imported book, open EPUB tools from its ⋯ menu.": "Após a digitalização, você pode editar o texto e ajustar o espaçamento dos capítulos. Se já importou o livro, abra Ferramentas de EPUB no menu ⋯ da capa.",
   "Set OCR windows before scanning": "Definir áreas de OCR antes de digitalizar",
   "OCR window": "Área de OCR",
   "Drag a box around the text. Move it or drag a corner to resize.": "Trace um retângulo em volta do texto. Mova-o ou arraste um canto para ajustar o tamanho.",

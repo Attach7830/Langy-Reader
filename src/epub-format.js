@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { pdfEpub } from '../shared/pdf-epub.js';
 import { accountHeaders } from './auth.js';
 import { removeBookLinks } from './book-links.js';
 import { spaceChapterHeadings } from './epub-outline.js';
@@ -90,9 +91,14 @@ export async function formatEpub(bytes, { removeLinks, spaceHeadings, titles }, 
 }
 
 export async function downloadFormattedEpub(book, options, signal) {
-  const response = await fetch('/api/books/'+encodeURIComponent(book.id)+'/file',{ signal, headers:accountHeaders() });
+  const pdf = book.format === 'pdf';
+  const response = await fetch('/api/books/'+encodeURIComponent(book.id)+(pdf ? '/epub-text' : '/file'),{ signal, headers:accountHeaders() });
   if (!response.ok) throw new Error('Could not load the original EPUB.');
-  const bytes = await formatEpub(await response.arrayBuffer(),options,signal);
+  // PDF pages are already plain text. Build directly from the saved edition
+  // so unsaved spacing choices also work without fetching the original PDF.
+  const bytes = pdf
+    ? await pdfEpub(book, { ...await response.json(), spaceHeadings: options.spaceHeadings })
+    : await formatEpub(await response.arrayBuffer(),options,signal);
   signal.throwIfAborted();
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([bytes],{type:'application/epub+zip'}));

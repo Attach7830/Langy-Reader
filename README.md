@@ -568,6 +568,16 @@ Choose **⋯ → PDF tools** on a PDF’s cover. To search all editable PDFs by 
 
 **Scan** controls OCR mode and languages. **Layout** controls rotation, page splitting, page numbers and heading spacing. **Cleanup** opens manual text review or AI cleanup. You can switch tabs without losing the current scan settings.
 
+### Edit an EPUB after OCR
+
+Once the text is indexed, open **⋯ → EPUB tools** on the book cover. This works for previously scanned PDFs, reviewed PDF text and EPUBs imported from images. Langy uses the saved text, so you can leave the OCR service offline. There is no need to reimport a book.
+
+For a PDF, choose a page under **Section to edit**. **Edit page text** opens that source page in the review editor. Save your corrections there to update the simplified EPUB, vocabulary and future narration. The PDF stays intact. Blank and skipped pages keep their original page numbers and are omitted from the EPUB.
+
+For heading spacing, check **Add space after detected chapter headings in the EPUB** and choose **Save selection**. **Download formatted EPUB** also lets you try the current formatting before saving. Audio selections, cleanup filters and passage exclusions affect narration and analysis only. They leave the printed text in the EPUB.
+
+### Adjust the PDF layout
+
 For a PDF with selectable text, choose **Scan → Rebuild EPUB from PDF text** or **OCR mode → Use existing PDF text**. Adjust **Layout** and choose **Rebuild EPUB**. This mode reads the existing text positions locally. It skips recognition and leaves the PDF file unchanged. It is preselected for books Langy already knows have OCR. For mixed scans, choose **Only scan pages without text** to recognize missing pages as part of the update.
 
 Use **Two-page spreads** to set the divider, reading order and single-page exceptions. Each side becomes a separate block of EPUB text. The source page number stays the same for bookmarks and text review. **Exclude printed page numbers** filters isolated margin numbers. Changes apply to the simplified reader, downloaded EPUB, analysis and future narration. Manually edited pages keep their reviewed text. Existing OCR mistakes can be corrected in text review. Rebuilding saves the formatted text for future use and leaves the previous version available if extraction fails.

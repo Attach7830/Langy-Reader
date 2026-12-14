@@ -1716,8 +1716,9 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
   </template>
   <dialog class="modal epub-narration-dialog" id="epub-narration-dialog" aria-labelledby="epub-narration-title">
     <form id="epub-narration-form">
-      <header class="modal-header"><h2 id="epub-narration-title">Choose audiobook text</h2><button class="icon-button" type="button" data-close aria-label="Close audiobook text editor">×</button></header>
+      <header class="modal-header"><h2 id="epub-narration-title">EPUB tools</h2><button class="icon-button" type="button" data-close aria-label="Close audiobook text editor">×</button></header>
       <div class="modal-body form-stack">
+        <p class="field-note" id="epub-edition-note" hidden>Changes use the saved text. The PDF stays intact and OCR won’t run again.</p>
         <p class="field-note">Audio, word count and vocabulary analysis use the sections and text you choose here.</p>
         <p id="epub-narration-note" class="field-note" hidden></p>
         <label class="field">Sections to include<select name="included" multiple size="6" aria-describedby="epub-narration-choose-help"></select></label>
@@ -1735,6 +1736,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         </div>
         <div id="epub-narration-section-tools" class="form-stack" hidden>
           <label class="field">Section to edit<select name="section"></select></label>
+          <button class="button secondary small" type="button" id="epub-edit-page" hidden>Edit page text</button>
           <div id="epub-heading-preview" hidden>
             <p class="field-note" id="epub-audio-heading-note">Detected headings add chapter markers and pauses when you next generate audio for the selected sections.</p>
             <details open>
@@ -2001,7 +2003,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       </label>
       <p class="field-note">Detect titles repeated near the top of at least three pages. Keep each header in a separate EPUB paragraph with space below, or remove it from extracted text.</p>
     </div>
-    <p class="field-note" data-layout-images-note hidden>Set options before adding images. Use Rescan to update an existing page.</p>
+    <p class="field-note" data-layout-images-note hidden>You can edit text and adjust chapter spacing after scanning. For an imported book, open EPUB tools from its ⋯ menu.</p>
   </template>
   <dialog class="modal" id="pdf-picker" aria-labelledby="pdf-picker-title">
     <header class="modal-header">
@@ -2036,6 +2038,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
             </select>
           </label>
           <div id="ocr-reuse-note" hidden>
+            <button type="button" id="ocr-epub-tools" class="button secondary small" hidden>EPUB tools</button>
             <strong>EPUB reflow</strong>
             <p class="field-note">Rebuild the EPUB from selectable text without running OCR or changing the PDF. Reviewed pages keep your edits. Image-only pages need OCR.</p>
           </div>

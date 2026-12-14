@@ -408,7 +408,8 @@ app.get('/api/books/:id/ocr', async (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
   let languages = [], error;
   if (!demo && book.format === 'pdf') { try { languages = await ocr.languages(); } catch (failure) { error = failure.message; } }
-  res.json({ available: !demo && book.format === 'pdf', job: ocr.status(book), revision: book.contentRevision, languages, error, provider: ocr.settings().provider });
+  res.json({ available: !demo && book.format === 'pdf', job: ocr.status(book), revision: book.contentRevision,
+    epubRevision: learning.epubRevision(book), languages, error, provider: ocr.settings().provider });
 });
 if (!demo) {
   app.get('/api/books/:id/text-errors', (req, res) => {
@@ -422,18 +423,26 @@ if (!demo) {
     res.sendStatus(204);
   });
   app.get('/api/books/:id/epub-text', (req, res) => res.json(learning.epubText(library.getBook(req.params.id, req.visitor))));
-  const editableEpub = (req) => {
+  const editableEpub = (req, { allowTextEdition = false } = {}) => {
     const book = library.getBook(req.params.id, req.visitor);
     if (book.canEdit === false) throw new RequestError(403, 'Only the book owner can edit its audiobook text or timing.');
+    // PDF editions share the saved chapter index. Audio timing still uses
+    // the PDF-specific endpoints and must never treat a PDF as an EPUB file.
+    if (allowTextEdition && book.format === 'pdf') {
+      // Completed scans can open the editor while their first index is
+      // finishing. The normal editor poll waits for ready text before saving.
+      if (!book.ocrComplete && !learning.epubRevision(book)) throw new RequestError(409, 'The simplified EPUB needs indexed OCR or revised PDF text.');
+      return book;
+    }
     if (book.format !== 'epub') throw new RequestError(422, 'Choose an EPUB book.');
     return book;
   };
   app.get('/api/books/:id/epub-narration', async (req, res) => {
-    const book = editableEpub(req);
+    const book = editableEpub(req, { allowTextEdition: true });
     await learning.refreshEpubTitles(book);
     res.json(learning.epubAudioText(book, req.query.key));
   });
-  app.put('/api/books/:id/epub-narration', (req, res) => res.json(learning.saveEpubAudioText(editableEpub(req), req.body)));
+  app.put('/api/books/:id/epub-narration', (req, res) => res.json(learning.saveEpubAudioText(editableEpub(req, { allowTextEdition: true }), req.body)));
   app.get('/api/books/:id/epub-timing', (req, res) => {
     const book = editableEpub(req);
     const result = learning.epubTiming.list(book);
@@ -450,7 +459,7 @@ if (!demo) {
   };
   app.get('/api/books/:id/pdf-review', (req, res) => {
     const book = editablePDF(req), review = learning.pdfReview(book, Number(req.query.page ?? 1));
-    if (review.state === 'ready' && req.query.fromReader !== '1' && review.page.number === 1) {
+    if (review.state === 'ready' && req.query.fromReader !== '1' && (review.page.number === 1 || req.query.includeCleanup === '1')) {
       const job = pdfCleanup.get(book, true);
       if (job && job.revision !== review.revision) pdfCleanup.forget(book.id, job.id);
       else review.cleanup = job;

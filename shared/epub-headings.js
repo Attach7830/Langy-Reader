@@ -48,6 +48,34 @@ export function chapterHeadingCandidates(text, blocks, sectionTitle) {
   return candidates;
 }
 
+// A PDF text edition has line breaks instead of XHTML blocks. Keep its
+// original offsets for exclusions, audio markers and the PDF page map.
+export function ocrHeadingCandidates(text, headings = []) {
+  const lines = [];
+  const explicit = new Set(headings);
+  let paragraph = 0;
+  for (const match of text.matchAll(/[^\r\n]+/gu)) {
+    const line = match[0].trim();
+    if (!line) continue;
+    const from = match.index + match[0].indexOf(line);
+    if (explicit.size && lines.length && /\n\s*\n/u.test(text.slice(lines.at(-1).to, from))) paragraph++;
+    lines.push({ from, to: from + line.length, kind: explicit.has(paragraph) ? 'heading' : 'paragraph' });
+  }
+  return chapterHeadingCandidates(text, lines);
+}
+
+export function ocrHeadingBlocks(text, headings) {
+  let start = 0;
+  const blocks = [];
+  for (const { from, to } of headings) {
+    if (from > start) blocks.push({ from: start, to: from, kind: 'paragraph' });
+    blocks.push({ from, to, kind: 'heading' });
+    start = to;
+  }
+  if (start < text.length) blocks.push({ from: start, to: text.length, kind: 'paragraph' });
+  return blocks;
+}
+
 // A single space separates indexed blocks. Use one code unit for a line
 // break in the selectable text so exclusions retain their original offsets.
 export function markHeadingBreaks(text, headings) {

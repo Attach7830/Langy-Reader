@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "EPUB tools": "EPUB टूल",
+  "Edit page text": "पेज का टेक्स्ट संपादित करें",
+  "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "बदलाव सहेजे गए टेक्स्ट पर लागू होंगे। PDF में कोई बदलाव नहीं होगा और OCR दोबारा नहीं चलेगा।",
+  "Discard unsaved EPUB settings and edit this page?": "EPUB की बिना सहेजी गई सेटिंग हटाकर इस पेज को संपादित करें?",
+  "You can edit text and adjust chapter spacing after scanning. For an imported book, open EPUB tools from its ⋯ menu.": "स्कैन के बाद आप टेक्स्ट संपादित कर सकते हैं और अध्यायों के बीच का अंतर बदल सकते हैं। आयात की गई किताब के कवर पर ⋯ मेन्यू से EPUB टूल खोलें।",
   "Set OCR windows before scanning": "स्कैन करने से पहले OCR क्षेत्र तय करें",
   "OCR window": "OCR क्षेत्र",
   "Drag a box around the text. Move it or drag a corner to resize.": "टेक्स्ट के चारों ओर बॉक्स खींचें। उसे खिसकाएँ या आकार बदलने के लिए कोना खींचें।",
@@ -1646,7 +1651,6 @@ export default {
   "Set book details before choosing files. Keep this window open until the upload finishes. Langy imports the EPUB automatically unless you choose to review it first.": "फ़ाइलों को चुनने से पहले बुक विवरण सेट करें। अपलोड खत्म होने तक इस विंडो को खुला रखें। Langy स्वचालित रूप से EPUB आयात करता है जब तक कि आप इसे पहले समीक्षा करने का विकल्प नहीं चुनते हैं।",
   "Set book languages": "किताब की भाषाएँ चुनें",
   "Set book title": "पुस्तक का शीर्षक सेट",
-  "Set options before adding images. Use Rescan to update an existing page.": "छवियों को जोड़ने से पहले विकल्प सेट करें। एक मौजूदा पृष्ठ को अद्यतन करने के लिए Rescan का उपयोग करें।",
   "Set series": "सेट श्रृंखला",
   "Set start at playhead": "खेल के सिर पर सेट प्रारंभ",
   "Set title": "सेट शीर्षक",

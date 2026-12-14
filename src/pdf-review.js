@@ -133,7 +133,8 @@ export function reviewPdfText({ saved }) {
     clearTimeout(poll); session.loading = true; queue.hidden = true; controls(); message('#pdf-review-error');
     message('#pdf-review-status', 'Loading extracted PDF text…');
     try {
-      const data = await api(`/api/books/${encodeURIComponent(session.book.id)}/pdf-review?page=${page}`, { signal: session.controller.signal });
+      const initial = session.revision === undefined && page !== 1 ? '&includeCleanup=1' : '';
+      const data = await api(`/api/books/${encodeURIComponent(session.book.id)}/pdf-review?page=${page}${initial}`, { signal: session.controller.signal });
       if (editor !== session) return;
       if (data.state === 'error') throw new Error(data.error);
       if (data.state !== 'ready') { poll = setTimeout(() => void load(page), 1200); return; }
@@ -302,13 +303,13 @@ export function reviewPdfText({ saved }) {
     selectionBoxes.set([], { reset: true });
     preview.replaceChildren();
   });
-  return { open(book, { ai = false } = {}) {
+  return { open(book, { ai = false, page = 1 } = {}) {
     if (dialog.open) return;
     editor = { book, controller: new AbortController(), edits: new Map(), boxes: new Map() };
     cleanup.reset(); history.reset();
     form.reset(); patterns.set(); patternPreview.open = false; patternPreview.hidden = true; controls(); message('#pdf-review-error'); message('#pdf-review-preview-status');
     $('#pdf-review-total').textContent = '';
     $('#pdf-ai').open = ai;
-    dialog.showModal(); void load(1);
+    dialog.showModal(); void load(page);
   } };
 }

@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "EPUB tools": "EPUB ٹولز",
+  "Edit page text": "صفحے کا متن تبدیل کریں",
+  "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "تبدیلیاں محفوظ شدہ متن پر لاگو ہوں گی۔ PDF برقرار رہے گی اور OCR دوبارہ نہیں چلے گا۔",
+  "Discard unsaved EPUB settings and edit this page?": "EPUB کی غیر محفوظ شدہ ترتیبات چھوڑ کر اس صفحے کا متن تبدیل کریں؟",
+  "You can edit text and adjust chapter spacing after scanning. For an imported book, open EPUB tools from its ⋯ menu.": "اسکین کے بعد آپ متن میں ترمیم اور ابواب کی درمیانی جگہ تبدیل کر سکتے ہیں۔ پہلے سے درآمد شدہ کتاب کے سرورق پر ⋯ مینو سے EPUB ٹولز کھولیں۔",
   "Set OCR windows before scanning": "اسکین سے پہلے OCR کے حصے مقرر کریں",
   "OCR window": "OCR کا حصہ",
   "Drag a box around the text. Move it or drag a corner to resize.": "متن کے گرد خانہ کھینچیں۔ اسے منتقل کریں یا سائز بدلنے کے لیے کونا کھینچیں۔",
@@ -1646,7 +1651,6 @@ export default {
   "Set book details before choosing files. Keep this window open until the upload finishes. Langy imports the EPUB automatically unless you choose to review it first.": "فائلوں کو منتخب کرنے سے پہلے کتاب کی تفصیلات مرتب کریں۔ اپ لوڈ ختم ہونے تک اس ونڈو کو کھلا رکھیں۔ لینگی خود بخود EPUB درآمد کرتا ہے جب تک کہ آپ اسے پہلے جائزہ لینے کا انتخاب نہ کریں۔",
   "Set book languages": "کتاب کی زبانیں منتخب کریں",
   "Set book title": "کتاب کا عنوان سیٹ",
-  "Set options before adding images. Use Rescan to update an existing page.": "تصاویر شامل کرنے سے پہلے اختیارات مرتب کریں۔ موجودہ صفحے کو اپ ڈیٹ کرنے کے لئے Rescan کا استعمال کریں.",
   "Set series": "سیٹ سیریز",
   "Set start at playhead": "کھیل کے سر پر شروع کریں",
   "Set title": "سیٹ عنوان",
