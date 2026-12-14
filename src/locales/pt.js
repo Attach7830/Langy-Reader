@@ -1,5 +1,17 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "View preview": "Ver prévia",
+  "Final review on January 1": "Resumo final em 1º de janeiro",
+  "Longest streak (days)": "Maior sequência (dias)",
+  "Keep current": "Manter atual",
+  "Add patterns": "Adicionar padrões",
+  "Replace patterns": "Substituir padrões",
+  "Clear patterns": "Limpar padrões",
+  "Skipped": "Ignorados",
+  "Each book keeps its selected sections and excluded passages.": "As seções selecionadas e os trechos excluídos de cada livro serão mantidos.",
+  "Replacement removes the last generated recording only after the new one is ready. Uploaded audio stays.": "A última gravação gerada só será removida quando a nova estiver pronta. O áudio enviado será mantido.",
+  "Only EPUBs and saved OCR editions are included.": "Somente EPUBs e edições salvas após o OCR serão incluídos.",
+  "Books in L1 folders and books already in this language are skipped.": "Livros em pastas de L1 e livros que já estão nesse idioma serão ignorados.",
   "Format": "Formato",
   "Patterns": "Padrões",
   "Search sections": "Buscar seções",

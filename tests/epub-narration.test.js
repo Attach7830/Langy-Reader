@@ -292,6 +292,7 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   assert.deepEqual(learning.chapters(book).chapters, []);
   const editor = learning.epubAudioText(book, 'epub:4');
   assert.equal(editor.outdated, true);
+  assert.throws(() => learning.applyEpubSettings(book, { spaceHeadings: true }), { status: 409 });
   learning.saveEpubAudioText(book, { revision: editor.revision, sectionKeys: ['epub:4'], exclusions: [] });
   assert.deepEqual((await analyzed()).counts, { words: 0, characters: 4 });
   assert.deepEqual(analyzedText, [updatedPages[4]]);
@@ -327,4 +328,33 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   assert.deepEqual(aligned[0].words, ['Read', 'books', '12', 'this', 'year', '9']);
   const hidden = learning.unit(book, 'epub:0', ordinary.id).audio.timings.filter((word) => word.start === null);
   assert.deepEqual(hidden.map((word) => word.from), [citation.indexOf('12')]);
+
+  // A replacement re-synthesizes the chosen text. Previously generated audio
+  // is still playable while waiting, and older history is left alone.
+  spoken.length = 0;
+  learning.scheduleBulkAudiobook(book, true);
+  assert.ok(learning.audioFile(book, ordinary.id));
+  const replacement = await until(() => learning.narration(book).scheduled?.recording);
+  assert.notEqual(replacement, ordinary.id);
+  await ready(replacement);
+  assert.deepEqual(spoken, ['Read books [12] this year[9].']);
+  assert.throws(() => learning.audioFile(book, ordinary.id), { status: 404 });
+  assert.ok(learning.audioFile(book, restoredAudio.id));
+
+  const cuts = [{ key: 'epub:0', from: 0, to: 4 }];
+  learning.saveEpubAudioText(book, { ...outside, exclusions: cuts, revision: learning.epubAudioText(book).revision });
+  learning.applyEpubSettings(book, { spaceHeadings: true, addPatterns: ['[number]'], detectHeadings: true, symbols: true });
+  const revised = learning.epubAudioText(book).selection;
+  assert.deepEqual(revised.exclusions.map(({ key, from, to }) => ({ key, from, to })), cuts);
+  assert.deepEqual(revised.sectionKeys, ['epub:0']);
+  assert.deepEqual(revised.patterns, ['outside(number)', '[number]']);
+  assert.deepEqual(revised.cleanup, ['symbols']);
+  assert.ok(revised.spaceHeadings && revised.detectHeadings);
+  assert.throws(() => learning.applyEpubSettings(book, { sectionKeys: ['epub:2'] }), { status: 422 });
+  learning.applyEpubSettings(book, { patterns: [], symbols: false });
+  const cleared = learning.epubAudioText(book).selection;
+  assert.equal(cleared.patterns, undefined);
+  assert.equal(cleared.cleanup, undefined);
+  assert.equal(cleared.spaceHeadings, true);
+  await analyzed();
 });

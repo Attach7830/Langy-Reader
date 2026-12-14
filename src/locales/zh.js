@@ -1,5 +1,17 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "View preview": "查看预览",
+  "Final review on January 1": "1 月 1 日生成全年回顾",
+  "Longest streak (days)": "最长连续阅读天数",
+  "Keep current": "保持原设置",
+  "Add patterns": "添加模式",
+  "Replace patterns": "替换模式",
+  "Clear patterns": "清空模式",
+  "Skipped": "已跳过",
+  "Each book keeps its selected sections and excluded passages.": "每本书保留已选章节和排除的段落。",
+  "Replacement removes the last generated recording only after the new one is ready. Uploaded audio stays.": "新录音准备好之后才会删除上一次生成的录音。已上传的音频将保留。",
+  "Only EPUBs and saved OCR editions are included.": "仅包括 EPUB 和已保存的 OCR 版本。",
+  "Books in L1 folders and books already in this language are skipped.": "跳过母语文件夹中的书籍和已使用该语言的书籍。",
   "Format": "排版",
   "Patterns": "匹配规则",
   "Search sections": "搜索章节",

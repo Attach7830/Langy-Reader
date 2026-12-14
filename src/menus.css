@@ -140,10 +140,10 @@
 .shortcut-key:hover { border-color: var(--focus); }
 
 /* Keep the book and its file details visible while browsing the tabs. */
-:is(#learning-dialog, #ocr-dialog, #book-actions-dialog, #review-dialog) .modal-header {
+:is(#learning-dialog, #ocr-dialog, #book-actions-dialog) .modal-header {
   padding: 12px var(--inset); gap: 12px; align-items: center;
 }
-:is(#learning-dialog, #ocr-dialog, #book-actions-dialog, #review-dialog) .modal-header h2 {
+:is(#learning-dialog, #ocr-dialog, #book-actions-dialog) .modal-header h2 {
   font: 600 18px/1.28 "DM Sans", sans-serif; overflow-wrap: anywhere; margin: 0; letter-spacing: -.02em;
 }
 #learning-cover { flex: 0 0 39px; width: 39px; }
@@ -151,7 +151,7 @@
 #learning-cover .book-cover > span { display: none; }
 .learning-heading { flex: 1; min-width: 0; }
 #learning-file-size { font-size: 12px; margin-top: 4px; }
-#learning-dialog .modal-body, #book-actions-dialog .modal-body, #review-dialog .modal-body {
+#learning-dialog .modal-body, #book-actions-dialog .modal-body {
   padding: 15px var(--inset); font-size: 14px; line-height: 1.5; gap: 10px;
 }
 #learning-dialog .dialog-tabs:has([data-tab=translations]:not([hidden])) { display: flex; }
@@ -241,7 +241,6 @@
 :root[dir="rtl"] :is(.book-title, .book-meta, #reading-title, #learning-title, [data-user-content]) { unicode-bidi: plaintext; }
 :root[dir="rtl"] :is(.settings-page, #learning-dialog) :is(.field, .field-note, summary, .book-tool-list .button) { text-align: start; }
 :root[dir="rtl"] :is(.settings-page, #learning-dialog) :is(.button, .tabs button, .dialog-tabs button) { line-height: 1.55; }
-#review-dialog .button-row:has(> [hidden] + [hidden]) { display: none; }
 @media (max-width: 810px) {
   .appearance-sample { grid-template-columns: 1fr; gap: 12px; }
   .appearance-fields { grid-template-columns: repeat(6,minmax(0,1fr)); }

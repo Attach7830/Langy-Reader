@@ -137,9 +137,9 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       const original = snapshot.books.find(book => book.id === id);
       if (original) void showLearning(original, { tab: 'translations' });
     },
-    setSentences(id, job) {
+    setSentences(id, job, sentenceTranslations) {
       const book = snapshot.books.find(book => book.id === id);
-      if (book) book.sentenceTranslation = job;
+      if (book) Object.assign(book, { sentenceTranslation: job, sentenceTranslations });
     },
   });
   const difficulty = difficultyPreview();
@@ -174,11 +174,13 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const chapterLists = new Map();
   const chapterKey = book => JSON.stringify([book.id, preferences().nativeLanguage, book.language, book.languages, book.contentRevision, book.pdfLayoutRevision]);
   let snapshot = { categories: [], books: [], maxUpload: 120 * 1024 ** 2, demo: false };
-  const selection = librarySelection({ render, refresh, safeMode });
   const editableTiming = (book) => !safeMode && !snapshot.demo && ['pdf', 'epub'].includes(book?.format) && book.canEdit !== false;
   const editablePdf = (book) => book?.format === 'pdf' && editableTiming(book);
   const editableEpub = (book) => !snapshot.offline && editableTiming(book)
     && (book.format === 'epub' || book.ocrComplete || Boolean(book.epubRevision));
+  const selection = librarySelection({ render, refresh, safeMode, editableEpub,
+    nativeLanguage: () => preferences().nativeLanguage,
+    revised: book => chapterLists.delete(chapterKey(book)) });
   function openEpubTools(book) {
     if (!editableEpub(book)) return;
     const fromAudio = learningDialog.open;

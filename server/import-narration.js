@@ -29,11 +29,15 @@ export function scheduledNarrationWait(row, configured, now) {
   return 'Ready to enter the audiobook queue.';
 }
 
-export function importNarration({ db, library, configuration, queue, scheduler, demo = false, now = Date.now }) {
+export function importNarration({ db, library, configuration, queue, scheduler, removeRecording, demo = false, now = Date.now }) {
   db.exec(`CREATE TABLE IF NOT EXISTS import_narration (
     book TEXT PRIMARY KEY REFERENCES analyses(book) ON DELETE CASCADE,
     due INTEGER NOT NULL, minutes INTEGER NOT NULL, state TEXT NOT NULL, recording TEXT, error TEXT
   ) STRICT;`);
+  const columns = db.prepare('PRAGMA table_info(import_narration)').all();
+  for (const name of ['mode', 'replaces']) {
+    if (!columns.some(column => column.name === name)) db.exec(`ALTER TABLE import_narration ADD COLUMN ${name} TEXT`);
+  }
   const key = book => 'scheduled-narration:' + book;
   if (scheduler && !demo) {
     for (const row of db.prepare("SELECT book,due FROM import_narration WHERE state='waiting'").all()) {
@@ -49,6 +53,29 @@ export function importNarration({ db, library, configuration, queue, scheduler, 
   }
   return {
     status,
+    scheduleBulk(book, replace) {
+      if (demo) throw new RequestError(403, 'Scheduled audiobook generation is available on self-hosted installations.');
+      if (!configuration().baseUrl) throw new RequestError(422, 'Connect a Kokoro server in Settings → Narration.');
+      if (db.prepare("SELECT 1 FROM book_audio WHERE book=? AND kind='generated' AND state IN ('queued','assembling')").get(book.id) ||
+          db.prepare("SELECT 1 FROM import_narration WHERE book=? AND mode IS NOT NULL AND state='waiting'").get(book.id))
+        throw new RequestError(409, 'Book audio is already queued.');
+      // Capture the exact version the user agreed to replace. A later upload
+      // or a different recording made while waiting can never be removed.
+      const old = replace && db.prepare(`SELECT id FROM book_audio WHERE book=? AND kind='generated'
+        AND state='ready' ORDER BY created DESC,rowid DESC LIMIT 1`).get(book.id);
+      const due = now();
+      db.prepare(`INSERT INTO import_narration(book,due,minutes,state,mode,replaces) VALUES(?,?,0,'waiting',?,?)
+        ON CONFLICT(book) DO UPDATE SET due=excluded.due,minutes=0,state='waiting',mode=excluded.mode,
+          replaces=excluded.replaces,recording=NULL,error=NULL`).run(book.id, due, replace ? 'replace' : 'generate', old?.id ?? null);
+      scheduler?.defer(key(book.id), due);
+    },
+    async completed(book, id) {
+      const row = db.prepare(`SELECT p.replaces FROM import_narration p
+        JOIN book_audio fresh ON fresh.id=p.recording AND fresh.book=p.book AND fresh.state='ready' AND fresh.kind='generated'
+        JOIN book_audio old ON old.id=p.replaces AND old.book=p.book AND old.state='ready' AND old.kind='generated'
+        WHERE p.book=? AND p.recording=? AND p.mode='replace' AND p.replaces!=p.recording`).get(book.id, id);
+      if (row) await removeRecording(book, row.replaces);
+    },
     schedule(book, body) {
       const options = importNarrationOptions(body);
       if (!options) return null;
@@ -73,13 +100,13 @@ export function importNarration({ db, library, configuration, queue, scheduler, 
   };
   function admit() {
     let slots = Math.max(0, generationLimit - db.prepare(generationCount).get().count);
-    const due = db.prepare("SELECT p.book,a.owner FROM import_narration p JOIN analyses a ON a.book=p.book WHERE p.state='waiting' AND p.due<=? AND a.state='ready' ORDER BY p.due,p.book").all(now());
+    const due = db.prepare("SELECT p.book,a.owner,p.mode FROM import_narration p JOIN analyses a ON a.book=p.book WHERE p.state='waiting' AND p.due<=? AND a.state='ready' ORDER BY p.due,p.rowid").all(now());
     if (scheduler && slots && due.length > 1) {
       const positions = new Map(scheduler.snapshot().queued.map(job => [job.id, job.position]));
       due.sort((a,b) => positions.get(key(a.book)) - positions.get(key(b.book)));
     }
     for (const row of due) {
-      if (db.prepare('SELECT id FROM book_audio WHERE book=? LIMIT 1').get(row.book) || db.prepare('SELECT id FROM recordings WHERE book=? LIMIT 1').get(row.book)) {
+      if (!row.mode && (db.prepare('SELECT id FROM book_audio WHERE book=? LIMIT 1').get(row.book) || db.prepare('SELECT id FROM recordings WHERE book=? LIMIT 1').get(row.book))) {
         db.prepare("UPDATE import_narration SET state='skipped' WHERE book=?").run(row.book);
         scheduler?.resolveDeferred(key(row.book)); continue;
       }
@@ -87,13 +114,15 @@ export function importNarration({ db, library, configuration, queue, scheduler, 
       let recording;
       try {
         const book = library.getBook(row.book, { id: row.owner });
-        recording = queue(book);
-        db.prepare("UPDATE import_narration SET state='queued',recording=? WHERE book=?").run(recording.id, row.book); slots--;
+        recording = queue(book, row.mode === 'replace');
+        const cached = recording.state === 'ready';
+        db.prepare('UPDATE import_narration SET state=?,recording=? WHERE book=?').run(cached ? 'skipped' : 'queued', recording.id, row.book);
+        if (!cached) slots--;
       } catch (error) {
         db.prepare("UPDATE import_narration SET state='error',error=? WHERE book=?")
           .run(error instanceof RequestError ? error.message : 'Automatic narration failed. Retry from the book’s audio tools.', row.book);
       }
-      scheduler?.resolveDeferred(key(row.book), recording && 'narration:' + recording.id);
+      scheduler?.resolveDeferred(key(row.book), recording && recording.state !== 'ready' ? 'narration:' + recording.id : undefined);
     }
   }
 }

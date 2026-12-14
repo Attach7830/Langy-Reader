@@ -93,6 +93,37 @@ test('failed scheduling needs a manual retry and demos cannot schedule jobs', (t
   assert.throws(() => demo.scheduler.schedule(demoBook, { autoAudiobook: true }), { status: 403 });
 });
 
+test('batch replacement waits for analysis across restarts and removes only the previous generated recording on success', async t => {
+  const removed = [], f = fixture(t, {
+    removeRecording: (book, id) => removed.push([book.id,id]),
+    queue(book, replace) {
+      assert.equal(replace, true);
+      return { id: 'new-' + book.id, state: 'queued' };
+    },
+  });
+  const book = f.add('one', 'queued');
+  f.db.exec(`ALTER TABLE book_audio ADD COLUMN kind TEXT;
+    ALTER TABLE book_audio ADD COLUMN created INTEGER;
+    INSERT INTO book_audio VALUES ('older','one','ready','generated',1), ('last','one','ready','generated',2),
+      ('user','one','ready','uploaded',3);`);
+  f.scheduler.scheduleBulk(book, true);
+  assert.throws(() => f.scheduler.scheduleBulk(book, false), { status: 409 });
+  f.scheduler.pump();
+  assert.equal(f.scheduler.status(book).state, 'waiting');
+  f.restart();
+  f.db.exec("UPDATE analyses SET state='ready'");
+  f.scheduler.pump();
+  assert.equal(f.scheduler.status(book).recording, 'new-one');
+  f.db.exec("INSERT INTO book_audio VALUES ('new-one','one','error','generated',4)");
+  await f.scheduler.completed(book, 'new-one');
+  assert.deepEqual(removed, []);
+  f.db.exec("UPDATE book_audio SET state='ready' WHERE id='new-one'");
+  await f.scheduler.completed(book, 'user');
+  assert.deepEqual(removed, []);
+  await f.scheduler.completed(book, 'new-one');
+  assert.deepEqual(removed, [['one','last']]);
+});
+
 test('scheduled books retain manual order through restart, slot admission and generation', async t => {
   const folder = await mkdtemp(join(tmpdir(), 'scheduled-order-'));
   const open = () => openProcessScheduler(folder, { paused: true, now: () => 1000000 });

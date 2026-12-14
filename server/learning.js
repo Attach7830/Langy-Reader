@@ -152,6 +152,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   const completeAudio = bookNarration({
     db, folder, library, demo, previewAudio, configuration: audioConfig, reserveStorage,
     selectionForBook: narrationSelection.forBook,
+    onReady: (book, id) => scheduledAudio.completed(book, id),
     queuePart: (book, key, replace, selection) => queue(book, key, replace, false, selection), wake: () => void work(),
   });
   const vocabulary = readerVocabulary(db, { completedBooks: library.readBooks ? (visitor) => library.readBooks(visitor) : null, nativeLanguage,
@@ -165,7 +166,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const book = library.getBook(id, { id: row?.owner });
     return { id: book.owner, expires: book.expires };
   } });
-  const scheduledAudio = importNarration({ db, library, demo, scheduler, configuration: audioConfig, queue: completeAudio.queue, now });
+  const scheduledAudio = importNarration({ db, library, demo, scheduler, configuration: audioConfig, queue: completeAudio.queue, removeRecording, now });
   if (previewAudio) {
     for (const { book } of db.prepare('SELECT book FROM analyses').all()) completeAudio.cancel({ id: book });
     db.exec("UPDATE audio SET state='cancelled' WHERE state IN ('queued','generating','aligning')");
@@ -1000,6 +1001,16 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       ensure(book);
       return result;
     },
+    applyEpubSettings(book, changes) {
+      if (book.format === 'pdf' && !book.ocrComplete && !epubRevision(book))
+        throw new RequestError(409, 'The simplified EPUB needs indexed OCR or revised PDF text.');
+      if (!['epub', 'pdf'].includes(book.format)) throw new RequestError(422, 'Choose an EPUB book.');
+      if (!indexed(book)) throw new RequestError(409, 'Wait until the EPUB text has been indexed.');
+      if (db.prepare("SELECT 1 FROM book_audio WHERE book=? AND kind='generated' AND state IN ('queued','assembling')").get(book.id))
+        throw new RequestError(409, 'Wait for this book’s audio work to finish or cancel it before applying text changes.');
+      narrationSelection.applySettings(book, changes);
+      ensure(book);
+    },
     textProcesses: () => [...textJobs].map(([book, job]) => ({ book, state: job.state, error: job.error?.message || null })),
     async sentenceSections(book) {
       if (!indexed(book)) {
@@ -1059,6 +1070,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       return Boolean(indexed(book) && completeAudio.isSynced(book));
     },
     scheduleAudiobook(book, options) { ensure(book); return scheduledAudio.schedule(book, options); },
+    scheduleBulkAudiobook(book, replace) { ensure(book); scheduledAudio.scheduleBulk(book, replace); },
     readyAudiobooks: () => db.prepare("SELECT book,id AS recording FROM book_audio WHERE state='ready' ORDER BY created DESC,rowid DESC").all(),
     recordings, removeRecording, rescans, ivoox, vocabulary, estimates,
   };

@@ -19,7 +19,7 @@ const digest = (rows) => createHash('sha256').update(JSON.stringify(rows.map(({ 
 const escapeMetadata = (text) => String(text).replace(/[\r\n]/gu, ' ').replace(/[\\=;#]/gu, '\\$&');
 
 export function bookNarration({ db, folder, library, demo, previewAudio = false, configuration, queuePart, wake,
-  selectionForBook = () => null, reserveStorage = async () => () => {} }) {
+  selectionForBook = () => null, reserveStorage = async () => () => {}, onReady }) {
   db.function('has_spoken_text', { deterministic: true }, (text) => Number(/[\p{L}\p{N}]/u.test(text)));
   db.exec(`CREATE TABLE IF NOT EXISTS book_audio (
     id TEXT PRIMARY KEY, book TEXT NOT NULL REFERENCES analyses(book) ON DELETE CASCADE,
@@ -241,6 +241,9 @@ export function bookNarration({ db, folder, library, demo, previewAudio = false,
         db.prepare("UPDATE book_audio SET state='ready',segments=?,markers=?,duration=?,error=NULL WHERE id=?")
           .run(JSON.stringify(segments), JSON.stringify(chapters), duration, job.id);
       } finally { release(); }
+      // A cleanup failure must never turn a playable new recording into a failed job.
+      try { await onReady?.(book, job.id); }
+      catch (error) { console.error('Could not retire the previous audiobook', error.name); }
     } finally { await rm(temporary, { recursive: true, force: true }); }
   }
 

@@ -1,6 +1,15 @@
-import { $ } from './ui.js';
+import { $, element } from './ui.js';
 import { normalizePatterns, patternMatcher, withoutMatches, mergeMatches } from '../shared/exclusion-patterns.js';
 import { markHeadingBreaks } from '../shared/epub-headings.js';
+
+export function foldCustomPatterns(form) {
+  const custom = element('details', 'setting-fold');
+  const formulas = $('.exclusion-patterns label.field', form);
+  const hint = $('.exclusion-patterns .pattern-hint', form);
+  formulas.before(custom);
+  custom.append(element('summary', '', 'Custom patterns'), formulas, hint);
+  return custom;
+}
 
 export function exclusionPatterns(form, changed) {
   const host = $('.exclusion-patterns', form);

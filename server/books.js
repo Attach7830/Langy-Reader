@@ -753,9 +753,9 @@ export async function openLibrary(dir, limits = null, {
     bulkBooks({ action, bookIds, shareWith, categoryId, series, seriesIndex = 1 }, visitor) {
       if (!Array.isArray(bookIds) || !bookIds.length || bookIds.some(id => typeof id !== 'string' || !id))
         throw new RequestError(422, 'Select at least one book.');
-      if (!['share', 'move', 'series', 'analyze', 'read', 'unread', 'star', 'unstar', 'aside', 'return'].includes(action))
+      const ownerOnly = ['share', 'move', 'series', 'analyze', 'translate', 'epub', 'audio'].includes(action);
+      if (!ownerOnly && !['read', 'unread', 'star', 'unstar', 'aside', 'return'].includes(action))
         throw new RequestError(422, 'Choose a book action.');
-      const ownerOnly = ['share', 'move', 'series', 'analyze'].includes(action);
       const recipients = action === 'share' ? sharing({ shareWith }, visitor).recipients : null;
       if (action === 'share' && !recipients?.length) throw new RequestError(422, 'Choose at least one user to share with.');
       if (action === 'move' && typeof categoryId !== 'string') throw new RequestError(422, 'Choose a category.');

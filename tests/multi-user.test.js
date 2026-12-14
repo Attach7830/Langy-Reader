@@ -197,7 +197,7 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
     await bulk('share', { shareWith: [reader, 'unknown'] }, 422);
     await bulk('share', { shareWith: [] }, 422);
     await bulk('share', { shareWith: [reader], bookIds: [...ids, 'missing'] }, 404);
-    for (const action of ['share', 'move', 'analyze'])
+    for (const action of ['share', 'move', 'analyze', 'translate', 'epub', 'audio'])
       await bulk(action, { shareWith: [reader], categoryId: '', bookIds: [...ids, received.id] }, 403);
     await bulk('series', { series: 'Test', bookIds: [...ids, received.id] }, 403);
     await bulk('series', { series: '  ' }, 422);

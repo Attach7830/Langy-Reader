@@ -1140,6 +1140,56 @@ test('a failed year review image leaves language totals available and retries wi
   assert.equal(preview.hasAttribute('src'),false);
 });
 
+test('a saved year review uses the frozen daily totals, switches editions and retains legacy posters', async t => {
+  const {window}=await browser(t), get=s=>document.querySelector(s);
+  t.mock.method(globalThis, 'setInterval', () => 0);
+  window.matchMedia=()=>({matches:true});
+  const minutes=Array(366).fill(0);
+  minutes[59]=25;
+  const summary={minutes,days:1,books:1,longest:1,months:[0,1,...Array(10).fill(0)],previewDate:'2024-12-12'};
+  const languages=['es','zh'].map(language=>({language,days:1,books:1,milliseconds:750000,fresh:3}));
+  let updates=0;
+  globalThis.fetch=async path=>{
+    if (path.endsWith('/preview')) updates++;
+    if (path.endsWith('/languages')) return Response.json(path.includes('2024')?{languages,summary}:{languages:null,summary:null});
+    if (path.includes('.png')) return new Response('poster',{headers:{'Content-Type':'image/png'}});
+    return Response.json({years:[2024,2023],featured:2024,version:'snapshot'});
+  };
+  yearReviews();
+  await until(()=>!get('#review-feature').hidden);
+  get('#review-feature').click();
+  const img=get('#review-preview'), year=get('#review-year'), button=get('#review-expand');
+  await until(()=>img.src.startsWith('blob:') && !get('#review-totals').hidden);
+  img.dispatchEvent(new window.Event('load'));
+  assert.equal(img.hidden,true);
+  assert.equal(get('#review-download').hidden,false);
+  assert.deepEqual([...document.querySelectorAll('#review-totals dd')].map(n=>n.textContent),['25m 0s','1','1','1']);
+  assert.equal(document.querySelectorAll('#review-days .reading-day').length,366);
+  const leap=get('#review-days [data-date="2024-02-29"]');
+  leap.click();
+  assert.match(get('#review-caption').textContent,/Feb 29.*25 min/);
+  leap.dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
+  assert.equal(document.activeElement.dataset.date,'2024-03-01');
+  assert.equal(get('#review-days [data-date="2024-12-13"]').disabled,true);
+  assert.equal(button.ariaExpanded,'false');
+  button.click();
+  assert.equal(button.ariaExpanded,'true');
+  assert.match(get('#review-rows').textContent,/new characters/);
+  assert.equal(updates,0);
+  get('#review-update').click();
+  await until(()=>updates===1 && !get('#review-update').disabled && img.src.startsWith('blob:'));
+  const previous=img.src;
+  year.value='2023';
+  year.dispatchEvent(new window.Event('change'));
+  await until(()=>img.src.startsWith('blob:') && img.src!==previous);
+  img.dispatchEvent(new window.Event('load'));
+  assert.ok(!img.hidden && get('#review-calendar').hidden && get('#review-update').hidden);
+  assert.equal(get('#review-days').childElementCount,0);
+  assert.equal(get('#review-download').download,'Langy-2023-Year-in-Review.png');
+  get('#review-dialog').close();
+  assert.equal(get('#review-download').hasAttribute('href'),false);
+});
+
 test('reading profile renders one language at a time, removes L1 even from stale results and saves account-scoped hours', async (t) => {
   let ui; t.after(()=>ui?.leave()); const dom = await browser(t); let l1 = 'en-US', saved;
   const language = (code) => ({ language:code, unit:code==='zh'?'characters':'lemmas', seen:30, likelyKnown:5, exposures:120, trackedExposures:100, completionExposures:20, books:2, authors:1, trackedHours:1, outsideHours:2, totalHours:3, readingCheck:2, listeningCheck:1, readingEstimate:{range:'Novice–Intermediate',evidence:'Partial exposure record'}, listeningEstimate:{range:'Novice',evidence:'Partial exposure record'}, history:{seen:[{date:'2026-11-20',seen:20},{date:'2026-11-26',seen:30}],observations:[{date:'2026-11-26',known:5,threshold:20,hours:3}]} });
@@ -1514,7 +1564,7 @@ test('one sentence meaning follows visible words, taps and the media clock even 
   const view = { vocabularyPages: () => [{key:'epub:0',root,track}] };
   const reader = sentenceReader({book:()=>book, renderer:()=>view, closeSummary(){}, request:async path=>{
     calls++;
-    assert.equal(path,'/api/books/test/sentence-translations?key=epub%3A0');
+    assert.equal(path,'/api/books/test/sentence-translations?key=epub%3A0&target=en');
     return {job:{state:'ready',target:'en'}, text:root.textContent,pairs:[
       {from:0,to:5,translation:'<b>Hello.</b>'},{from:6,to:12,translation:'Goodbye.'}]};
   }});
@@ -1805,7 +1855,9 @@ test('the default translation action links to the original and only an explicit 
   config.job = {state:'ready',target:'pt',output:'copy',complete:1,total:1};
   show();
   await until(()=>!$('#translation-options').hidden);
-  assert.equal($('#translation-target').value,'pt');
+  assert.equal($('#translation-target').value,'en', 'prefer L1 for a new translation even with an older export');
+  $('#translation-target').value = 'pt';
+  $('#translation-target').dispatchEvent(new window.Event('change'));
   assert.equal($('#translation-start').textContent,'Link existing translation');
   assert.equal($('#translation-reuse').hidden,false);
   $('#translation-start').click();
@@ -1955,4 +2007,146 @@ test('report dialog restricts PDF edits to unique passages and keeps a suggestio
   await until(()=>!$('#text-error-dialog').open);
   assert.equal(requests[2].body.suggestion,null);
   assert.equal(requests[2].method,'POST');
+});
+
+test('batch tools preserve pick order, filter incompatible titles and retry only failed revisions', async t => {
+  const { window } = await browser(t), get = selector => document.querySelector(selector);
+  const books = [
+    { id:'a', language:'es', format:'epub' }, { id:'b', language:'pt-BR', format:'pdf', epubRevision:'ocr' },
+    { id:'c', language:'es', format:'pdf', l1Folder:true }, { id:'d', language:'es', format:'epub', sharedWithMe:true },
+  ].map(book => ({ title:book.id, author:'', ...book }));
+  const requests = [];
+  globalThis.fetch = async (path, options) => {
+    if (path === '/api/library') return Response.json({ books, categories:[], sentenceTranslationEnabled:true, storage:{available:false} });
+    assert.equal(path, '/api/library/bulk');
+    const body = JSON.parse(options.body);
+    requests.push(body);
+    if (body.action === 'epub' && body.bookIds.length > 1) return Response.json({
+      count:1, failed:['b'], errors:[{id:'b', message:'Wait until the EPUB text has been indexed.'}],
+    });
+    return Response.json({ count:body.bookIds.length, failed:[] });
+  };
+  const ui = libraryScreen({ progress:{}, preferences:()=>({ nativeLanguage:'pt', showSharedBooks:true }) });
+  t.after(() => ui.dispose());
+  await ui.refresh();
+  const change = (selector, value) => {
+    const field = get(selector);
+    field.value = value;
+    field.dispatchEvent(new window.Event('change'));
+    assert.equal(field.value, value);
+  };
+  const pick = action => {
+    get('#select-books').click();
+    for (const id of ['b','a','c','d']) get('.book-check[value="'+id+'"]').click();
+    get('#bulk-actions').click();
+    change('#bulk-action', action);
+  };
+  async function submit() {
+    get('#bulk-apply').click();
+    await until(() => !get('#bulk-dialog').open && !get('#bulk-action').disabled);
+  }
+  pick('translate');
+  assert.equal(get('#bulk-translation-target').value, 'pt');
+  assert.equal(get('#bulk-titles').textContent, 'a');
+  assert.equal(get('#bulk-skipped-count').textContent, '2');
+  change('#bulk-translation-target','en');
+  await submit();
+  assert.deepEqual(requests[0], { action:'translate', target:'en', bookIds:['b','a'] });
+
+  pick('epub');
+  assert.equal(get('#bulk-apply').disabled,true);
+  change('[data-revision="removeLinks"]','on');
+  change('[data-revision="detectHeadings"]','off');
+  change('#bulk-pattern-mode','add');
+  assert.equal(get('#bulk-apply').disabled,true);
+  get('#bulk-epub-fields input[value="[number]"]').click();
+  get('#bulk-apply').click();
+  await until(() => !get('#bulk-failures').hidden && !get('#bulk-action').disabled);
+  assert.match(get('#bulk-failures').textContent,/indexed/);
+  assert.equal(get('#bulk-titles').textContent,'b');
+  assert.deepEqual(requests[1], { action:'epub', bookIds:['b','a'], settings:{removeLinks:true,detectHeadings:false,addPatterns:['[number]']} });
+  await submit();
+  assert.deepEqual(requests[2], { ...requests[1], bookIds:['b'] });
+
+  pick('audio');
+  assert.equal(get('#bulk-replace-audio').checked,false);
+  get('#bulk-replace-audio').click();
+  await submit();
+  assert.deepEqual(requests[3], { action:'audio', bookIds:['b','a','c'], replace:true });
+  pick('audio');
+  assert.equal(get('#bulk-replace-audio').checked,false);
+});
+
+test('sentence strip switches language on the same cue and discards late responses without losing the manual choice', async t => {
+  const { window } = await browser(t), get = selector => document.querySelector(selector);
+  const saved = ['fr','en','pt'].map(target => ({ id:target, target, state:'ready' }));
+  const book = {id:'test', language:'es', sentenceTranslation:saved[1], sentenceTranslations:saved};
+  let release;
+  const reader = sentenceReader({ book:()=>book, renderer:()=>({ audioUnit:()=>({key:'epub:0'}) }), closeSummary(){},
+    async request(path) {
+      const target = new URL(path, 'https://langy.test').searchParams.get('target');
+      if (target === 'fr') await new Promise(resolve => { release=resolve; });
+      return {job:{target,state:'ready'}, text:'Hola. Adiós.', pairs:[
+        {from:0,to:5,translation:target+' 1'}, {from:6,to:12,translation:target+' 2'}]};
+    } });
+  t.after(reader.close);
+  reader.available(true);
+  reader.sync({key:'epub:0',from:6});
+  reader.open();
+  const meaning = () => get('#sentence-meaning').textContent;
+  const switchTo = target => {
+    get('#sentence-target').value = target;
+    get('#sentence-target').dispatchEvent(new window.Event('change'));
+  };
+  await until(()=>meaning() === 'en 2');
+  assert.equal(get('#sentence-language').hidden, false);
+  switchTo('fr');
+  await until(()=>release);
+  switchTo('pt');
+  await until(()=>meaning() === 'pt 2');
+  release();
+  await delay(20);
+  reader.available(true);
+  assert.equal(meaning(), 'pt 2');
+  reader.toggle(); reader.toggle();
+  await until(()=>meaning() === 'pt 2');
+  reader.available(false); reader.available(true);
+  reader.open('en');
+  // Leaving a book clears its audio cue. New books start on the visible sentence.
+  await until(()=>meaning() === 'en 1');
+  assert.equal(get('#sentence-target').value,'en');
+});
+
+test('translation panel selects L1, opens a chosen language explicitly and permits parallel language requests', async t => {
+  const { window } = await browser(t), get = selector => document.querySelector(selector);
+  const dialog = get('#learning-dialog');
+  const saved = ['fr','en'].map(target=>({id:target,target,state:'ready',complete:2,total:2}));
+  const config = { enabled:true, languages:['es','en','fr','pt'], native:'en', source:'es', sentenceTranslations:saved,
+    jobs:[{target:'fr',state:'ready',output:'french',complete:1,total:1}] };
+  let snapshot;
+  globalThis.fetch = async (_, options={}) => options.method === 'POST'
+    ? Response.json({id:'pt',target:'pt',state:'queued',complete:0,total:0}) : Response.json(config);
+  const panel = translationPanel(dialog, async()=>{}, {readLink:()=> '#read/book', setSentences:(_, job, jobs)=>{snapshot={job,jobs};}});
+  panel.show({id:'book',language:'es'},true); dialog.showModal(); panel.load();
+  await until(()=>snapshot);
+  const change = code => {
+    get('#translation-target').value=code;
+    get('#translation-target').dispatchEvent(new window.Event('change'));
+  };
+  assert.equal(get('#translation-target').value,'en');
+  change('fr');
+  assert.equal(get('#translation-open').getAttribute('href'),'#read/french');
+  assert.equal(get('#translation-read').getAttribute('href'),'#read/book/sentences/fr');
+  change('pt');
+  assert.equal(get('#translation-open').hidden,true);
+  assert.equal(get('#translation-read').hidden,true);
+  get('#translation-start').click();
+  await until(()=>snapshot.jobs.length===3);
+  assert.equal(snapshot.job.target,'en');
+  assert.equal(get('#translation-start').hidden,true);
+  assert.equal(get('#translation-target').disabled,false);
+  change('en');
+  assert.equal(get('#translation-start').disabled,false);
+  assert.equal(get('#translation-read').getAttribute('href'),'#read/book/sentences/en');
+  dialog.close();
 });
