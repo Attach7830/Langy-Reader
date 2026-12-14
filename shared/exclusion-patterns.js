@@ -74,7 +74,7 @@ export function patternMatcher(patterns, removeLinks = false) {
   };
 }
 
-function mergeMatches(matches) {
+export function mergeMatches(matches) {
   const merged = [];
   for (const range of matches.sort((a, b) => a[0] - b[0])) {
     const last = merged.at(-1);

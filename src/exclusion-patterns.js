@@ -1,5 +1,5 @@
 import { $ } from './ui.js';
-import { normalizePatterns, patternMatcher, withoutMatches } from '../shared/exclusion-patterns.js';
+import { normalizePatterns, patternMatcher, withoutMatches, mergeMatches } from '../shared/exclusion-patterns.js';
 import { markHeadingBreaks } from '../shared/epub-headings.js';
 
 export function exclusionPatterns(form, changed) {
@@ -34,11 +34,12 @@ export function exclusionPatterns(form, changed) {
       // the outside-number rule still recognizes the unselected references.
       return this.selective ? patternMatcher([...patterns, '(number)', '[number]'])(text) : match(text);
     },
+    get custom() { return patterns.some(line => !choices.some(input => input.value === line.toLowerCase())); },
     get valid() { return error.hidden; },
     get values() { return patterns; },
-    preview(text, removeLinks = false, headings) {
-      const matches = removeLinks ? patternMatcher(patterns, true)(text) : match(text);
-      count.hidden = !patterns.length && !removeLinks;
+    preview(text, removeLinks = false, headings, passages = []) {
+      const matches = match(text);
+      count.hidden = !patterns.length;
       $('span', count).textContent = String(matches.length);
       samples.hidden = !matches.length;
       samples.replaceChildren(...matches.slice(0, 5).map(([from, to]) => {
@@ -46,7 +47,9 @@ export function exclusionPatterns(form, changed) {
         sample.textContent = text.slice(from, to);
         return sample;
       }));
-      return withoutMatches(headings ? markHeadingBreaks(text, headings) : text, matches);
+      const cuts = removeLinks ? patternMatcher(patterns, true)(text) : matches;
+      return withoutMatches(headings ? markHeadingBreaks(text, headings) : text,
+        passages.length ? mergeMatches(cuts.concat(passages)) : cuts);
     },
   };
 }

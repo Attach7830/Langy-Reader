@@ -1709,70 +1709,108 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       <label class="checkbox-row"><input type="checkbox" value="outside(number)"> Outside parentheses and brackets <code>12</code></label>
     </fieldset>
     <label class="field">Delete the following patterns<textarea rows="3" maxlength="2020" placeholder="Page number" spellcheck="false" autocapitalize="off" data-user-content></textarea></label>
-    <p class="field-note">Choose above or type one formula per line. Use number for digits. For example, [number–number] deletes [3–7].</p>
+    <p class="field-note pattern-hint">Choose above or type one formula per line. Use number for digits. For example, [number–number] deletes [3–7].</p>
     <p class="field-note pattern-count" role="status" hidden>Matches in this preview · <span></span></p>
     <div class="pattern-samples" data-user-content hidden></div>
     <p class="form-error" role="alert" hidden>Use up to 20 exclusion patterns of 100 characters each.</p>
   </template>
   <dialog class="modal epub-narration-dialog" id="epub-narration-dialog" aria-labelledby="epub-narration-title">
     <form id="epub-narration-form">
-      <header class="modal-header"><h2 id="epub-narration-title">EPUB tools</h2><button class="icon-button" type="button" data-close aria-label="Close audiobook text editor">×</button></header>
-      <div class="modal-body form-stack">
-        <p class="field-note" id="epub-edition-note" hidden>Changes use the saved text. The PDF stays intact and OCR won’t run again.</p>
-        <p class="field-note">Audio, word count and vocabulary analysis use the sections and text you choose here.</p>
-        <p id="epub-narration-note" class="field-note" hidden></p>
-        <label class="field">Sections to include<select name="included" multiple size="6" aria-describedby="epub-narration-choose-help"></select></label>
-        <p id="epub-narration-choose-help" class="field-note">Ctrl-click (Command-click on Mac) to add or remove sections. Shift-click to select a range.</p>
-        <div class="epub-narration-actions">
-          <button class="button secondary small" id="epub-narration-all" type="button">Select all sections</button>
-        </div>
-        <label class="checkbox-row"><input type="checkbox" id="epub-detect-headings" disabled> Detect chapter headings for audio</label>
-        <label class="checkbox-row"><input type="checkbox" id="epub-space-headings" disabled> Add space after detected chapter headings in the EPUB</label>
-        <label class="checkbox-row"><input type="checkbox" id="epub-remove-links" aria-describedby="epub-remove-links-note" disabled> Remove all hyperlinks</label>
-        <p class="field-note" id="epub-remove-links-note" hidden>Save the selection to disable links in Langy. The formatted EPUB also keeps all text and URLs as plain text. The original file is unchanged. Narration and analysis skip web addresses.</p>
-        <div id="epub-format-actions" hidden>
-          <button class="button secondary small" type="button" id="epub-formatted-download">Download formatted EPUB</button>
-          <p class="field-note">The copy applies your spacing, link and pattern settings. Passages excluded from audio stay in the book.</p>
-        </div>
-        <div id="epub-narration-section-tools" class="form-stack" hidden>
-          <label class="field">Section to edit<select name="section"></select></label>
-          <button class="button secondary small" type="button" id="epub-edit-page" hidden>Edit page text</button>
-          <div id="epub-heading-preview" hidden>
-            <p class="field-note" id="epub-audio-heading-note">Detected headings add chapter markers and pauses when you next generate audio for the selected sections.</p>
-            <details open>
-              <summary>Headings in this section</summary>
-              <ol class="epub-narration-preview-text" data-user-content dir="auto"></ol>
+      <header class="modal-header">
+        <span class="epub-mark"><i data-lucide="book-open" aria-hidden="true"></i></span>
+        <div><h2 id="epub-narration-title">EPUB tools</h2><p id="epub-tools-book" data-user-content dir="auto"></p></div>
+        <button class="icon-button" type="button" data-close aria-label="Close"><i data-lucide="x" aria-hidden="true"></i></button>
+      </header>
+      <div class="modal-body">
+        <div class="epub-controls">
+          <button id="epub-scope" type="button" aria-expanded="false" aria-controls="epub-sections" disabled>
+            <i data-lucide="list" aria-hidden="true"></i><span>Sections</span><bdi id="epub-count" dir="ltr"></bdi><i data-lucide="chevron-down" aria-hidden="true"></i>
+          </button>
+          <div id="epub-sections" hidden>
+            <label class="epub-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" placeholder="Search sections" aria-label="Search sections" id="epub-section-search"></label>
+            <div class="epub-check-actions">
+              <label><input id="epub-narration-all" type="checkbox"> Select all sections</label>
+              <button class="button quiet" type="button" id="epub-section-done">Done</button>
+            </div>
+            <fieldset id="epub-checklist" aria-label="Sections to include" disabled></fieldset>
+            <p id="epub-no-results" class="field-note" hidden>No matching sections</p>
+          </div>
+          <div id="epub-narration-section-tools">
+            <div class="epub-tabs" role="tablist" aria-label="EPUB tools">
+              <button type="button" id="epub-tab-format" role="tab" data-tab="format" aria-controls="epub-format" aria-selected="true">Format</button>
+              <button type="button" id="epub-tab-patterns" role="tab" data-tab="patterns" aria-controls="epub-patterns" aria-selected="false" tabindex="-1">Patterns</button>
+              <button type="button" id="epub-tab-audio" role="tab" data-tab="audio" aria-controls="epub-audio" aria-selected="false" tabindex="-1">Audio</button>
+            </div>
+            <div id="epub-format" role="tabpanel" aria-labelledby="epub-tab-format">
+              <label class="epub-switch">
+                <i data-lucide="heading" aria-hidden="true"></i>
+                <span>Space after headings<small>Add a blank line after each chapter title.</small></span>
+                <input type="checkbox" id="epub-space-headings" disabled>
+              </label>
+              <label class="epub-switch">
+                <i data-lucide="unlink" aria-hidden="true"></i>
+                <span>Remove all hyperlinks<small>Keep the text and web addresses.</small></span>
+                <input type="checkbox" id="epub-remove-links" disabled>
+              </label>
+              <p class="field-note" id="epub-edition-note" hidden>Changes use the saved text. The PDF stays intact and OCR won’t run again.</p>
+            </div>
+            <div id="epub-patterns" role="tabpanel" aria-labelledby="epub-tab-patterns" hidden>
+              <p class="field-note" id="epub-pattern-note">Remove matches from the EPUB and audio in all selected sections.</p>
+              <div class="exclusion-patterns"></div>
+            </div>
+            <div id="epub-audio" role="tabpanel" aria-labelledby="epub-tab-audio" hidden>
+              <label class="epub-switch">
+                <i data-lucide="headphones" aria-hidden="true"></i>
+                <span>Chapter markers<small>Add markers and pauses at chapter titles.</small></span>
+                <input type="checkbox" id="epub-detect-headings" disabled>
+              </label>
+              <p class="field-note">These filters only affect narration and analysis.</p>
+              <div class="epub-audio-filters">
+                <button type="button" data-epub-cleanup="numerals" aria-pressed="false" disabled>Remove all numerals</button>
+                <button type="button" data-epub-cleanup="latin" aria-pressed="false" disabled>Remove Latin characters</button>
+                <button type="button" data-epub-cleanup="symbols" aria-pressed="false" title="Remove parentheses, brackets and symbols. Keep basic punctuation." disabled>Remove symbols</button>
+              </div>
+            </div>
+            <details class="setting-fold" id="epub-heading-preview" hidden>
+              <summary><span>Headings in this section</span><small></small></summary>
+              <ol data-user-content dir="auto"></ol>
               <p class="field-note" hidden>No chapter headings detected in this section.</p>
             </details>
           </div>
-          <fieldset class="epub-narration-cleanup">
-            <legend>Clean up selected sections</legend>
-            <div class="epub-narration-actions">
-              <button class="button secondary small" type="button" data-epub-cleanup="numerals" aria-pressed="false" disabled>Remove all numerals</button>
-              <button class="button secondary small" type="button" data-epub-cleanup="latin" aria-pressed="false" disabled>Remove Latin characters</button>
-              <button class="button secondary small" type="button" data-epub-cleanup="symbols" aria-pressed="false" title="Remove parentheses, brackets and symbols. Keep basic punctuation." disabled>Remove symbols</button>
-            </div>
-            <div class="exclusion-patterns"></div>
-            <p class="field-note" id="epub-pattern-note" hidden>Patterns remove matches from every selected section in the EPUB, audio and analysis. Clear the patterns and save to restore the text.</p>
-            <details id="epub-narration-preview" hidden>
-              <summary>Preview cleaned section</summary>
-              <p class="epub-narration-preview-text" dir="auto" data-user-content></p>
-              <p id="epub-narration-preview-empty" class="field-note" hidden>This section is empty after cleanup.</p>
-            </details>
-          </fieldset>
-          <label class="field">Section text<textarea name="text" rows="8" dir="auto" readonly></textarea></label>
-          <div class="epub-narration-actions">
-            <button class="button secondary small" type="button" id="epub-narration-exclude">Exclude selection</button>
-          </div>
-          <ul class="epub-narration-selection" id="epub-narration-selection" aria-label="Excluded passages" hidden></ul>
         </div>
+        <div class="epub-proof">
+          <div class="epub-section-nav">
+            <select name="section" aria-label="Section to edit" disabled></select>
+            <button class="icon-button" id="epub-prev" type="button" aria-label="Previous section" title="Previous section" disabled><i data-lucide="chevron-left" aria-hidden="true"></i></button>
+            <button class="icon-button" id="epub-next" type="button" aria-label="Next section" title="Next section" disabled><i data-lucide="chevron-right" aria-hidden="true"></i></button>
+          </div>
+          <div class="epub-proof-bar">
+            <span id="epub-preview-label">EPUB preview</span>
+            <button type="button" id="epub-edit-page" class="button quiet" hidden><i data-lucide="pencil" aria-hidden="true"></i>Edit page text</button>
+            <button type="button" id="epub-choose-passage" class="button quiet" aria-controls="epub-manual" aria-expanded="false" hidden>Exclude passages</button>
+          </div>
+          <div id="epub-narration-preview" tabindex="0" role="region" aria-labelledby="epub-preview-label">
+            <p class="epub-narration-preview-text" dir="auto" data-user-content></p>
+            <p id="epub-narration-preview-empty" class="field-note" hidden>This section is empty after cleanup.</p>
+          </div>
+          <div id="epub-manual" hidden>
+            <textarea aria-label="Section text" name="text" rows="7" dir="auto" readonly></textarea>
+            <button class="button secondary" type="button" id="epub-narration-exclude">Exclude selection</button>
+            <ul class="epub-narration-selection" id="epub-narration-selection" aria-label="Excluded passages" hidden></ul>
+          </div>
+        </div>
+      </div>
+      <div class="epub-messages">
+        <p id="epub-narration-note" class="field-note" hidden></p>
         <p id="epub-narration-status" class="field-note" role="status" hidden></p>
         <p id="epub-narration-error" class="form-error" role="alert" hidden></p>
       </div>
       <footer class="modal-footer">
-        <button class="button quiet" type="button" id="epub-narration-reset">Reset to entire book</button>
-        <button class="button quiet" type="button" data-close>Cancel</button>
-        <button class="button primary" type="submit" id="epub-narration-save">Save selection</button>
+        <button class="button quiet" type="button" title="Reset to entire book" aria-label="Reset to entire book" id="epub-narration-reset"><i data-lucide="rotate-ccw" aria-hidden="true"></i><span>Reset</span></button>
+        <div id="epub-format-actions" hidden>
+          <button class="button quiet" type="button" id="epub-formatted-download" aria-label="Download formatted EPUB" title="Download formatted EPUB"><i data-lucide="download" aria-hidden="true"></i><span>Download EPUB</span></button>
+        </div>
+        <button class="button primary" type="submit" id="epub-narration-save" disabled><i data-lucide="check" aria-hidden="true"></i>Save selection</button>
       </footer>
     </form>
   </dialog>
