@@ -145,7 +145,7 @@ const kavita = await openKavita(dir, { demo });
 const webImports = await openBookImports(dir,{library,demo,scheduler,connector:kavita,reserveStorage,visitorForOwner:accounts.visitorForOwner,activeOwner:(owner)=>demo||accounts.policyForOwner(owner).active,onImport:(book,details)=>scheduler.outside(() => afterImport(book, details))});
 imageDrafts = demo ? null : openImageDrafts(dir, { ocr, scheduler, reserveStorage, policy: accounts.policyForOwner,
   library, visitorForOwner: accounts.visitorForOwner, onImport: afterImport });
-const pdfCleanup = demo ? null : openPdfCleanup(dir, { library, accounts, learning, scheduler, ai, withAI });
+const pdfCleanup = demo ? null : openPdfCleanup(dir, { library, accounts, learning, scheduler, ai, withAI, lookupSynonyms });
 const processes = openProcesses(dir, { pdfCleanup, imageDrafts, translations, accounts, library, webImports, archive, discovery, learning, demo, account: readingAccount, scheduler });
 scheduler.resume();
 const uploadLimit = limits?.upload ?? maxUpload;

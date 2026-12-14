@@ -326,12 +326,30 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 #ocr-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; }
 #ocr-shortcuts .button { flex: 1 1 125px; white-space: normal; min-height: 42px; }
 #library-pdf-tools { margin-right: auto; }
-#pdf-picker .modal-body { grid-template-columns: minmax(0, 1fr); }
-#pdf-picker-books { display: grid; max-height: 45dvh; overflow-y: auto; overscroll-behavior: contain; }
+#pdf-picker[open] { display: flex; flex-direction: column; width: min(580px, calc(100% - 24px)); }
+#pdf-picker-title { min-width: 0; font-size: clamp(24px, 7vw, 32px); line-height: 1.1; overflow-wrap: anywhere; }
+#pdf-picker .modal-body { display: flex; flex-direction: column; gap: 12px; padding-block: 14px; overflow-y: auto; }
+#pdf-picker :is(.modal-header, .modal-footer), #pdf-picker .modal-body > :not(#pdf-picker-books) { flex: none; }
+/* Only the list shrinks. Each book needs its full height, including wrapped metadata. */
+#pdf-picker-books { min-height: 68px; max-height: 52dvh; overflow-y: auto; overscroll-behavior: contain; }
 #pdf-picker-books:empty { display: none; }
-#pdf-picker-books button { display: grid; gap: 4px; min-height: 48px; padding: 12px 6px; text-align: start; white-space: normal; overflow-wrap: anywhere; background: transparent; color: inherit; border: 0; border-bottom: 1px solid var(--border); }
+#pdf-picker-books button {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; width: 100%; min-height: 48px;
+  padding: 12px 8px; text-align: start; line-height: 1.4; white-space: normal; overflow-wrap: anywhere;
+  color: inherit; background: transparent; border: 0;
+}
+#pdf-picker-books button + button { border-top: 1px solid var(--border); }
 #pdf-picker-books button:focus-visible { outline-offset: -2px; }
 #pdf-picker-books button:is(:hover,:focus-visible) { background: var(--brand-soft); }
+@media (max-height: 500px) {
+  #pdf-picker :is(.modal-header, .modal-body, .modal-footer) { padding-block: 8px; gap: 8px; }
+}
+@media (max-height: 360px) {
+  /* Leave room for search results when the on-screen keyboard occupies most of the screen. */
+  #pdf-picker-title { font-size: 24px; }
+  #pdf-picker :is(.modal-header, .modal-body, .modal-footer) { padding-block: 4px; gap: 4px; }
+  #pdf-picker .modal-body > p:first-child { display: none; }
+}
 #ocr-reuse-note { color: var(--brand); font-size: 14px; }
 #ocr-reuse-note p { margin-top: 5px; }
 .book-read-action { width: 100%; max-width: 280px; min-height: 36px; padding: 5px 10px; margin-top: 10px; font-size: 13px; }

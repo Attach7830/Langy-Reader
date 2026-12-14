@@ -1311,6 +1311,40 @@ test('AI cleanup skips excluded pages, respects unsaved text, previews, and keep
   assert.deepEqual(saved.edits.sort((a,b)=>a.page-b.page),[{page:1,text:'draft'},{page:3,text:'my correction'},{page:4,text:'corrected 4'}]);
 });
 
+test('the local split-word button previews repairs for included pages and saves only accepted changes', async t => {
+  await browser(t);
+  const $ = selector => document.querySelector(selector);
+  const original = 'La lectura co- mienza.', text = 'La lectura comienza.';
+  let request, saved;
+  globalThis.fetch = async (path, options) => {
+    if (options.method === 'PUT') { saved = JSON.parse(options.body); return Response.json({revision:'new'}); }
+    if (path.endsWith('/cleanup/jobs')) {
+      request = JSON.parse(options.body);
+      return Response.json({job:{id:'local',state:'ready',revision:'current',wordsOnly:true,suggestions:[{page:1,original,text}]}});
+    }
+    return Response.json({state:'ready',revision:'current',total:3,excluded:[2],page:{number:1,original,text:original,boxes:[]}});
+  };
+  reviewPdfText({ saved() {} }).open({id:'pdf',language:'es'});
+  const field = $('#pdf-review-form').elements.text;
+  await until(() => field.value === original && !field.disabled);
+  $('#pdf-ai').open = true;
+  $('#pdf-ai-scope').value = 'all';
+  $('#pdf-ai-headers').checked = true;
+  $('#pdf-ai-join').click();
+  await until(() => !$('#pdf-ai-review').hidden);
+  assert.equal(request.wordsOnly, true);
+  assert.equal(request.removeHeaders, false);
+  assert.deepEqual(request.pages, [1,3]);
+  assert.equal(field.value, original);
+  assert.equal($('#pdf-ai-after').value, text);
+  assert.equal(saved, undefined);
+  $('#pdf-ai-apply').click();
+  assert.equal(field.value, text);
+  $('#pdf-review-save').click();
+  await until(() => !$('#pdf-review-dialog').open);
+  assert.deepEqual(saved.edits, [{page:1,text}]);
+});
+
 test('closing AI cleanup leaves the job running and reopening restores drafts, suggestions and stop', async t => {
   const dom = await browser(t), $ = selector => document.querySelector(selector);
   let job, stops = 0;

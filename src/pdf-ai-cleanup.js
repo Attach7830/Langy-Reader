@@ -3,7 +3,7 @@ import { translateUI } from './i18n.js';
 
 export function pdfAICleanup({ current, controls, parsePageRanges, draft, history }) {
   const panel = $('#pdf-ai'), review = $('#pdf-ai-review'), scope = $('#pdf-ai-scope'), range = $('#pdf-ai-range');
-  const start = $('#pdf-ai-start'), stop = $('#pdf-ai-cancel'), page = $('#pdf-ai-page');
+  const start = $('#pdf-ai-start'), join = $('#pdf-ai-join'), stop = $('#pdf-ai-cancel'), page = $('#pdf-ai-page');
   const before = $('#pdf-ai-before'), after = $('#pdf-ai-after'), apply = $('#pdf-ai-apply'), all = $('#pdf-ai-all');
   const suggestions = new Map();
   let pending, running, timer, accepted;
@@ -83,7 +83,7 @@ export function pdfAICleanup({ current, controls, parsePageRanges, draft, histor
     error(job.error || '');
     panel.open = true;
     if (running) {
-      status(translateUI(job.state === 'queued' ? 'Queued' : 'AI cleanup') + ' · ' + job.complete + ' / ' + job.total);
+      status(translateUI(job.state === 'queued' ? 'Queued' : job.wordsOnly ? 'Fix split words' : 'AI cleanup') + ' · ' + job.complete + ' / ' + job.total);
       timer = setTimeout(() => poll(session), 1500);
     } else {
       for (const item of job.suggestions) suggestions.set(item.page, item);
@@ -113,7 +113,9 @@ export function pdfAICleanup({ current, controls, parsePageRanges, draft, histor
   $('#pdf-ai-dismiss').addEventListener('click', dismiss);
   $('#pdf-ai-background').addEventListener('click', () => $('#pdf-review-dialog').close());
   stop.addEventListener('click', () => { if (running && !pending) void poll(current(), true); });
-  start.addEventListener('click', async () => {
+  start.addEventListener('click', () => run(false));
+  join.addEventListener('click', () => run(true));
+  async function run(wordsOnly) {
     const session = current();
     if (!session || start.disabled) return;
     pending = true;
@@ -125,7 +127,7 @@ export function pdfAICleanup({ current, controls, parsePageRanges, draft, histor
       const included = pages.filter(value => !skipped.has(value));
       if (!included.length) throw new Error(translateUI('Choose at least one included page.'));
       const { job } = await api(endpoint(session) + '/jobs', { method: 'POST',
-        body: { ...input, pages: included, removeHeaders: $('#pdf-ai-headers').checked, replace: session.cleanupId } });
+        body: { ...input, pages: included, wordsOnly, removeHeaders: !wordsOnly && $('#pdf-ai-headers').checked, replace: session.cleanupId } });
       if (current() !== session) return;
       session.cleanupId = undefined; accepted = false;
       restore(job);
@@ -134,13 +136,13 @@ export function pdfAICleanup({ current, controls, parsePageRanges, draft, histor
       if (problem.status === 409) session.stale = true;
       error(problem.message);
     } finally { if (current() === session) { pending = false; controls(); } }
-  });
+  }
   return {
     restore,
     get locked() { return Boolean(pending || running || suggestions.size); },
     update(available) {
       panel.hidden = !current()?.page;
-      start.disabled = !available || this.locked;
+      start.disabled = join.disabled = !available || this.locked;
       $('#pdf-ai-options').hidden = this.locked;
       $('#pdf-ai-running').hidden = !running;
       $('#pdf-ai-dismiss').hidden = !current()?.cleanupId || this.locked || accepted;

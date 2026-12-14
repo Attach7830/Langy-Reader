@@ -67,7 +67,7 @@ export function openProcesses(dir, { library, imageDrafts, pdfCleanup, translati
       const own = row.owner === (visitor?.id || '');
       if (!own && !admin) continue;
       const review = row.state === 'ready' || row.state === 'stopped' && row.changed;
-      const job = add('pdf-cleanup', { ...row, state: review ? 'needs_action' : row.state }, 'AI cleanup', {
+      const job = add('pdf-cleanup', { ...row, state: review ? 'needs_action' : row.state }, row.wordsOnly ? 'Fix split words' : 'AI cleanup', {
         progress: row.complete / row.total * 100,
         detail: review ? row.changed ? 'Ready for review' : 'No changes suggested.' : '',
         counter: { complete: row.complete, total: row.total, unit: 'pages' },

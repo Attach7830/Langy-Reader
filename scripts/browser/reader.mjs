@@ -214,6 +214,79 @@ try {
       await page.screenshot({ path: output + '/series-mobile.png' });
     } finally { for (const id of ids) await context.request.delete(base + '/api/books/' + id); await page.reload(); await page.locator(`[data-book="${book.id}"]`).waitFor(); }
   });
+  await check('PDF tools keeps wrapped titles and authors inside their own selectable rows', async () => {
+    const size = page.viewportSize();
+    const library = await (await context.request.get(base + '/api/library')).json();
+    const books = Array.from({ length: 24 }, (_, i) => ({
+      id: 'picker-' + i, format: 'pdf', language: 'es', ocrComplete: i % 2 === 0,
+      title: i ? 'Colección ' + i : 'Antología de cuentos para estudiantes — ' + 'abc123'.repeat(19),
+      author: i === 1 ? 'María del Carmen García López y otros autores '.repeat(3) : 'Ana López',
+    }));
+    const pdfs = route => route.fulfill({ json: { ...library, books } });
+    await page.route('**/api/library', pdfs);
+    try {
+      await page.goto(base + '/index.html#pdf-tools');
+      const picker = page.locator('#pdf-picker');
+      await picker.waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const rows = picker.locator('#pdf-picker-books button');
+      assert.equal(await rows.count(), books.length);
+      for (const [width, height] of [[320, 568], [412, 840], [660, 300], [1280, 860]]) {
+        await page.setViewportSize({ width, height });
+        assert.ok(await rows.evaluateAll(items => items.every(item =>
+          item.scrollHeight <= item.clientHeight + 1 && item.scrollWidth <= item.clientWidth + 1 &&
+          item.querySelector('.field-note').getBoundingClientRect().bottom <= item.getBoundingClientRect().bottom
+        )), 'Each title and author must fit its button at width ' + width);
+        assert.ok(await picker.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth &&
+          dialog.querySelector('.modal-body').getBoundingClientRect().bottom <= dialog.querySelector('footer').getBoundingClientRect().top + 1));
+        await rows.last().scrollIntoViewIfNeeded();
+        await rows.last().click({ trial: true });
+      }
+    } finally {
+      await page.unroute('**/api/library', pdfs);
+      await page.setViewportSize(size);
+      await page.goto(base + '/#library');
+      await page.locator(`[data-book="${book.id}"]`).waitFor();
+    }
+  });
+  await check('a sentence flows across scans while contents and resume still target the second PDF page', async () => {
+    const size = page.viewportSize();
+    const created = await context.request.post(base + '/api/books', { multipart: {
+      title: 'Reading across scans', language: 'es', file: { name: 'flow.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') },
+    } });
+    assert.equal(created.status(), 201);
+    const pdf = await created.json(), path = '**/api/books/' + pdf.id + '/epub-text';
+    const library = await (await context.request.get(base + '/api/library')).json();
+    const pages = ['Galeno aplicaba a los', 'venenos. La historia comienza aquí.', 'Otra sección.']
+      .map((text, i) => ({ number: i + 1, title: 'Page ' + (i + 1), text }));
+    const loadLibrary = route => route.fulfill({ json: { ...library, books: library.books.map(entry =>
+      entry.id === pdf.id ? { ...entry, ocrComplete: true, epubRevision: 'flow-test' } : entry) } });
+    await page.route('**/api/library', loadLibrary);
+    await page.route(path, route => route.fulfill({ json: { total: 3, revision: 'flow-test', pages } }));
+    try {
+      await page.setViewportSize({ width: 1220, height: 790 });
+      await page.goto(base + '/index.html#read/' + pdf.id + '/epub');
+      const paragraph = page.frameLocator('#viewer iframe').first().locator('[data-pdf-page="2"] p');
+      await paragraph.waitFor({ timeout: 10000 });
+      assert.ok(await paragraph.evaluate(p => p.offsetTop === p.ownerDocument.querySelector('p').offsetTop &&
+        p.offsetLeft > p.ownerDocument.querySelector('p').offsetLeft));
+      await page.locator('#contents-button').click();
+      await page.locator('#contents-body .toc-item').nth(1).click();
+      const second = page.locator('#position-detail').filter({ hasText: 'PDF page 2 of 3' });
+      await second.waitFor({ state: 'attached', timeout: 5000 });
+      await page.reload();
+      await second.waitFor({ state: 'attached', timeout: 10000 });
+      await page.locator('#next').click();
+      await page.locator('#position-detail').filter({ hasText: 'PDF page 3 of 3' }).waitFor({ state: 'attached', timeout: 5000 });
+    } finally {
+      await page.unroute('**/api/library', loadLibrary);
+      await page.unroute(path);
+      await page.setViewportSize(size);
+      await page.goto(base + '/#library');
+      await context.request.delete(base + '/api/books/' + pdf.id);
+      await page.locator(`[data-book="${book.id}"]`).waitFor();
+    }
+  });
   await check('queuing OCR closes its dialog and Process queue Details can reopen the active scan', async () => {
     const created = await context.request.post(base + '/api/books', { multipart: { title: 'OCR browser PDF', language: 'es', file: { name: 'ocr.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') } } });
     assert.equal(created.status(), 201); const pdf = await created.json(); let job = null;

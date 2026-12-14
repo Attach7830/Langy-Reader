@@ -1,11 +1,57 @@
 import JSZip from 'jszip';
+import { repairSplitWords } from './ocr-words.js';
 
 const xmlCharacters = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
 const xml = (value) => String(value ?? '').replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
   .replace(/[&<>"']/gu, (character) => xmlCharacters[character]);
 const documentHeader = '<?xml version="1.0" encoding="UTF-8"?>';
 
-export async function pdfEpub(book, { pages, chapterHeadings = false }) {
+const paragraphs = text => text.trim().split(/\r?\n\s*\r?\n/u);
+
+// Each EPUB spine item starts a new screen. Keep an unfinished paragraph
+// in the same item, but never bridge a gap in the selected PDF pages.
+function continues(previous, next) {
+  if (next.number !== previous.number + 1 || next.headings?.includes(0)) return false;
+  const last = paragraphs(previous.text);
+  if (previous.headings?.includes(last.length - 1)) return false;
+  return /[\p{L}\p{N}][,;\u00ad\u2010-]?$/u.test(last.at(-1)) && /^\p{Ll}/u.test(next.text.trimStart());
+}
+
+export function pdfSections(pages) {
+  const groups = [];
+  for (const page of pages) {
+    const group = groups.at(-1);
+    if (group && continues(group.at(-1), page)) group.push(page);
+    else groups.push([page]);
+  }
+  return groups;
+}
+
+function pageContent(page, next, language, chapterHeadings, grouped) {
+  const { number, title, text, headings = [] } = page;
+  const label = xml(title || `Page ${number}`);
+  const heading = chapterHeadings ? `<h1 dir="auto">${label}</h1>` : '';
+  const firstLine = text.split('\n', 1)[0];
+  let body = chapterHeadings && firstLine.trim() === title ? text.slice(firstLine.length) : text;
+  let separator = next ? ' ' : '';
+  if (next) {
+    const left = body.trimEnd().match(/(\p{L}+)[-\u00ad\u2010]$/u);
+    const right = next.text.trimStart().match(/^\p{Ll}+/u)?.[0];
+    if (left && right && !/^(?:y|o|e|ni|and|or|ou|et|und|oder)$/u.test(right)) {
+      const boundary = left[0] + '\n' + right;
+      if (repairSplitWords(boundary, language) === left[1] + right) body = body.trimEnd().slice(0, -1);
+      separator = '';
+    }
+  }
+  const content = paragraphs(body).map((part, index) => {
+    const tag = headings.includes(index) ? 'h2' : 'p';
+    return `<${tag} dir="auto">${xml(part)}</${tag}>`;
+  }).join('');
+  if (!grouped) return heading + content;
+  return `<div id="page-${xml(number)}" data-pdf-page="${xml(number)}">${heading}${content}</div>${separator}`;
+}
+
+export async function pdfEpub(book, { pages, chapterHeadings = false }, groups = !chapterHeadings && book.format === 'pdf' ? pdfSections(pages) : pages.map(page => [page])) {
   const zip = new JSZip();
   zip.file('mimetype', 'application/epub+zip');
   zip.file('META-INF/container.xml', documentHeader + '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="EPUB/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
@@ -15,20 +61,19 @@ export async function pdfEpub(book, { pages, chapterHeadings = false }) {
   const spacing = book.sectionHeadings
     ? '<style type="text/css">h2 { font-size: 1.15em; margin: 1.4em 0 1em; break-after: avoid; page-break-after: avoid; } p + p { margin-top: 1em; }</style>'
     : book.separateRunningHeaders ? '<style type="text/css">p + p { margin-top: 1em; }</style>' : '';
-  for (const { number, title: pageTitle, text, headings = [] } of pages) {
-    const id = `page-${number}`, file = id + '.xhtml', label = xml(pageTitle || `Page ${number}`);
-    const heading = chapterHeadings ? `<h1 dir="auto">${label}</h1>` : '';
-    // Avoid reading the title twice if OCR also captured it on its own line.
-    const firstLine = text.split('\n', 1)[0];
-    const body = chapterHeadings && firstLine.trim() === pageTitle ? text.slice(firstLine.length) : text;
-    const content = body.trim().split(/\r?\n\s*\r?\n/u).map((part, index) => {
-      const tag = headings.includes(index) ? 'h2' : 'p';
-      return `<${tag} dir="auto">${xml(part)}</${tag}>`;
-    }).join('');
-    zip.file('EPUB/' + file, documentHeader + `<html xmlns="http://www.w3.org/1999/xhtml" lang="${language}" xml:lang="${language}"><head><title>${label}</title>${spacing}</head><body>${heading}${content}</body></html>`);
+  // The reader serializes XHTML into an HTML iframe. Use plain selectors
+  // here because XML entity escapes are literal inside HTML style elements.
+  const flow = '<style type="text/css">div[data-pdf-page] { display: inline; } div + div p:first-child, div:not(:last-child) p:last-child { display: inline; margin: 0; }</style>';
+  for (const group of groups) {
+    const first = group[0], id = `page-${first.number}`, file = id + '.xhtml', label = xml(first.title || `Page ${first.number}`);
+    const content = group.map((page, i) => pageContent(page, group[i + 1], book.language, chapterHeadings, group.length > 1)).join('');
+    zip.file('EPUB/' + file, documentHeader + `<html xmlns="http://www.w3.org/1999/xhtml" lang="${language}" xml:lang="${language}"><head><title>${label}</title>${spacing}${group.length > 1 ? flow : ''}</head><body>${content}</body></html>`);
     manifest.push(`<item id="${id}" href="${file}" media-type="application/xhtml+xml"/>`);
     spine.push(`<itemref idref="${id}"/>`);
-    toc.push(`<li><a href="${file}">${label}</a></li>`);
+    for (const page of group) {
+      const href = page === first ? file : file + '#page-' + page.number;
+      toc.push(`<li><a href="${href}">${xml(page.title || `Page ${page.number}`)}</a></li>`);
+    }
   }
   zip.file('EPUB/nav.xhtml', documentHeader + `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${language}"><head><title>${title}</title></head><body><nav epub:type="toc" id="toc"><h1>${title}</h1><ol>${toc.join('')}</ol></nav></body></html>`);
   zip.file('EPUB/book.opf', documentHeader + `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:langy:pdf:${xml(book.id)}</dc:identifier><dc:title>${title}</dc:title><dc:language>${language}</dc:language>${creator ? `<dc:creator>${creator}</dc:creator>` : ''}<meta property="dcterms:modified">${modified}</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>${manifest.join('')}</manifest><spine>${spine.join('')}</spine></package>`);

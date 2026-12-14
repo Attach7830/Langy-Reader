@@ -1300,7 +1300,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <p id="pdf-review-status" class="field-note" role="status" hidden></p>
         <details id="pdf-ai" class="pdf-ai" hidden>
           <summary>AI cleanup</summary>
-          <p class="field-note">Fix OCR errors, split words and broken lines. Selected pages go to your configured AI service. You can close the editor and review suggestions later in the process queue.</p>
+          <p class="field-note">Fix split words rejoins words broken by hyphens locally. Start cleanup also checks OCR and line breaks using your configured AI service. Review changes before saving.</p>
           <div class="pdf-text-actions" id="pdf-ai-options">
             <select id="pdf-ai-scope" aria-label="Pages to clean">
               <option value="current">Current page</option>
@@ -1310,6 +1310,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
             <input id="pdf-ai-range" type="text" aria-label="Page range" placeholder="1–12, 45" hidden>
             <label class="checkbox-row"><input id="pdf-ai-headers" type="checkbox"> Remove running headers, footers and page numbers</label>
             <button class="button secondary" type="button" id="pdf-ai-start">Start cleanup</button>
+            <button class="button secondary" type="button" id="pdf-ai-join">Fix split words</button>
           </div>
           <div class="pdf-text-actions" id="pdf-ai-running" hidden>
             <button class="button secondary" type="button" id="pdf-ai-background">Run in background</button>

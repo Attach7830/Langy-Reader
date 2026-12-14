@@ -319,6 +319,8 @@ export async function openAISettings(dir, demo, { webSearch = openWebSearch() } 
       const instructions = [
         'Proofread this OCR transcription. The primary book language is ' + languageName(language) + '.',
         'Correct only unmistakable OCR mistakes, broken line wrapping, split words, and spurious hyphenation.',
+        'A line-end hyphen may be followed by a space instead of a newline. Rejoin split words such as "co- mienza" → "comienza", "po- demos" → "podemos", and "to- das" → "todas".',
+        'Keep genuine compounds such as "teórico-práctico" and "well-known", dialogue dashes, ranges and intentional paragraph breaks. A page may start or end mid-sentence.',
         'Preserve the original languages, script, wording, spelling conventions, accents, names, numbers, citations, paragraph boundaries, verse and dialogue.',
         'Never translate, paraphrase, summarize, add explanations, complete fragments, or invent missing words. Leave uncertain text and correct text unchanged.',
         removeHeaders ? 'Remove only clearly isolated running headers, footers and printed page numbers at page boundaries. Keep headings and footnotes.'

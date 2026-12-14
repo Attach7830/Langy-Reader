@@ -716,10 +716,9 @@ async function openBook(book, textEdition = readingPdfEpub && activeBook?.id ===
     let position = progress[book.id]?.target, archive, pdfSource;
     if (textEdition) {
       const edition = await api(`/api/books/${book.id}/epub-text`, { signal });
-      const { pdfEpub } = await readerModule(() => import('./pdf-epub.js'), signal);
-      archive = await pdfEpub(book, edition);
+      const { pdfEdition } = await readerModule(() => import('./pdf-epub.js'), signal);
+      ({ archive, pdfSource } = await pdfEdition(book, edition));
       signal.throwIfAborted();
-      pdfSource = { total: edition.total, pages: edition.pages.map(({ number }) => number) };
       activeBook = { ...book, epubRevision: edition.revision };
       const saved = progress[book.id]?.epubPosition;
       if (saved?.revision === edition.revision && saved.page === position) position = saved.cfi;

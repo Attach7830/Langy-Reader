@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
+import { setImmediate as yieldToServer } from 'node:timers/promises';
+import { repairSplitWords } from '../shared/ocr-words.js';
 import { normalizePatterns } from '../shared/exclusion-patterns.js';
 import { validPdfBoxes } from '../shared/pdf-regions.js';
 import { RequestError } from './books.js';
@@ -9,7 +11,7 @@ import { PROCESS_YIELD } from './process-scheduler.js';
 const active = state => state === 'running' || state === 'queued';
 const changed = () => new RequestError(409, 'The PDF text changed. Reopen the editor before running cleanup.');
 
-export function openPdfCleanup(dir, { library, accounts, learning, scheduler, ai, withAI }) {
+export function openPdfCleanup(dir, { library, accounts, learning, scheduler, ai, withAI, lookupSynonyms }) {
   const db = new DatabaseSync(join(dir, 'pdf-cleanup.sqlite'));
   db.exec(`PRAGMA journal_mode=WAL;
     PRAGMA foreign_keys=ON;
@@ -24,7 +26,8 @@ export function openPdfCleanup(dir, { library, accounts, learning, scheduler, ai
     ) STRICT;
     UPDATE jobs SET state='queued' WHERE state='running'`);
   const running = new Map();
-  const lookup = db.prepare('SELECT id,revision,state,complete,total,error FROM jobs WHERE book=? AND owner=?');
+  const lookup = db.prepare(`SELECT id,revision,state,complete,total,error,
+    json_extract(draft,'$.wordsOnly') AS wordsOnly FROM jobs WHERE book=? AND owner=?`);
   const find = book => lookup.get(book.id, book.owner);
   const results = db.prepare('SELECT page,original,text FROM suggestions WHERE job=? ORDER BY page');
   const advance = db.prepare('UPDATE jobs SET complete=? WHERE id=?');
@@ -44,15 +47,15 @@ export function openPdfCleanup(dir, { library, accounts, learning, scheduler, ai
     if (review.state !== 'ready' || revision !== review.revision) throw changed();
     return review;
   }
-  async function cleanPage(book, { page, revision, text, removeHeaders }, signal) {
+  async function cleanPage(book, { page, revision, text, removeHeaders, wordsOnly }, signal) {
     const review = check(book, page, revision);
     const original = text === undefined ? review.page.text : text;
     if (typeof original !== 'string' || original.length > 40000)
       throw new RequestError(422, 'Use up to 40,000 characters per page for AI cleanup.');
-    const cleaned = /[\p{L}\p{N}]/u.test(original)
-      ? await ai.cleanOCR({ text: original, language: book.language, removeHeaders: removeHeaders === true }, signal)
-      : original;
-    return { original, text: cleaned };
+    const repaired = repairSplitWords(original, book.language, lookupSynonyms);
+    if (wordsOnly === true || !/[\p{L}\p{N}]/u.test(repaired)) return { original, text: repaired };
+    const cleaned = await ai.cleanOCR({ text: repaired, language: book.language, removeHeaders: removeHeaders === true }, signal);
+    return { original, text: repairSplitWords(cleaned, book.language, lookupSynonyms) };
   }
 
   async function run(id) {
@@ -64,8 +67,11 @@ export function openPdfCleanup(dir, { library, accounts, learning, scheduler, ai
     try {
       db.prepare("UPDATE jobs SET state='running' WHERE id=?").run(id);
       const pages = JSON.parse(job.pages);
-      const edits = new Map(JSON.parse(job.draft).edits.map(edit => [edit.page, edit.text]));
+      const draft = JSON.parse(job.draft);
+      const edits = new Map(draft.edits.map(edit => [edit.page, edit.text]));
       for (let i = job.complete; i < pages.length; i++) {
+        if (draft.wordsOnly && i % 12 === 11) await yieldToServer();
+        controller.signal.throwIfAborted();
         if (scheduler.shouldYield()) {
           db.prepare("UPDATE jobs SET state='queued' WHERE id=?").run(id);
           return PROCESS_YIELD;
@@ -76,9 +82,10 @@ export function openPdfCleanup(dir, { library, accounts, learning, scheduler, ai
         const visitor = accounts.visitorForOwner(job.owner);
         const book = library.getBook(job.book, visitor);
         if (book.owner !== job.owner || book.canEdit === false || book.format !== 'pdf') throw changed();
-        const result = await withAI(visitor, () => cleanPage(book, {
-          page, revision: job.revision, text: edits.get(page), removeHeaders: Boolean(job.headers),
-        }, controller.signal));
+        const processPage = () => cleanPage(book, {
+          page, revision: job.revision, text: edits.get(page), removeHeaders: Boolean(job.headers), wordsOnly: draft.wordsOnly,
+        }, controller.signal);
+        const result = draft.wordsOnly ? await processPage() : await withAI(visitor, processPage);
         controller.signal.throwIfAborted();
         // A restart must never skip a suggestion or store it twice.
         db.exec('BEGIN IMMEDIATE');
@@ -118,7 +125,8 @@ export function openPdfCleanup(dir, { library, accounts, learning, scheduler, ai
     const id = randomUUID(), created = Date.now();
     db.prepare(`INSERT OR REPLACE INTO jobs(id,book,owner,revision,state,created,total,pages,draft,headers)
       VALUES(?,?,?,?,'queued',?,?,?,?,?)`).run(id, book.id, book.owner, revision, created, included.length,
-        JSON.stringify(included), JSON.stringify({ edits, boxes, excluded, patterns }), Number(body.removeHeaders === true));
+        JSON.stringify(included), JSON.stringify({ edits, boxes, excluded, patterns, wordsOnly: body.wordsOnly === true }),
+        Number(body.removeHeaders === true));
     schedule({ id, created });
     return find(book);
   }
@@ -140,6 +148,7 @@ export function openPdfCleanup(dir, { library, accounts, learning, scheduler, ai
     scheduler.wake(true);
   }
   const list = () => db.prepare(`SELECT id,book,owner,created,state,complete,total,error,
+    json_extract(draft,'$.wordsOnly') AS wordsOnly,
     EXISTS(SELECT 1 FROM suggestions WHERE job=jobs.id) AS changed FROM jobs`).all();
   for (const job of db.prepare("SELECT id,created FROM jobs WHERE state='queued'").all()) schedule(job);
   return { queue, get, list, stop, forget, cleanPage, close: () => db.close() };

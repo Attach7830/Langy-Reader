@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+import JSZip from 'jszip';
+import { repairSplitWords } from '../shared/ocr-words.js';
+import { pdfEdition, pdfEpub } from '../src/pdf-epub.js';
+
+const book = { id: 'test', format: 'pdf', title: 'Lectura', language: 'es', sectionHeadings: true };
+
+test('spaced hyphens, wrapped words, nonbreaking spaces and discretionary hyphens in Spanish OCR', () => {
+  const source = 'La lectura co- mienza. Po-\u00a0demos leer to- das las pa-\r\n labras\n' +
+    'en el con- texto: tele‐ visión, intertex- tura, tam- bién, condi- ciones, expre- sión,\n' +
+    're- trospectivamente, te- le- visión, ilus\u00ad tración y pá\u00adgina.';
+  const expected = 'La lectura comienza. Podemos leer todas las palabras\n' +
+    'en el contexto: televisión, intertextura, también, condiciones, expresión,\n' +
+    'retrospectivamente, televisión, ilustración y página.';
+  assert.equal(repairSplitWords(source, 'es-MX'), expected);
+  assert.equal(repairSplitWords(expected, 'es'), expected);
+});
+
+test('protect compounds, dialogue, paragraph breaks, ranges and suspended hyphens', () => {
+  const source = '—Hola. 2010-2012, 10- 12, x - y. Teórico-práctico y well-known.\n' +
+    'pre- y posguerra, mono- o bilingüe, e-mail, siglas ABC- DEF, fin-\n\nnuevo.';
+  assert.equal(repairSplitWords(source, 'es'), source);
+  assert.equal(repairSplitWords('teórico- práctico', 'es'), 'teórico-práctico');
+  const lookup = ({ word }) => ({ senses: ['well-known', 'computer'].includes(word) ? [{}] : [] });
+  assert.equal(repairSplitWords('A well- known com- puter.', 'en', lookup), 'A well-known computer.');
+  assert.equal(repairSplitWords('pre- and post-war', 'en', lookup), 'pre- and post-war');
+});
+
+test('the EPUB joins continuations and retains each source page for contents, lookup and navigation', async () => {
+  const pages = [
+    { number: 1, text: 'Galeno aplicaba a los' },
+    { number: 2, text: 'venenos.\n\nOtro apartado\n\nLa lectura co-', headings: [1] },
+    { number: 3, text: 'mienza aquí.\n\nTexto sin terminar' },
+    { number: 4, text: 'nuevo apartado\n\nTexto', headings: [0] },
+    { number: 6, text: 'otro texto completo.' },
+    { number: 7, text: 'otro apartado', headings: [0] },
+    { number: 8, text: 'nuevo texto.' },
+    { number: 9, text: 'otra página.' },
+  ];
+  const edition = { pages, total: 9 };
+  const { archive, pdfSource } = await pdfEdition(book, edition);
+  assert.deepEqual(pdfSource.sections, [[1, 2, 3], [4], [6], [7], [8], [9]]);
+  assert.deepEqual(pdfSource.locate(2), { number: 2, index: 0 });
+  assert.deepEqual(pdfSource.locate(5), { number: 6, index: 2 });
+  assert.deepEqual(pdfSource.contents.map(item => item.target), pages.map(p => p.number));
+  const zip = await JSZip.loadAsync(archive);
+  assert.equal(zip.file('EPUB/page-2.xhtml'), null);
+  const xhtml = await zip.file('EPUB/page-1.xhtml').async('string');
+  const dom = new JSDOM(xhtml, { contentType: 'application/xhtml+xml' });
+  const { body } = dom.window.document;
+  assert.match(body.textContent, /Galeno aplicaba a los venenos\./);
+  assert.match(body.textContent, /La lectura comienza aquí\./);
+  assert.equal(body.querySelector('h2').textContent, 'Otro apartado');
+  const root = pdfSource.root(body, 2);
+  assert.equal(root.firstElementChild.textContent, 'venenos.');
+  assert.equal(pdfSource.pageAt(root.firstElementChild.firstChild, 0), 2);
+  assert.equal(pdfSource.pageAt(null, 2), 6);
+  dom.window.close();
+  assert.match(await zip.file('EPUB/nav.xhtml').async('string'), /page-1\.xhtml#page-2/);
+  const exported = await JSZip.loadAsync(await pdfEpub(book, edition));
+  assert.equal(await exported.file('EPUB/page-1.xhtml').async('string'), xhtml);
+  assert.doesNotMatch(await exported.file('EPUB/page-4.xhtml').async('string'), /data-pdf-page/);
+});
+
+test('image chapters are distinct even if the text looks like a continuation', async () => {
+  const pages = [{ number: 1, text: 'Una frase' }, { number: 2, text: 'sin título' }];
+  const zip = await JSZip.loadAsync(await pdfEpub(book, { pages, chapterHeadings: true }));
+  assert.match(await zip.file('EPUB/page-2.xhtml').async('string'), /<h1 dir="auto">Page 2<\/h1>/);
+});

@@ -270,7 +270,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     if (demo || book.format !== 'pdf') return null;
     const revision = transcripts.textRevision(book);
     if ((!book.ocrComplete && revision === (book.pdfTextSource ?? book.contentRevision ?? '')) || !indexed(book, revision)) return null;
-    return db.prepare('SELECT 1 FROM chapters WHERE book=? AND has_spoken_text(text) LIMIT 1').get(book.id) ? revision || 'ocr' : null;
+    // Earlier EPUB locations used one spine item per scan. Resume those by PDF page instead.
+    return db.prepare('SELECT 1 FROM chapters WHERE book=? AND has_spoken_text(text) LIMIT 1').get(book.id) ? 'flow-2:' + (revision || 'ocr') : null;
   }
   function epubText(book) {
     const revision = epubRevision(book);

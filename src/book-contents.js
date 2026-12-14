@@ -32,7 +32,7 @@ export function bookContents({ renderer, book, go, focus = () => {}, jumpPage, b
         if (marker) item.append(element('span', 'toc-marker', 'Reading marker'));
         if (target != null) {
           item.type = 'button'; item.addEventListener('click', () => jump(target));
-          if (target?.index === current.sectionIndex || isPdf && Number.isInteger(target) && target === current.pageNumber) item.setAttribute('aria-current', 'location');
+          if (Number.isInteger(target) ? target === (current.sourcePage ?? current.pageNumber) : target.index === current.sectionIndex) item.setAttribute('aria-current', 'location');
         }
         list.append(item);
       }

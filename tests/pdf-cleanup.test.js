@@ -103,3 +103,41 @@ test('a disabled account and stale or invalid requests never send pages to AI', 
   await scheduler.close();
   worker.close();
 });
+
+test('AI cleanup rejoins OCR hyphens even when the model echoes a page or leaves splits', async t => {
+  const { dir, services } = await fixture(t);
+  const scheduler = openProcessScheduler(dir);
+  const source = { ...book, language: 'es' };
+  services.library.getBook = () => source;
+  const original = 'La lectura co- mienza aquí. Po- demos leer to- das las páginas.';
+  const text = 'La lectura comienza aquí. Podemos leer todas las páginas.';
+  services.ai.cleanOCR = async input => input.text;
+  const worker = openPdfCleanup(dir, { ...services, scheduler });
+  t.after(async () => { await scheduler.close(); worker.close(); });
+  assert.deepEqual(await worker.cleanPage(source, { page: 1, revision: 'v1', text: original }), { original, text });
+  services.ai.cleanOCR = async () => original;
+  worker.queue(source, { ...input, pages: [1], edits: [{ page: 1, text: original }] });
+  await tick();
+  const job = worker.get(source);
+  assert.equal(job.state, 'ready', job.error);
+  assert.deepEqual({ ...job.suggestions[0] }, { page: 1, original, text });
+});
+
+test('local word repair uses drafts, skips excluded and unchanged pages, and never calls AI', async t => {
+  const { dir, services, calls } = await fixture(t);
+  services.withAI = () => assert.fail('should not load any AI connection');
+  const scheduler = openProcessScheduler(dir);
+  const worker = openPdfCleanup(dir, { ...services, scheduler });
+  t.after(async () => { await scheduler.close(); worker.close(); });
+  const original = 'A impor- tância da pa- lavra.';
+  worker.queue(book, { ...input, wordsOnly: true, edits: [{ page: 1, text: original }] });
+  await tick();
+  const job = worker.get(book, true);
+  assert.equal(job.state, 'ready', job.error);
+  assert.equal(job.complete, 2);
+  assert.equal(job.draft.wordsOnly, true);
+  assert.equal(worker.list()[0].wordsOnly, 1);
+  assert.equal(job.suggestions.length, 1);
+  assert.deepEqual({ ...job.suggestions[0] }, { page: 1, original, text: 'A importância da palavra.' });
+  assert.deepEqual(calls, []);
+});

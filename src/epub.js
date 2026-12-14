@@ -234,12 +234,11 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
   let spineSizes = [], syncResolution;
   let preferences = settings;
   let disposed = false;
-  const pdfPage = (index) => pdfSource?.pages[index];
-  const sourceKey = (index) => pdfSource ? `pdf:${pdfPage(index)}` : `epub:${index}`;
-  const pdfIndex = (page) => {
-    const index = pdfSource.pages.findIndex((number) => number >= page);
-    return index < 0 ? pdfSource.pages.length - 1 : index;
-  };
+  let activePdfPage;
+  function unit(contents, page) {
+    const root = pdfSource ? pdfSource.root(contents.content, page) : contents.content;
+    return { key: pdfSource ? `pdf:${page}` : `epub:${contents.sectionIndex}`, root, track: () => trackText(root, language) };
+  }
   const size = () => [host.clientWidth, host.clientHeight];
   function destroy() {
     if (disposed) return;
@@ -258,6 +257,22 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
     });
     try { await Promise.race([rendition.display(target), failed]); }
     finally { renderError = undefined; controller.abort(); }
+  }
+
+  async function displayPdf(page) {
+    const { number, index } = pdfSource.locate(page);
+    if (pdfSource.sections[index][0] === number) return display(index);
+    const section = book.spine.get(index);
+    await section.load(book.load.bind(book)); signal.throwIfAborted();
+    const root = pdfSource.root(section.document.querySelector('body'), number);
+    const range = section.document.createRange();
+    range.selectNodeContents(root.firstElementChild?.firstChild || root); range.collapse(true);
+    const target = section.cfiFromRange(range);
+    await display(target);
+    // Several source pages can share a screen. Keep an explicit jump on the
+    // requested page even when the preceding paragraph is also visible.
+    sourceAnchor = { index, target, number };
+    return target;
   }
 
   try {
@@ -313,14 +328,23 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       if (sourceAnchor && sourceAnchor.index !== start.index) sourceAnchor = undefined;
       lastTarget = sourceAnchor?.target || start.cfi;
       const { page, total } = start.displayed;
-      const section = book.spine.get(start.index), entries = navigation.filter((entry) => entry.target?.index === start.index);
+      const section = book.spine.get(start.index), entries = pdfSource ? [] : navigation.filter((entry) => entry.target?.index === start.index);
       let heading = entries[0]?.label;
       for (const entry of entries) {
         if (!entry.target.fragment) { heading = entry.label; continue; }
         const anchor = section.document?.getElementById(entry.target.fragment);
         if (anchor && comparePosition.compare(section.cfiFromElement(anchor), lastTarget) <= 0) heading = entry.label;
       }
-      const origin = pdfPage(start.index);
+      if (pdfSource) {
+        const contents = rendition.getContents().find(item => item.sectionIndex === start.index);
+        let node;
+        if (pdfSource.sections[start.index].length > 1) {
+          try { node = contents?.range(lastTarget)?.startContainer; } catch { /* Use the first page while laying out. */ }
+        }
+        activePdfPage = sourceAnchor?.number ?? pdfSource.pageAt(node, start.index);
+        heading = pdfSource.contents.find(entry => entry.target === activePdfPage)?.label;
+      }
+      const origin = activePdfPage;
       heading ||= section.document?.querySelector('h1,h2,h3')?.textContent?.replace(/\s+/gu, ' ').trim()
         || (origin ? `Page ${origin}` : `Section ${start.index + 1}`);
       const count = book.spine.length;
@@ -336,10 +360,11 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
     if (typeof position === 'string' && position.startsWith('epubcfi(')) {
       try { await display(position); resumedTarget = position; }
       catch { await display(); }
-    } else await display(pdfSource && Number.isInteger(position) ? pdfIndex(position) : undefined);
+    } else if (pdfSource && Number.isInteger(position)) resumedTarget = await displayPdf(position);
+    else await display();
     await new Promise(requestAnimationFrame);
     const resumed = await rendition.currentLocation();
-    if (resumedTarget && resumed?.start) sourceAnchor = { target: resumedTarget, index: resumed.start.index, page: resumed.start.displayed.page };
+    if (resumedTarget && resumed?.start) sourceAnchor = { ...sourceAnchor, target: resumedTarget, index: resumed.start.index, page: resumed.start.displayed.page };
     // Web fonts can change column boundaries after the first display. Restore
     // the requested text point once those fonts have finished, not its old column.
     await Promise.all(rendition.getContents().map((contents) => contents.document.fonts?.ready));
@@ -406,7 +431,7 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       if (reflowing || disposed) return null;
       const current = rendition.currentLocation()?.start || rendition.location?.start;
       if (pdfSource) {
-        const target = pdfPage(current?.index);
+        const target = activePdfPage;
         return target ? { progress: String(target), percentage: target / pdfSource.total, target } : null;
       }
       const contents = rendition.getContents().find((item) => item.sectionIndex === current?.index);
@@ -430,9 +455,8 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       if (pdfSource) {
         const saved = Number.isInteger(remote.langyTarget) ? remote.langyTarget : /^\d+$/u.test(remote.progress) ? Number(remote.progress) : null;
         const page = saved ?? Math.round(remote.percentage * pdfSource.total);
-        const index = pdfIndex(page);
-        await display(index);
-        syncResolution = { exact: saved === pdfPage(index) };
+        await displayPdf(page);
+        syncResolution = { exact: saved === pdfSource.locate(page).number };
         await settle(); return;
       }
       if (typeof remote.langyTarget === 'string' && remote.langyTarget.startsWith('epubcfi(')) {
@@ -471,9 +495,11 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       destroy,
       syncPosition,
       get syncResolution() { return syncResolution; },
-      get contents() { return epubContents(book); },
+      get contents() { return pdfSource?.contents ?? epubContents(book); },
+      get sourcePage() { return activePdfPage; },
       get sectionIndex() { return activeSection; },
       async sectionTarget(direction) {
+        if (pdfSource) return pdfSource.pages[pdfSource.pages.indexOf(activePdfPage) + direction] ?? null;
         const toc = epubContents(book).filter((entry) => entry.target);
         const targets = toc.length ? toc.map((entry) => entry.target) : book.spine.spineItems.filter((item) => item.linear).map((item) => ({ index: item.index }));
         const section = book.spine.get(activeSection);
@@ -492,40 +518,45 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       get pageSections() {
         const labels = new Map();
         for (const item of epubContents(book)) if (item.target && !labels.has(item.target.index)) labels.set(item.target.index, item.label);
-        return book.spine.spineItems.map(({ index }) => ({ index, label: labels.get(index) || (pdfSource ? `Page ${pdfPage(index)}` : `Section ${index + 1}`) }));
+        return book.spine.spineItems.map(({ index }) => {
+          const pages = pdfSource?.sections[index];
+          const label = pages?.length > 1 ? `Pages ${pages[0]}–${pages.at(-1)}` : labels.get(index) || `Section ${index + 1}`;
+          return { index, label };
+        });
       },
       readingRoots() { return rendition.getContents().map((contents) => contents.content).filter(Boolean); },
       bookmarkTarget(range) {
         const contents = rendition.getContents().find((content) => content.document === range.startContainer.ownerDocument);
         if (!contents) return;
-        if (pdfSource) return pdfPage(contents.sectionIndex);
+        if (pdfSource) return pdfSource.pageAt(range.startContainer, contents.sectionIndex);
         const start = range.cloneRange();
         start.collapse(true);
         return contents.cfiFromRange(start);
       },
       vocabularyPages() {
         if (reflowing) return [];
-        return rendition.getContents().filter((contents) => contents.content).map((contents) => ({
-          key: sourceKey(contents.sectionIndex), root: contents.content, track: () => trackText(contents.content, language),
-        }));
+        return rendition.getContents().filter(contents => contents.content).flatMap(contents =>
+          pdfSource ? pdfSource.sections[contents.sectionIndex].map(page => unit(contents, page)) : [unit(contents)]);
       },
       audioUnit() {
         if (reflowing) return null;
         const index = activeSection;
         const contents = rendition.getContents().find((content) => content.sectionIndex === index);
         if (!contents?.content) return null;
-        return { key: sourceKey(index), root: contents.content, track: () => trackText(contents.content, language) };
+        return unit(contents, activePdfPage);
       },
       audioTarget(key) {
         const ordinal = Number(key.split(':')[1]);
-        return { index: pdfSource ? pdfIndex(ordinal) : ordinal };
+        return pdfSource ? ordinal : { index: ordinal };
       },
       async revealWord(range, { valid = () => true } = {}) {
         if (!valid() || !range.startContainer.isConnected) return;
         const contents = rendition.getContents().find((content) => content.document === range.startContainer.ownerDocument);
         if (!contents) return;
         sourceAnchor = undefined;
-        await display(contents.cfiFromRange(range));
+        const target = contents.cfiFromRange(range);
+        await display(target);
+        if (pdfSource) sourceAnchor = { target, index: contents.sectionIndex, number: pdfSource.pageAt(range.startContainer, contents.sectionIndex) };
         report(rendition.currentLocation());
       },
       readingOutline() { return outline ??= inferOutline(book, signal); },
@@ -540,7 +571,7 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       async go(target) {
         sourceAnchor = undefined;
         if (pdfSource && Number.isInteger(target)) {
-          await resize(); await display(pdfIndex(target)); await settle(); return;
+          await resize(); await displayPdf(target); await settle(); return;
         }
         if (Number.isInteger(target?.page)) {
           await resize();
@@ -564,20 +595,22 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
         if (target?.text) {
           await resize();
           const ordinal = Number(target.key.split(':')[1]);
-          const index = pdfSource ? pdfIndex(ordinal) : ordinal;
-          if (pdfSource && pdfPage(index) !== ordinal) { await display(index); await settle(); return; }
+          const source = pdfSource?.locate(ordinal);
+          const index = source?.index ?? ordinal;
+          if (source && source.number !== ordinal) { await displayPdf(ordinal); await settle(); return; }
           const section = book.spine.get(index);
           await section.load(book.load.bind(book)); signal.throwIfAborted();
-          const track = trackText(section.document.querySelector('body') || section.document.documentElement, language);
+          const body = section.document.querySelector('body') || section.document.documentElement;
+          const track = trackText(pdfSource ? pdfSource.root(body, ordinal) : body, language);
           const word = track.words.find((item) => item.to > target.from), range = word && track.rangeFor(word);
           if (!range) {
-            if (pdfSource) { await display(index); await settle(); return; }
+            if (pdfSource) { await displayPdf(ordinal); await settle(); return; }
             throw new Error('This text match could not be located.');
           }
           const match = section.cfiFromRange(range);
           await display(match); await settle();
           const location = await rendition.currentLocation();
-          sourceAnchor = { target: match, index: location.start.index, page: location.start.displayed.page };
+          sourceAnchor = { target: match, index: location.start.index, page: location.start.displayed.page, number: source?.number };
           report(location); return;
         }
         let location = typeof target === 'string' ? target : target.cfi ?? target.index;
