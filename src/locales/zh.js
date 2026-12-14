@@ -1,5 +1,8 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "View preview": "查看预览",
+  "Final review on January 1": "1 月 1 日生成全年回顾",
+  "Longest streak (days)": "最长连续阅读天数",
   "Keep current": "保持原设置",
   "Add patterns": "添加模式",
   "Replace patterns": "替换模式",

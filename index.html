@@ -174,7 +174,10 @@
         </div>
         <button class="button primary" id="import-book" data-full-access type="button"><i data-lucide="plus"></i><span>Import book</span></button>
       </div>
-      <button id="review-feature" type="button" hidden><strong id="review-feature-title"></strong><span>See your early preview →</span></button>
+      <button id="review-feature" type="button" hidden>
+        <img src="./shared/review-book.svg" alt="" width="100" height="64">
+        <strong id="review-feature-title"></strong><span>View preview<i data-lucide="chevron-right" aria-hidden="true"></i></span>
+      </button>
       <p class="field-note" data-safe-mode-notice hidden>Safe mode is on. You can read and listen to the books you have access to, and save your bookmarks and progress.</p>
       <div class="storage-status" id="storage-warning" data-low="true" data-full-access hidden>
         <span role="status"></span>
@@ -805,19 +808,42 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     </div>
   </dialog>
   <dialog id="review-dialog" class="modal" aria-labelledby="review-heading">
-    <header class="modal-header"><h2 id="review-heading">Year in Review</h2><button type="button" class="icon-button" data-close aria-label="Close review"><i data-lucide="x"></i></button></header>
-    <div class="modal-body form-stack">
-      <div class="button-row"><select aria-label="Review year" id="review-year" hidden></select><a class="button primary" id="review-download" download hidden>Download PNG</a></div>
-      <p id="review-early" class="field-note" hidden>This saved preview covers reading since January 1. Langy saves the final review on January 1 of next year.</p>
-      <button id="review-update" type="button" class="button secondary small" hidden>Update preview</button>
-      <details id="review-languages" hidden>
-        <summary>Reading by language</summary>
-        <div id="review-rows" aria-live="polite"></div>
-      </details>
+    <header class="review-cover">
+      <div>
+        <h2 id="review-heading">Year in Review</h2>
+        <div class="review-period">
+          <select aria-label="Review year" id="review-year" hidden></select>
+          <span id="review-dates" data-user-content></span>
+        </div>
+      </div>
+      <img src="./shared/review-book.svg" width="195" height="125" alt="">
+      <button type="button" class="icon-button" data-close aria-label="Close review"><i data-lucide="x"></i></button>
+    </header>
+    <div class="modal-body">
       <p id="review-note" role="status"></p>
       <button id="review-retry" class="button secondary small" type="button" hidden>Retry image</button>
+      <dl id="review-totals" hidden></dl>
+      <section id="review-calendar" hidden>
+        <div class="review-key">
+          <h3>Reading minutes per day</h3>
+          <span id="review-scale" aria-hidden="true" dir="ltr"></span>
+        </div>
+        <div id="review-days" role="group" data-user-content dir="ltr"></div>
+        <output id="review-caption" data-user-content></output>
+      </section>
+      <section id="review-languages" hidden>
+        <h3><button id="review-expand" type="button" aria-expanded="false" aria-controls="review-rows">
+          Reading by language<i data-lucide="chevron-down" aria-hidden="true"></i>
+        </button></h3>
+        <div id="review-rows"></div>
+      </section>
       <img id="review-preview" hidden alt="">
     </div>
+    <footer class="review-actions">
+      <span id="review-early" hidden>Final review on January 1</span>
+      <button id="review-update" type="button" class="button quiet small" hidden><i data-lucide="refresh-cw" aria-hidden="true"></i>Update preview</button>
+      <a class="button primary small" id="review-download" download hidden><i data-lucide="download" aria-hidden="true"></i>Download PNG</a>
+    </footer>
   </dialog>
   <dialog id="ai-connection-dialog" class="modal" aria-labelledby="ai-connection-heading">
     <header class="modal-header"><h2 id="ai-connection-heading">AI connection</h2><button type="button" class="icon-button" data-close aria-label="Close AI connection"><i data-lucide="x"></i></button></header>

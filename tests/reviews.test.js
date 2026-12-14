@@ -70,6 +70,14 @@ test('local December previews refresh only on request, then freeze after the las
   assert.deepEqual(await png(),[2,3,3,1],'an explicit update includes new books');
   assert.deepEqual(await png(),[2,3,3,1],'identical previews reuse the PNG');
   assert.deepEqual(store.languages('a',2026),reviewStats(2026,history,'2026-12-01').ranks);
+  const {summary}=store.details('a',2026);
+  assert.equal(summary.days,3);
+  assert.equal(summary.longest,3);
+  assert.equal(summary.books,3);
+  assert.equal(summary.minutes.length,365);
+  assert.equal(summary.minutes.at(-32),0.04,'two languages on November 30');
+  assert.equal(summary.previewDate,'2026-12-01');
+  assert.equal(store.details('b',2026),undefined);
   assert.equal(store.languages('b',2026),undefined);
   assert.deepEqual(await png('b'),[3,0,0,1],'other readers see only their own preview');
   assert.deepEqual(store.languages('b',2026),[]);
@@ -84,6 +92,8 @@ test('local December previews refresh only on request, then freeze after the las
   assert.deepEqual(await png(),[5,4,3,0],'direct image requests finalize the previous year');
   assert.deepEqual(await store.archive('a'),{featured:null,years:[2026]});
   const finalRows=reviewStats(2026,history).ranks;
+  const finalDetails=store.details('a',2026);
+  assert.equal(finalDetails.summary.previewDate,null);
   history.length=0;
   store.close();store=openReviews(dir,options);
   now=Date.parse('2028-02-05');
@@ -91,6 +101,7 @@ test('local December previews refresh only on request, then freeze after the las
   assert.deepEqual((await store.archive('a')).years,[2027,2026]); assert.equal(draws,6);
   assert.deepEqual(await png(),[5,4,3,0]);
   assert.deepEqual(store.languages('a',2026),finalRows);
+  assert.deepEqual(store.details('a',2026),finalDetails);
 });
 
 test('upgrading replaces the old December snapshot in the UI without destroying the original',async t=>{
@@ -157,10 +168,13 @@ test('existing posters remain intact until an explicit preview update, including
   t.after(async()=>{store.close();db.close();await rm(dir,{recursive:true,force:true});});
   assert.deepEqual([...(await store.image('a',2025)).png],[170]);
   assert.equal(store.languages('a',2025),null);
+  assert.deepEqual(store.details('a',2025),{languages:null,summary:null});
+  assert.equal(store.details('a',2026).summary,null);
   assert.deepEqual([...(await store.image('a',2026)).png],[187]);
   assert.equal(draws,0);
   await store.archive('a',undefined,true);
   assert.equal(store.languages('a',2026)[1].milliseconds,1200);
+  assert.equal(store.details('a',2026).summary.days,3);
   history[1].activity[0].ms=90000;
   await store.image('a',2026);
   assert.equal(store.languages('a',2026)[1].milliseconds,1200);

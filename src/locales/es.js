@@ -1,5 +1,8 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "View preview": "Ver avance",
+  "Final review on January 1": "Resumen definitivo el 1 de enero",
+  "Longest streak (days)": "Mejor racha (días)",
   "Keep current": "Sin cambios",
   "Add patterns": "Añadir patrones",
   "Replace patterns": "Sustituir patrones",
@@ -1165,7 +1168,7 @@ export default {
   "Your": "Tu",
   "Your AI is choosing related books…": "La IA está seleccionando libros relacionados…",
   "Your L1 is excluded from vocabulary counts, unfamiliar-word lists and vocabulary-based recommendations. Book text, word counts, reading time and translation languages stay available. Leave blank to include all book languages.": "Tu lengua materna (L1) se excluye del recuento de vocabulario, de las listas de palabras desconocidas y de las recomendaciones basadas en el vocabulario. Esto no afecta al texto, al número de palabras, al tiempo de lectura ni a los idiomas de traducción. Deja el campo en blanco para incluir todos los idiomas.",
-  "Your Year in Review": "Su Año de Revisión",
+  "Your Year in Review": "Tu resumen del año",
   "Your account and sharing": "Su cuenta y compartir",
   "Your administrator manages the narration connection. You can generate audio for books in your own library.": "Su administrador administra la conexión de narración. Usted puede generar audio para los libros en su propia biblioteca.",
   "Your administrator manages the shared book-source connection. Imports go into your own private library.": "Su administrador administra la conexión de código compartido. Las importaciones entran en su propia biblioteca privada.",
@@ -1174,7 +1177,7 @@ export default {
   "Your catalogue": "Tu catálogo",
   "Your feed URL contains a secret key. Langy stores it on the server for your account and does not return it to the browser. Only links on the configured server are followed.": "Su URL de alimentación contiene una clave secreta. Langy lo almacena en el servidor para su cuenta y no la devuelve al navegador. Sólo se siguen los enlaces en el servidor configurado.",
   "Your first observation appears here as you read.": "Su primera observación aparece aquí como usted lee.",
-  "Your first review will appear here on December 1.": "Su primera revisión aparecerá aquí el 1 de diciembre.",
+  "Your first review will appear here on December 1.": "Tu primer resumen anual aparecerá aquí el 1 de diciembre.",
   "Your folder, your audiobook destination": "Tu carpeta, tu destino de audiolibros",
   "Your instance.": "Tu instancia.",
   "Your library": "Tu biblioteca",

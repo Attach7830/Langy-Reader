@@ -45,18 +45,22 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
   // have no saved rows and must not be reconstructed from today's library.
   if (!db.prepare('PRAGMA table_info(calendar_reviews)').all().some(column=>column.name==='languages'))
     db.exec('ALTER TABLE calendar_reviews ADD COLUMN languages TEXT');
+  if (!db.prepare('PRAGMA table_info(calendar_reviews)').all().some(column=>column.name==='summary'))
+    db.exec('ALTER TABLE calendar_reviews ADD COLUMN summary TEXT');
   const pending=new Map();
   const list=db.prepare('SELECT year,previewDate,fingerprint FROM calendar_reviews WHERE owner=? ORDER BY year DESC');
-  const save=db.prepare(`INSERT INTO calendar_reviews(owner,year,previewDate,fingerprint,png,languages) VALUES(?,?,?,?,?,?)
-    ON CONFLICT(owner,year) DO UPDATE SET previewDate=excluded.previewDate, fingerprint=excluded.fingerprint, png=excluded.png, languages=excluded.languages
+  const save=db.prepare(`INSERT INTO calendar_reviews(owner,year,previewDate,fingerprint,png,languages,summary) VALUES(?,?,?,?,?,?,?)
+    ON CONFLICT(owner,year) DO UPDATE SET previewDate=excluded.previewDate, fingerprint=excluded.fingerprint, png=excluded.png,
+      languages=excluded.languages, summary=excluded.summary
     WHERE calendar_reviews.previewDate IS NOT NULL`);
   const read=db.prepare('SELECT png,previewDate FROM calendar_reviews WHERE owner=? AND year=?');
-  const readLanguages=db.prepare('SELECT languages FROM calendar_reviews WHERE owner=? AND year=?');
-  function languages(visitor,year) {
+  const readDetails=db.prepare('SELECT languages,summary FROM calendar_reviews WHERE owner=? AND year=?');
+  function details(visitor,year) {
     if (demo) return;
-    const row=readLanguages.get(account(visitor).id,year);
-    if (row) return row.languages ? JSON.parse(row.languages) : null;
+    const row=readDetails.get(account(visitor).id,year);
+    if (row) return {languages:JSON.parse(row.languages),summary:JSON.parse(row.summary)};
   }
+  const languages=(visitor,year)=>details(visitor,year)?.languages;
   const zoneFor = visitor => db.prepare('SELECT zone FROM calendars WHERE owner=?').get(account(visitor).id)?.zone || 'UTC';
   function calendar(owner,zone) {
     const last=db.prepare('SELECT * FROM calendars WHERE owner=?').get(owner);
@@ -88,11 +92,15 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
         const create=async()=>{
           history ??= activity(visitor,dateOf);
           const stats=reviewStats(y,history,previewDate);
-          const fingerprint=previewDate ? createHash('sha256').update('daily-minutes-v1:').update(JSON.stringify(stats)).digest('hex') : null;
+          const fingerprint=previewDate ? createHash('sha256').update('reading-year-v2:').update(JSON.stringify(stats)).digest('hex') : null;
           if (previewDate && existing?.fingerprint===fingerprint) return;
           const draw=render || (await import('./year-poster.js')).yearPoster;
           const png=await draw(stats);
-          save.run(owner,y,previewDate,fingerprint,png,JSON.stringify(stats.ranks));
+          // Freeze just the aggregates in the poster. Per-language counts overlap,
+          // so adding those rows later would count some books and dates twice.
+          const { days,books,longest,months,calendar }=stats;
+          const summary={days,books,longest,months,previewDate,minutes:calendar.days.map(day=>day.minutes)};
+          save.run(owner,y,previewDate,fingerprint,png,JSON.stringify(stats.ranks),JSON.stringify(summary));
         };
         pending.set(key,create().finally(()=>pending.delete(key)));
       }
@@ -130,5 +138,5 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
     const saved = list.all(account(visitor).id).find(row => row.year === result.featured);
     return { ...result, version: saved?.fingerprint || 'preview' };
   }
-  return {archive,catalogue,image,languages,tick,zoneFor,close() { clearInterval(timer); db.close(); }};
+  return {archive,catalogue,image,languages,details,tick,zoneFor,close() { clearInterval(timer); db.close(); }};
 }

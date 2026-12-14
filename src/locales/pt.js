@@ -1,5 +1,8 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "View preview": "Ver prévia",
+  "Final review on January 1": "Resumo final em 1º de janeiro",
+  "Longest streak (days)": "Maior sequência (dias)",
   "Keep current": "Manter atual",
   "Add patterns": "Adicionar padrões",
   "Replace patterns": "Substituir padrões",

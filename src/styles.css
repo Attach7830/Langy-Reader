@@ -1383,8 +1383,8 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 .profile-calendar footer { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 #reading-year { width: auto; border: 1px solid var(--border); padding: 7px 10px; background: var(--well); color: var(--ink); border-radius: 9px; }
 #reading-year:disabled { appearance: none; background: transparent; border: none; color: var(--muted); padding-inline: 0; opacity: 1; }
-#reading-days { display: grid; grid-template-columns: repeat(var(--weeks),minmax(0,1fr)); gap: clamp(2px, .28cqw, 4px); margin: 20px 0 16px; }
-#reading-days > * { grid-row: var(--row); grid-column: var(--week); min-width: 0; }
+:is(#reading-days,#review-days) { display: grid; grid-template-columns: repeat(var(--weeks),minmax(0,1fr)); gap: clamp(2px, .28cqw, 4px); margin: 20px 0 16px; }
+:is(#reading-days,#review-days) > * { grid-row: var(--row); grid-column: var(--week); min-width: 0; }
 .reading-month { color: var(--muted); font: 500 clamp(10px, 1.45cqw, 13px)/1.2 'DM Sans', sans-serif; padding-bottom: 5px; white-space: nowrap; }
 .reading-day, .reading-swatch {
   background: color-mix(in srgb, var(--brand) var(--intensity, 0%), color-mix(in srgb,var(--ink) 9%,var(--surface)));
@@ -1392,13 +1392,13 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 }
 .reading-day:disabled { background: transparent; box-shadow: inset 0 0 0 1px var(--border); opacity: .7; }
 .reading-day:enabled:is(:hover,:focus-visible,:focus) { outline: 2px solid var(--ink); outline-offset: 1px; }
-#reading-scale { display: inline-flex; gap: 3px; align-items: center; }
+:is(#reading-scale,#review-scale) { display: inline-flex; gap: 3px; align-items: center; }
 .reading-swatch { width: 12px; }
-#reading-scale > :first-child { margin-right: 4px; }
-#reading-scale > :last-child { margin-left: 4px; }
+:is(#reading-scale,#review-scale) > :first-child { margin-right: 4px; }
+:is(#reading-scale,#review-scale) > :last-child { margin-left: 4px; }
 @container (max-width: 690px) {
-  #reading-days { grid-template-columns: repeat(var(--half-weeks),minmax(0,1fr)); }
-  #reading-days > * { grid-column: var(--half-week); grid-row: var(--half-row); }
+  :is(#reading-days,#review-days) { grid-template-columns: repeat(var(--half-weeks),minmax(0,1fr)); }
+  :is(#reading-days,#review-days) > * { grid-column: var(--half-week); grid-row: var(--half-row); }
   .reading-month { font-size: clamp(10px, 3cqw, 13px); }
   .reading-month:nth-of-type(n+7) { margin-top: 12px; }
 }
@@ -1436,7 +1436,7 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
   .proficiency-metrics article:nth-child(odd) { padding-inline-start: 0; border: 0; }
   .proficiency-metrics span, .profile-calendar footer { font-size: 12px; }
   .profile-calendar { margin-top: 10px; }
-  #reading-days { margin: 12px 0; }
+  :is(#reading-days,#review-days) { margin: 12px 0; }
   .proficiency-axis { font-size: 12px; }
   .proficiency-estimates { gap: 8px; margin-bottom: 8px; }
   .proficiency-estimates article { padding: 10px; overflow-wrap: anywhere; }
@@ -1474,18 +1474,6 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 #period-totals strong { display:block; font-size:18px; }
 #period-totals span { font-size:.9rem; }
 .proficiency-data[open] { max-height:22rem; overflow:auto; }
-#review-feature { width:100%; border:0; padding:1rem 1.3rem; margin:.4rem 0 1rem; border-radius:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.5rem; text-align:left; background:#103e35; color:#fff5da; }
-#review-feature strong { color:#dcff73; font-size:1.32rem; }
-#review-dialog .modal-body { grid-template-columns:minmax(0,1fr); }
-#review-preview { display:block; width:100%; height:auto; }
-#review-year { width:auto; }
-#review-languages summary { cursor:pointer; font-weight:600; padding-block:6px; color:var(--brand); }
-#review-rows section { border-top:1px solid var(--border); margin-top:8px; padding:12px 0 4px; }
-#review-rows h3 { font-size:1.08rem; margin:0 0 6px; overflow-wrap:anywhere; }
-#review-rows dl { margin:0; display:grid; grid-template-columns:1fr auto; gap:5px 12px; }
-#review-rows dt { color:var(--muted); }
-#review-rows dd { margin:0; text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
-#review-note:empty { display:none; }
 .process-requester { font-size:.9rem; color:var(--brand); overflow-wrap:anywhere; }
 
 #bulk-toolbar {

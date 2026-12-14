@@ -1140,6 +1140,56 @@ test('a failed year review image leaves language totals available and retries wi
   assert.equal(preview.hasAttribute('src'),false);
 });
 
+test('a saved year review uses the frozen daily totals, switches editions and retains legacy posters', async t => {
+  const {window}=await browser(t), get=s=>document.querySelector(s);
+  t.mock.method(globalThis, 'setInterval', () => 0);
+  window.matchMedia=()=>({matches:true});
+  const minutes=Array(366).fill(0);
+  minutes[59]=25;
+  const summary={minutes,days:1,books:1,longest:1,months:[0,1,...Array(10).fill(0)],previewDate:'2024-12-12'};
+  const languages=['es','zh'].map(language=>({language,days:1,books:1,milliseconds:750000,fresh:3}));
+  let updates=0;
+  globalThis.fetch=async path=>{
+    if (path.endsWith('/preview')) updates++;
+    if (path.endsWith('/languages')) return Response.json(path.includes('2024')?{languages,summary}:{languages:null,summary:null});
+    if (path.includes('.png')) return new Response('poster',{headers:{'Content-Type':'image/png'}});
+    return Response.json({years:[2024,2023],featured:2024,version:'snapshot'});
+  };
+  yearReviews();
+  await until(()=>!get('#review-feature').hidden);
+  get('#review-feature').click();
+  const img=get('#review-preview'), year=get('#review-year'), button=get('#review-expand');
+  await until(()=>img.src.startsWith('blob:') && !get('#review-totals').hidden);
+  img.dispatchEvent(new window.Event('load'));
+  assert.equal(img.hidden,true);
+  assert.equal(get('#review-download').hidden,false);
+  assert.deepEqual([...document.querySelectorAll('#review-totals dd')].map(n=>n.textContent),['25m 0s','1','1','1']);
+  assert.equal(document.querySelectorAll('#review-days .reading-day').length,366);
+  const leap=get('#review-days [data-date="2024-02-29"]');
+  leap.click();
+  assert.match(get('#review-caption').textContent,/Feb 29.*25 min/);
+  leap.dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
+  assert.equal(document.activeElement.dataset.date,'2024-03-01');
+  assert.equal(get('#review-days [data-date="2024-12-13"]').disabled,true);
+  assert.equal(button.ariaExpanded,'false');
+  button.click();
+  assert.equal(button.ariaExpanded,'true');
+  assert.match(get('#review-rows').textContent,/new characters/);
+  assert.equal(updates,0);
+  get('#review-update').click();
+  await until(()=>updates===1 && !get('#review-update').disabled && img.src.startsWith('blob:'));
+  const previous=img.src;
+  year.value='2023';
+  year.dispatchEvent(new window.Event('change'));
+  await until(()=>img.src.startsWith('blob:') && img.src!==previous);
+  img.dispatchEvent(new window.Event('load'));
+  assert.ok(!img.hidden && get('#review-calendar').hidden && get('#review-update').hidden);
+  assert.equal(get('#review-days').childElementCount,0);
+  assert.equal(get('#review-download').download,'Langy-2023-Year-in-Review.png');
+  get('#review-dialog').close();
+  assert.equal(get('#review-download').hasAttribute('href'),false);
+});
+
 test('reading profile renders one language at a time, removes L1 even from stale results and saves account-scoped hours', async (t) => {
   let ui; t.after(()=>ui?.leave()); const dom = await browser(t); let l1 = 'en-US', saved;
   const language = (code) => ({ language:code, unit:code==='zh'?'characters':'lemmas', seen:30, likelyKnown:5, exposures:120, trackedExposures:100, completionExposures:20, books:2, authors:1, trackedHours:1, outsideHours:2, totalHours:3, readingCheck:2, listeningCheck:1, readingEstimate:{range:'Novice–Intermediate',evidence:'Partial exposure record'}, listeningEstimate:{range:'Novice',evidence:'Partial exposure record'}, history:{seen:[{date:'2026-11-20',seen:20},{date:'2026-11-26',seen:30}],observations:[{date:'2026-11-26',known:5,threshold:20,hours:3}]} });

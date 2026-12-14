@@ -637,9 +637,9 @@ if (!demo) app.post('/api/proficiency/reviews/preview', async (req,res) => {
 });
 app.get('/api/proficiency/reviews/:year/languages', (req,res) => {
   const { year } = req.params;
-  const rows = /^[0-9]{4}$/u.test(year) ? reviews.languages(req.visitor, Number(year)) : undefined;
-  if (rows === undefined) throw new RequestError(404,'This reading review is unavailable.');
-  res.set('Cache-Control','private, no-store').json({ languages:rows });
+  const details = /^[0-9]{4}$/u.test(year) ? reviews.details(req.visitor, Number(year)) : undefined;
+  if (!details) throw new RequestError(404,'This reading review is unavailable.');
+  res.set('Cache-Control','private, no-store').json(details);
 });
 app.get('/api/proficiency/reviews/:year.png', async (req,res) => {
   const year = req.params.year;

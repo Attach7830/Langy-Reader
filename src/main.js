@@ -15,6 +15,7 @@ import '@fontsource/noto-sans-sc/400.css';
 import '@fontsource/noto-sans-tc/400.css';
 import './styles.css';
 import './menus.css';
+import './year-reviews.css';
 import { readerBackground } from './reader-background.js';
 import { readerDocks } from './reader-docks.js';
 import { $, $$, api, bookFormatLabel, drawIcons, element, message, toast } from './ui.js';
