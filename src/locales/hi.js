@@ -1,5 +1,14 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Keep current": "कोई बदलाव नहीं",
+  "Add patterns": "पैटर्न जोड़ें",
+  "Replace patterns": "पैटर्न बदलें",
+  "Clear patterns": "सभी पैटर्न हटाएँ",
+  "Skipped": "छोड़ी गईं",
+  "Each book keeps its selected sections and excluded passages.": "हर किताब के चुने गए खंड और छोड़े गए अंश वैसे ही रहेंगे।",
+  "Replacement removes the last generated recording only after the new one is ready. Uploaded audio stays.": "नई रिकॉर्डिंग तैयार होने के बाद ही पिछली बनाई गई रिकॉर्डिंग हटेगी। अपलोड किया गया ऑडियो सुरक्षित रहेगा।",
+  "Only EPUBs and saved OCR editions are included.": "केवल EPUB और सहेजे गए OCR संस्करण शामिल हैं।",
+  "Books in L1 folders and books already in this language are skipped.": "मातृभाषा के फ़ोल्डर की किताबें और इस भाषा में पहले से लिखी किताबें छोड़ दी जाएँगी।",
   "Format": "फ़ॉर्मैट",
   "Patterns": "पैटर्न",
   "Search sections": "अनुभाग खोजें",

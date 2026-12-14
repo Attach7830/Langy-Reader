@@ -1,5 +1,14 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Keep current": "Без изменений",
+  "Add patterns": "Добавить шаблоны",
+  "Replace patterns": "Заменить шаблоны",
+  "Clear patterns": "Очистить шаблоны",
+  "Skipped": "Пропущено",
+  "Each book keeps its selected sections and excluded passages.": "В каждой книге сохранятся выбранные разделы и исключённые фрагменты.",
+  "Replacement removes the last generated recording only after the new one is ready. Uploaded audio stays.": "Последняя созданная запись будет удалена только после готовности новой. Загруженные файлы сохранятся.",
+  "Only EPUBs and saved OCR editions are included.": "Включены только EPUB и сохранённые версии после распознавания текста.",
+  "Books in L1 folders and books already in this language are skipped.": "Книги в папках L1 и книги на выбранном языке будут пропущены.",
   "Format": "Формат",
   "Patterns": "Шаблоны",
   "Search sections": "Поиск по разделам",

@@ -5,12 +5,11 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { RequestError } from './books.js';
 import { extractBook, textChunks } from './book-text.js';
-import { baseLanguage } from '../shared/language.js';
+import { canTranslateTo, preferredTranslation, translationLanguages as languages } from '../shared/translation-targets.js';
 import { textEpub } from './sample.js';
 import { PROCESS_YIELD } from './process-scheduler.js';
 
 const names = new Intl.DisplayNames('en', { type: 'language', fallback: 'none' });
-const languages = 'en es pt pt-BR pt-PT zh zh-Hans zh-Hant fr it ja hi de ko ar ru nl pl sv tr'.split(' ');
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const problem = message => new RequestError(422, message);
 
@@ -69,16 +68,28 @@ async function translate({ baseUrl, model }, from, to, text, signal, context) {
 
 export function openTranslations(dir, { library, accounts, learning, scheduler }) {
   const db = new DatabaseSync(join(dir, 'translations.sqlite'));
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;' +
-    'CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, json TEXT) STRICT;' +
-    'CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, book TEXT UNIQUE, owner TEXT, target TEXT, signature TEXT,' +
-    ' created INTEGER, state TEXT, total INTEGER, complete INTEGER DEFAULT 0, audio INTEGER, error TEXT) STRICT;' +
-    'CREATE TABLE IF NOT EXISTS parts(job TEXT REFERENCES jobs(id) ON DELETE CASCADE, ordinal INTEGER, text TEXT, PRIMARY KEY(job,ordinal)) STRICT;' +
-    "UPDATE jobs SET state='queued' WHERE state IN ('running','importing')");
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, json TEXT) STRICT;');
+  const schema = `CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, book TEXT, owner TEXT, target TEXT, signature TEXT,
+    created INTEGER, state TEXT, total INTEGER, complete INTEGER DEFAULT 0, audio INTEGER, error TEXT, UNIQUE(book,target)) STRICT;
+    CREATE TABLE IF NOT EXISTS parts(job TEXT REFERENCES jobs(id) ON DELETE CASCADE, ordinal INTEGER, text TEXT, PRIMARY KEY(job,ordinal)) STRICT;`;
+  // Older exports were unique by book alone. Move both tables together so
+  // already imported books and partially translated chapters keep their IDs.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const old = db.prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name='jobs'").get();
+    if (/\bbook\s+TEXT\s+UNIQUE\b/i.test(old?.sql)) {
+      db.exec(`ALTER TABLE jobs RENAME TO old_jobs; ALTER TABLE parts RENAME TO old_parts;
+        ${schema}
+        INSERT INTO jobs SELECT * FROM old_jobs;
+        INSERT INTO parts SELECT * FROM old_parts;
+        DROP TABLE old_parts; DROP TABLE old_jobs;`);
+    } else db.exec(schema);
+    db.exec("UPDATE jobs SET state='queued' WHERE state IN ('running','importing'); COMMIT");
+  } catch (error) { db.exec('ROLLBACK'); throw error; }
   let config = JSON.parse(db.prepare('SELECT json FROM settings WHERE id=1').get()?.json || 'null') ||
     { enabled: false, members: false, baseUrl: process.env.OLLAMA_URL || 'http://127.0.0.1:11434', model: 'translategemma:4b' };
   const active = new Map(), previews = new Map();
-  const row = book => db.prepare('SELECT * FROM jobs WHERE book=?').get(book);
+  const row = (book, target) => db.prepare('SELECT * FROM jobs WHERE book=? AND target=?').get(book, target);
   const sourceOfCopy = db.prepare("SELECT book FROM jobs WHERE id=? AND owner=? AND state='ready'");
   const allowed = owner => {
     const policy = accounts.policyForOwner(owner);
@@ -99,22 +110,24 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
     for (const controller of [...active.values(), ...previews.values()]) controller.abort();
     return config;
   }
-  function status(book) {
-    const job = row(book.id);
-    return { enabled: allowed(book.owner), languages, source: book.language, sentences: sentences.current(book),
-      original: sourceOfCopy.get(book.id,book.owner)?.book,
-      job: job && { id: job.id, target: job.target, state: job.state, complete: job.complete, total: job.total,
-        error: job.error, audio: Boolean(job.audio), output: job.state === 'ready' ? job.id : null } };
+  function status(book, native) {
+    const sentenceTranslations = sentences.forBook(book);
+    const jobs = book.canEdit === false ? [] : db.prepare(`SELECT id,target,state,complete,total,error,audio FROM jobs
+      WHERE book=? AND owner=? ORDER BY created DESC,rowid DESC`).all(book.id, book.owner)
+      .map(job => ({ ...job, audio: Boolean(job.audio), output: job.state === 'ready' ? job.id : null }));
+    return { enabled: allowed(book.owner), languages, source: book.language, sentenceTranslations, jobs,
+      sentences: preferredTranslation(sentenceTranslations, native), job: preferredTranslation(jobs, native) || undefined,
+      original: sourceOfCopy.get(book.id,book.owner)?.book };
   }
   function queueSentences(book, target, native) {
     target ??= native;
     if (!target || (target !== native && !languages.includes(target))) throw problem('Choose a translation language.');
-    if (baseLanguage(book.language) === baseLanguage(target) && !book.languages?.some(code => baseLanguage(code) !== baseLanguage(target)))
+    if (!canTranslateTo(book, target))
       throw problem('Choose a language different from the book language.');
     return sentences.queue(book, target);
   }
   async function existingCopy(book, target, sections) {
-    const job = row(book.id);
+    const job = row(book.id, target);
     if (job?.state !== 'ready' || job.owner !== book.owner || job.target !== target) return;
     try {
       const copy = library.getBook(job.id, accounts.visitorForOwner(book.owner));
@@ -160,17 +173,17 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
     } finally { previews.delete(book.owner); }
   }
   function queue(book, { target, autoAudiobook }) {
-    const old = row(book.id);
-    if (old && ['queued','running','importing'].includes(old.state)) throw new RequestError(409, 'A translation is already in progress for this book.');
     const { signature, total } = prepare(book, target);
+    const old = row(book.id, target);
+    if (old && ['queued','running','importing'].includes(old.state)) throw new RequestError(409, 'A translation is already in progress for this book.');
     if (old?.state === 'error' && old.signature === signature) {
       db.prepare("UPDATE jobs SET state='queued', error=NULL, audio=? WHERE id=?").run(Number(autoAudiobook === true), old.id);
     } else {
       db.prepare("INSERT OR REPLACE INTO jobs(id,book,owner,target,signature,created,state,total,audio) VALUES(?,?,?,?,?,?,'queued',?,?)")
         .run(randomUUID(), book.id, book.owner, target, signature, Date.now(), total, Number(autoAudiobook === true));
     }
-    start(row(book.id));
-    return status(book);
+    start(row(book.id, target));
+    return status(book, target);
   }
   function start(job) {
     const valid = () => db.prepare("SELECT 1 FROM jobs WHERE id=? AND state='queued'").get(job.id);
@@ -242,8 +255,7 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
   }
   function forget(book) {
     sentences.forget(book);
-    const job = row(book);
-    if (job) active.get(job.id)?.abort();
+    for (const job of db.prepare('SELECT id FROM jobs WHERE book=?').all(book)) active.get(job.id)?.abort();
     db.prepare('DELETE FROM jobs WHERE book=? OR id=?').run(book, book);
     scheduler.wake(true);
   }
@@ -254,7 +266,7 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
     list: () => [...db.prepare("SELECT * FROM jobs WHERE state!='ready'").all(), ...sentences.list()],
     cancel(book, id) {
       if (sentences.cancel(book,id)) return;
-      const job = row(book.id);
+      const job = db.prepare('SELECT id,state FROM jobs WHERE book=? AND id=?').get(book.id, id);
       if (job?.id !== id || !['running','queued'].includes(job.state)) throw new RequestError(409, 'Translation is no longer cancellable.');
       active.get(id)?.abort();
       db.prepare('DELETE FROM jobs WHERE id=?').run(id);

@@ -1,5 +1,14 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Keep current": "Conserver",
+  "Add patterns": "Ajouter des motifs",
+  "Replace patterns": "Remplacer les motifs",
+  "Clear patterns": "Effacer les motifs",
+  "Skipped": "Ignorés",
+  "Each book keeps its selected sections and excluded passages.": "Les sections sélectionnées et les passages exclus de chaque livre sont conservés.",
+  "Replacement removes the last generated recording only after the new one is ready. Uploaded audio stays.": "Le dernier enregistrement généré sera supprimé une fois le nouveau prêt. Les fichiers audio importés seront conservés.",
+  "Only EPUBs and saved OCR editions are included.": "Seuls les EPUB et les éditions OCR enregistrées sont inclus.",
+  "Books in L1 folders and books already in this language are skipped.": "Les livres des dossiers L1 et ceux déjà dans cette langue sont ignorés.",
   "Format": "Format",
   "Patterns": "Motifs",
   "Search sections": "Rechercher des sections",

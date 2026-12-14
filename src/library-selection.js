@@ -1,19 +1,25 @@
 import { $, $$, api, element, message, toast } from './ui.js';
 import { bulkCovers } from './bulk-covers.js';
+import { bulkTools, bulkToolFields } from './bulk-tools.js';
 
 const personal = [
   ['read', 'Mark as read'], ['unread', 'Mark as unread'],
   ['star', 'Mark as Currently reading'], ['unstar', 'Remove from Currently reading'],
   ['aside', 'Set aside'], ['return', 'Return to shelf'],
 ];
-const ownerActions = [['share', 'Share books with users'], ['move', 'Move to category'], ['series', 'Set series'], ['covers', 'Fill book covers'], ['analyze', 'Analyze again']];
+const ownerActions = [['share', 'Share books with users'], ['move', 'Move to category'], ['series', 'Set series'], ['covers', 'Fill book covers'], ...bulkTools, ['analyze', 'Analyze again']];
+const owned = book => book.canEdit !== false && !book.sharedWithMe;
+const processing = action => bulkTools.some(([name]) => name === action);
+const bookItem = book => element('li', '', [book.title, book.author].filter(Boolean).join(' · '));
 
-export function librarySelection({ render, refresh, safeMode }) {
+export function librarySelection({ render, refresh, safeMode, editableEpub, nativeLanguage, revised }) {
   const start = $('#select-books'), toolbar = $('#bulk-toolbar'), all = $('#bulk-all'), actions = $('#bulk-actions');
   const dialog = $('#bulk-dialog'), action = $('#bulk-action'), folder = $('#bulk-folder'), apply = $('#bulk-apply');
   const seriesFields = $('#bulk-series-fields'), series = $('#bulk-series'), firstNumber = $('#bulk-start'), titles = $('#bulk-titles');
   const selected = new Set();
   let active = false, busy = false, snapshot, visible = [], anchor, batch, targets, request, disposed = false;
+  const tools = bulkToolFields({ nativeLanguage, editableEpub, chooseAction, validate });
+  const failures = $('#bulk-failures');
 
   const covers = bulkCovers({
     updated(book) {
@@ -101,25 +107,33 @@ export function librarySelection({ render, refresh, safeMode }) {
     $('#bulk-language').hidden = action.value !== 'move' || !folder.selectedOptions[0]?.dataset.language;
     if (action.value === 'series' && firstNumber.validity.valid) titles.start = firstNumber.valueAsNumber;
     else titles.removeAttribute('start');
-    apply.disabled = busy || !targets.length || (action.value === 'share' && !$('#bulk-users input:checked'))
+    apply.disabled = busy || !targets.length || !tools.valid(action.value) || (action.value === 'share' && !$('#bulk-users input:checked'))
       || (action.value === 'move' && !folder.value)
       || (action.value === 'series' && (!series.value.trim() || !firstNumber.validity.valid));
   }
   function chooseAction() {
     const ownerOnly = ownerActions.some(([name]) => name === action.value);
-    targets = ownerOnly ? batch.filter(book => book.canEdit !== false && !book.sharedWithMe) : batch;
-    $('#bulk-excluded').hidden = targets.length === batch.length;
+    const eligible = ownerOnly ? batch.filter(owned) : batch;
+    targets = tools.select(action.value, eligible);
+    $('#bulk-excluded').hidden = eligible.length === batch.length;
+    const included = new Set(targets), skipped = eligible.filter(book => !included.has(book));
+    $('#bulk-skipped').hidden = !skipped.length;
+    $('#bulk-skipped-count').textContent = String(skipped.length);
+    $('#bulk-skip-reason').textContent = action.value === 'epub' ? 'Only EPUBs and saved OCR editions are included.'
+      : 'Books in L1 folders and books already in this language are skipped.';
+    $('#bulk-skipped-books').replaceChildren(...skipped.map(bookItem));
+    failures.hidden = true;
     $('#bulk-summary').textContent = 'Books included: ' + targets.length;
     seriesFields.hidden = seriesFields.disabled = action.value !== 'series';
     if (action.value === 'series') {
       firstNumber.max = String(1000000 - Math.max(0, targets.length - 1));
       $('#bulk-review').open = true;
     }
-    titles.replaceChildren(...targets.map(book => element('li', '', [book.title, book.author].filter(Boolean).join(' · '))));
+    titles.replaceChildren(...targets.map(bookItem));
     $('#bulk-sharing').hidden = action.value !== 'share';
     $('#bulk-destination').hidden = action.value !== 'move';
     $('#bulk-analysis').hidden = action.value !== 'analyze';
-    apply.textContent = action.value === 'share' ? 'Share' : action.value === 'covers' ? 'Fill book covers' : 'Apply';
+    apply.textContent = ({ share: 'Share', covers: 'Fill book covers', translate: 'Generate translation', audio: 'Generate audiobook' })[action.value] || 'Apply';
     message('#bulk-error');
     if (action.value === 'share' && targets.length) void loadUsers();
     validate();
@@ -130,8 +144,15 @@ export function librarySelection({ render, refresh, safeMode }) {
     batch = Array.from(selected, id => byId.get(id)).filter(Boolean);
     series.value = '';
     firstNumber.value = '1';
-    const options = ownerActions.filter(([key]) => key !== 'share' || snapshot.sharingAvailable);
-    if (!batch.some(book => book.canEdit !== false && !book.sharedWithMe)) options.length = 0;
+    const books = batch.filter(owned);
+    tools.reset(books);
+    $('#bulk-skipped').open = false;
+    const options = ownerActions.filter(([key]) => {
+      if (!books.length || snapshot.demo && processing(key)) return false;
+      if (key === 'share') return snapshot.sharingAvailable;
+      if (key === 'translate') return snapshot.sentenceTranslationEnabled && books.some(book => !book.l1Folder);
+      return true;
+    });
     action.replaceChildren(...[...options, ...personal].map(([key, name]) => new Option(name, key)));
     folder.replaceChildren(new Option('Choose a category', ''), new Option('Uncategorized', 'none'),
       ...snapshot.categories.map(({ id, name, language }) => {
@@ -161,7 +182,7 @@ export function librarySelection({ render, refresh, safeMode }) {
       covers.open(targets);
       return;
     }
-    const body = { action: action.value, bookIds: targets.map(book => book.id) };
+    const body = { action: action.value, bookIds: targets.map(book => book.id), ...tools.payload(action.value) };
     if (body.action === 'share') body.shareWith = $$('#bulk-users input:checked').map(input => input.value);
     if (body.action === 'series') {
       body.series = series.value.trim();
@@ -170,20 +191,36 @@ export function librarySelection({ render, refresh, safeMode }) {
     if (body.action === 'move') body.categoryId = folder.value === 'none' ? '' : folder.value;
     busy = true;
     message('#bulk-error');
-    const controls = $$('button, select, input', dialog);
+    const controls = $$('button, select, input, textarea', dialog).filter(control => !control.disabled);
     for (const control of controls) control.disabled = true;
     try {
-      const { count, failed = [] } = await api('/api/library/bulk', { method: 'POST', body });
+      const { count, failed = [], errors = [] } = await api('/api/library/bulk', { method: 'POST', body });
       if (disposed) return;
-      dialog.close();
+      const retry = processing(body.action) && failed.length;
+      if (!retry) dialog.close();
       selected.clear();
       for (const id of failed) selected.add(id);
+      if (body.action === 'epub') for (const book of targets) if (!selected.has(book.id)) revised(book);
       active = failed.length > 0;
       anchor = null;
       render();
-      if (failed.length) toast('Could not start analysis: ' + failed.length);
-      else toast(({ share: 'Books shared', analyze: 'Analysis requested' }[body.action] || 'Books updated') + ': ' + count);
-      if (['analyze', 'move', 'read'].includes(body.action)) window.dispatchEvent(new CustomEvent('langy-processes-changed'));
+      if (retry) {
+        batch = targets.filter(book => selected.has(book.id));
+        chooseAction();
+        const reasons = new Map(errors.map(error => [error.id, error.message]));
+        failures.replaceChildren(...batch.map(book => {
+          const item = element('li'), name = element('strong', '', book.title);
+          name.dataset.userContent = '';
+          item.append(name, ' · ', element('span', '', reasons.get(book.id) || 'Failed'));
+          return item;
+        }));
+        failures.hidden = false;
+        message('#bulk-error', 'Failed: ' + failed.length);
+        failures.scrollIntoView?.({ block: 'nearest' });
+      } else if (failed.length) toast('Could not start analysis: ' + failed.length);
+      if (count && (!failed.length || retry)) toast(({ share: 'Books shared', analyze: 'Analysis requested',
+        translate: 'Queued', audio: 'Queued' }[body.action] || 'Books updated') + ': ' + count);
+      if (processing(body.action) || ['analyze', 'move', 'read'].includes(body.action)) window.dispatchEvent(new CustomEvent('langy-processes-changed'));
       await refresh().catch(error => message('#library-error', error.message));
     } catch (error) {
       if (!disposed) message('#bulk-error', error.message);

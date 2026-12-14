@@ -381,10 +381,10 @@ function updateActiveBook(snapshot) {
     void openBook(current, epub); return;
   }
   const l1Changed = Boolean(current.l1Folder) !== Boolean(activeBook.l1Folder);
-  if (current.sentenceTranslation?.id !== activeBook.sentenceTranslation?.id) {
-    sentences.close();
-    activeBook = { ...activeBook, sentenceTranslation: current.sentenceTranslation };
-    updateComprehension();
+  if (current.sentenceTranslation?.id !== activeBook.sentenceTranslation?.id ||
+    JSON.stringify(current.sentenceTranslations) !== JSON.stringify(activeBook.sentenceTranslations)) {
+    activeBook = { ...activeBook, sentenceTranslation: current.sentenceTranslation, sentenceTranslations: current.sentenceTranslations };
+    sentences.available(!safeMode && !current.l1Folder && Boolean(current.sentenceTranslation));
   }
   if (!l1Changed && !editionChanged) return;
   activeBook = { ...activeBook, l1Folder: current.l1Folder, epubRevision: current.epubRevision };
@@ -681,7 +681,7 @@ function closeReader({ keepPlayback = false, keepFullscreen = false } = {}) {
   loadController = undefined;
   renderer?.destroy();
   renderer = undefined;
-  sentences.close();
+  sentences.available(false);
   activeBook = undefined;
   readingPdfEpub = false;
   pinyinButton.refresh();
@@ -871,7 +871,7 @@ async function route() {
     else $('#howto-title').focus({ preventScroll: true });
     return;
   }
-  const match = /^#read\/([a-z0-9-]+)(?:\/(epub))?(?:\/(sentences))?$/i.exec(location.hash);
+  const match = /^#read\/([a-z0-9-]+)(?:\/(epub))?(?:\/(sentences)(?:\/([a-z0-9-]+))?)?$/i.exec(location.hash);
   if (!match) {
     const returning = Boolean(activeBook);
     if (activeBook) closeReader();
@@ -906,8 +906,8 @@ async function route() {
   }
   if (activeBook?.id !== book.id || activeBook?.contentRevision !== book.contentRevision || readingPdfEpub !== textEdition) await openBook(book, textEdition);
   if (match[3] && activeBook?.id === book.id && renderer && location.hash === match[0]) {
-    history.replaceState(history.state, '', location.hash.slice(0, -'/sentences'.length));
-    sentences.open();
+    history.replaceState(history.state, '', location.hash.replace(/\/sentences(?:\/.*)?$/i, ''));
+    sentences.open(match[4]);
   }
 }
 

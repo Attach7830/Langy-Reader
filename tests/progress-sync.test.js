@@ -115,6 +115,9 @@ test('public demo accepts its own hostname, isolates visitors and blocks externa
   assert.equal(library.demo, true);
   assert.equal(library.localOnly, true);
   assert.deepEqual(library.demoAiLimits, { perMinute: 8, perVisitor: 3, concurrent: 1 });
+  for (const action of ['translate','epub','audio']) {
+    assert.equal((await visit('/api/library/bulk', { action, bookIds:[library.books[0].id] })).status, 403);
+  }
   assert.equal(library.storage.scope, 'demo');
   assert.ok(library.books.length > 0 && !library.books.some(book => book.id === 'sync-book'));
   const fonts = await visit('/api/fonts');
@@ -593,9 +596,10 @@ test('the priority API keeps one active task and permits only the owner to promo
 test('import saves L1 sentences only on request and keeps them after restarting the server', async t => {
   let calls = 0;
   const model = createHTTPServer(async (req,res) => {
-    for await (const _ of req) {} // consume the prompt
+    let prompt = '';
+    for await (const part of req) prompt += part;
     calls++;
-    res.end(JSON.stringify({done:true,done_reason:'stop',message:{content:'An English sentence.'}}));
+    res.end(JSON.stringify({done:true,done_reason:'stop',message:{content:prompt.includes('Portuguese (pt)') ? 'Uma frase.' : 'An English sentence.'}}));
   }).listen(0,'127.0.0.1');
   await once(model,'listening');
   t.after(() => model.close());
@@ -620,9 +624,42 @@ test('import saves L1 sentences only on request and keeps them after restarting 
   assert.equal(snapshot.sentenceTranslationEnabled,true);
   assert.equal(snapshot.books.find(b=>b.id===id).sentenceTranslation.target,'en');
   assert.equal(snapshot.books.find(b=>b.id==='sync-book').sentenceTranslation,null);
+  const bulk = (action, values = {}) => response(base, '/api/library/bulk', { headers: json, method: 'POST',
+    body: JSON.stringify({ action, bookIds: [id, 'sync-book', id], ...values }) });
+  assert.deepEqual(await bulk('translate', { target: 'pt' }), { count: 2, failed: [], errors: [] });
+  const portuguese = book => response(base, '/api/books/' + book + '/sentence-translations?key=epub%3A0&target=pt', { headers: json });
+  for (const book of [id, 'sync-book']) {
+    let saved = await portuguese(book);
+    for (let n=0;n<200 && ['queued','running'].includes(saved.job?.state);n++) { await delay(50); saved = await portuguese(book); }
+    assert.equal(saved.job.state, 'ready');
+    assert.equal(saved.pairs[0].translation, 'Uma frase.');
+  }
+  assert.deepEqual(await read(), result);
+  assert.deepEqual(await response(base, path + '?target=fr&key=epub%3A0', { headers: json }), { job: null });
+  const multi = (await response(base, '/api/library', { headers: json })).books;
+  assert.deepEqual(multi.find(b => b.id === id).sentenceTranslations.map(job => job.target), ['pt','en']);
+  assert.equal(multi.find(b => b.id === id).sentenceTranslation.target, 'en');
+  assert.equal(multi.find(b => b.id === 'sync-book').sentenceTranslation.target, 'pt');
+  assert.equal(multi.length, snapshot.books.length);
+  const settings = { spaceHeadings: true, removeLinks: true, addPatterns: ['[number]'], detectHeadings: true };
+  assert.deepEqual(await bulk('epub', { settings }), { count: 2, failed: [], errors: [] });
+  for (const book of [id, 'sync-book']) {
+    const { selection } = await response(base, '/api/books/' + book + '/epub-narration', { headers: json });
+    assert.equal(selection.detectHeadings, true);
+    assert.equal(selection.spaceHeadings, true);
+    assert.equal(selection.removeLinks, true);
+    assert.deepEqual(selection.patterns, ['[number]']);
+  }
+  const missingKokoro = await bulk('audio', { replace: true });
+  assert.deepEqual(missingKokoro.failed, [id, 'sync-book']);
+  assert.match(missingKokoro.errors[0].message, /Kokoro/);
   const total = calls;
   base = await f.start();
   assert.deepEqual(await read(),result);
+  assert.equal((await portuguese(id)).pairs[0].translation, 'Uma frase.');
+  await response(base, '/api/settings/reader', { headers: json, method: 'PATCH',
+    body: JSON.stringify({ revision: 1, changes: { nativeLanguage: 'pt' } }) });
+  assert.equal((await read()).job.target, 'pt');
   assert.equal(calls,total);
 });
 

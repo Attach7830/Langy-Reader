@@ -27,7 +27,7 @@ async function fixture(t, respond, target = 'Portuguese (pt)') {
     assert.equal(req.url, '/api/chat');
     assert.equal(stream, false);
     assert.equal(messages.length, 1);
-    assert.ok(messages[0].content.includes('Spanish (es) to ' + target));
+    assert.ok([target].flat().some(name => messages[0].content.includes('Spanish (es) to ' + name)));
     const text = messages[0].content.split('\n\n\n').at(-1);
     const output = await respond(text, messages[0].content);
     res.end(JSON.stringify({ done: true, done_reason: output ? 'stop' : 'length', message: { content: output || 'Partial' } }));
@@ -55,6 +55,35 @@ async function fixture(t, respond, target = 'Portuguese (pt)') {
   const app = openTranslations(dir, services);
   return { dir, app, book, library, visitor, connection, sections, scheduled, scheduler, restart:() => openTranslations(dir, services) };
 }
+
+test('legacy EPUB exports migrate by language with their partial text, foreign keys and original links intact', async t => {
+  const { book, connection, dir, library, visitor, restart } = await fixture(t, (text, prompt) =>
+    (prompt.includes('English (en)') ? 'EN ' : 'PT ') + text, ['English (en)', 'Portuguese (pt)']);
+  const db = new DatabaseSync(join(dir, 'translations.sqlite'));
+  t.after(() => db.close());
+  db.exec(`DROP TABLE parts; DROP TABLE jobs;
+    CREATE TABLE jobs(id TEXT PRIMARY KEY, book TEXT UNIQUE, owner TEXT, target TEXT, signature TEXT,
+      created INTEGER, state TEXT, total INTEGER, complete INTEGER DEFAULT 0, audio INTEGER, error TEXT) STRICT;
+    CREATE TABLE parts(job TEXT REFERENCES jobs(id) ON DELETE CASCADE, ordinal INTEGER, text TEXT, PRIMARY KEY(job,ordinal)) STRICT;
+    INSERT INTO jobs VALUES('prior','source','personal','fr','hash',1,'error',2,1,0,'interrupted');
+    INSERT INTO parts VALUES('prior',0,'Bonjour.');`);
+  const app = restart();
+  app.save(connection);
+  const pt = app.queue(book, { target: 'pt' }).job;
+  const en = app.queue(book, { target: 'en' }).job;
+  assert.notEqual(pt.id, en.id);
+  await until(() => app.status(book).jobs.filter(job => job.output).length === 2);
+  const next = restart();
+  assert.equal(next.status(book, 'pt-PT').job.output, pt.id);
+  assert.equal(next.status(book, 'en').job.output, en.id);
+  assert.equal(next.status(book).jobs.length, 3);
+  assert.deepEqual(next.status({ ...book, owner: 'other' }).jobs, []);
+  for (const job of [pt, en]) assert.equal(next.status(library.getBook(job.id, visitor)).original, book.id);
+  assert.equal(db.prepare("SELECT text FROM parts WHERE job='prior'").get().text, 'Bonjour.');
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  next.forget(book.id);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM parts').get().n, 0);
+});
 
 test('Spanish hints are bounded, respect language boundaries and preserve source text', () => {
   const text = 'Otra lengua. ' + '😺'.repeat(300) + ' Ana. La esculcó. Otra lengua.';

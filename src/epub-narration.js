@@ -1,6 +1,6 @@
 import { epubSectionPicker } from './epub-section-picker.js';
 import { dialogTabs } from './dialog-tabs.js';
-import { exclusionPatterns } from './exclusion-patterns.js';
+import { exclusionPatterns, foldCustomPatterns } from './exclusion-patterns.js';
 import { $, api, element, message } from './ui.js';
 import { translateUI } from './i18n.js';
 import { cleanText } from '../shared/text-cleanup.js';
@@ -31,12 +31,7 @@ export function epubNarrationEditor({ saved, editPage }) {
     if (patterns.selective) session.cleanup = session.cleanup.filter((kind) => kind !== 'numerals');
     render();
   });
-  // Fold the freeform part of the shared pattern editor until needed.
-  const custom = element('details', 'setting-fold');
-  const formulas = $('.exclusion-patterns label.field', form);
-  const hint = $('.exclusion-patterns .pattern-hint', form);
-  formulas.before(custom);
-  custom.append(element('summary', '', 'Custom patterns'), formulas, hint);
+  const custom = foldCustomPatterns(form);
   // An invalid formula blocks saving across tabs, so keep the reason visible.
   $('.epub-messages', form).prepend($('.exclusion-patterns .form-error', form));
 

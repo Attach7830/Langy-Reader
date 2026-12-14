@@ -15,6 +15,7 @@ import multer from 'multer';
 import { maxUpload, openLibrary, RequestError } from './books.js';
 import { openAccounts } from './accounts.js';
 import { safeModeAllows } from './safe-mode.js';
+import { preferredTranslation } from '../shared/translation-targets.js';
 import { userStorage } from './user-storage.js';
 import { fontDownloads } from './font-downloads.js';
 import { openBookImports } from './book-imports.js';
@@ -341,12 +342,14 @@ if (translations) {
   };
   app.get('/api/books/:id/translation', (req, res) => {
     const book = source(req), native = nativeLanguage(req.visitor);
-    res.json({ ...translations.status(book), native });
+    res.json({ ...translations.status(book, native), native });
   });
   app.get('/api/books/:id/sentence-translations', (req, res) => {
     const key = typeof req.query.key === 'string' ? req.query.key : '';
     const book = source(req);
-    res.json(translations.sentences.read(book, translations.sentences.current(book)?.target, key));
+    const target = req.query.target ?? translations.sentences.current(book, nativeLanguage(req.visitor))?.target;
+    if (target !== undefined && (typeof target !== 'string' || target.length > 64)) throw new RequestError(422, 'Choose a translation language.');
+    res.json(translations.sentences.read(book, target, key));
   });
   app.post('/api/books/:id/sentence-translations', (req, res) => {
     res.status(202).json(translations.queueSentences(source(req), req.body?.target, nativeLanguage(req.visitor)));
@@ -357,7 +360,7 @@ if (translations) {
     // an older browser still posts the old "Translate book" payload.
     if (req.body?.mode === 'epub') translations.queue(book, req.body);
     else translations.queueSentences(book, req.body?.target, native);
-    res.status(202).json({ ...translations.status(book), native });
+    res.status(202).json({ ...translations.status(book, req.body?.target || native), native });
   });
   app.post('/api/books/:id/translation/preview', async (req, res) => {
     const controller = new AbortController();
@@ -725,10 +728,11 @@ app.get('/api/library', async (req, res) => {
   const books = snapshot.books.map((book) => {
     const source = library.getBook(book.id, req.visitor);
     const analysis = learning.info(source, { startWork: !safeMode });
+    const sentenceTranslations = safeMode ? [] : translations?.sentences.forBook(source) || [];
     return { ...book, ...(safeMode ? { canEdit: false } : {}),
       ...(book.format === 'pdf' ? { epubRevision: learning.epubRevision(source) } : {}),
       ...(book.format === 'epub' ? learning.epubReaderOptions(source) : {}),
-      sentenceTranslation: safeMode ? null : translations?.sentences.current(source),
+      sentenceTranslations, sentenceTranslation: preferredTranslation(sentenceTranslations, native),
       learning: learningLanguages(analysis, native), audioSynced: learning.audioSynced(book) };
   });
   const reader = learning.vocabulary.profile(req.visitor);
@@ -746,8 +750,12 @@ app.get('/api/library', async (req, res) => {
     books: books.map((book) => ({ ...book, familiarity: learning.vocabulary.familiarity(book, reader) })),
   });
 });
-app.post('/api/library/bulk', (req, res) => {
+app.post('/api/library/bulk', async (req, res) => {
   const body = req.body ?? {}, { action, shareWith } = body;
+  const processing = ['translate', 'epub', 'audio'].includes(action);
+  if (processing && (demo || req.visitor?.safeMode)) throw new RequestError(403, 'Choose a book action.');
+  if (action === 'audio' && body.replace !== undefined && typeof body.replace !== 'boolean')
+    throw new RequestError(422, 'Choose a book action.');
   if (action === 'share') {
     if (!req.visitor?.authenticated || demo) throw new RequestError(403, 'Sign in to share books.');
     const users = new Set(accounts.sharingUsers(req.visitor).map(user => user.id));
@@ -757,6 +765,25 @@ app.post('/api/library/bulk', (req, res) => {
   const ids = library.bulkBooks(body, req.visitor);
   // Queue work only after the whole selection has passed access checks.
   const failed = [];
+  if (processing) {
+    const errors = [], native = nativeLanguage(req.visitor);
+    for (const id of ids) {
+      try {
+        const book = library.getBook(id, req.visitor);
+        if (book.canEdit === false) throw new RequestError(403, 'Only the book owner can change this shared book.');
+        if (action === 'translate') translations.queueSentences(book, body.target, native);
+        else if (action === 'epub') learning.applyEpubSettings(book, body.settings);
+        else learning.scheduleBulkAudiobook(book, body.replace === true);
+      } catch (error) {
+        failed.push(id);
+        errors.push({ id, message: error instanceof RequestError ? error.message : 'Failed' });
+        if (!(error instanceof RequestError)) console.error('Bulk book action failed', action, error.name);
+      }
+      // Applying patterns can scan the whole chapter index. Yield between books.
+      if (action === 'epub') await new Promise(resolve => setImmediate(resolve));
+    }
+    return res.json({ count: ids.length - failed.length, failed, errors });
+  }
   if (['move', 'read', 'analyze'].includes(action)) {
     for (const id of ids) {
       try { learning.ensure(library.getBook(id, req.visitor), action === 'analyze'); }

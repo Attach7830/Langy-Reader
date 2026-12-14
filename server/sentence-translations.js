@@ -1,3 +1,4 @@
+import { canTranslateTo, preferredTranslation } from '../shared/translation-targets.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { RequestError } from './books.js';
 import { PROCESS_YIELD } from './process-scheduler.js';
@@ -90,9 +91,10 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
   UPDATE sentence_jobs SET state='queued' WHERE state='running'`);
   const running = new Map();
   const lookup = db.prepare('SELECT * FROM sentence_jobs WHERE book=? AND target=?');
-  const latest = db.prepare('SELECT id,state,target,complete,total,error FROM sentence_jobs WHERE book=? AND owner=? ORDER BY created DESC,rowid DESC LIMIT 1');
+  const saved = db.prepare('SELECT id,state,target,complete,total,error FROM sentence_jobs WHERE book=? AND owner=? ORDER BY created DESC,rowid DESC');
   // Explicit book translations work even when the reader has no global L1.
-  const current = book => book.l1Folder || book.canEdit === false ? null : latest.get(book.id,book.owner) || null;
+  const forBook = book => book.l1Folder || book.canEdit === false ? [] : saved.all(book.id, book.owner);
+  const current = (book, native) => preferredTranslation(forBook(book), native);
   const status = (book, target) => {
     if (!target || book.l1Folder || book.canEdit === false) return null;
     const job = lookup.get(book.id, target);
@@ -119,7 +121,7 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
       check();
       const source = library.getBook(book, accounts.visitorForOwner(owner));
       if (source.canEdit === false || source.l1Folder || source.owner !== owner) throw new RequestError(403, 'Sentence translations are unavailable for this book.');
-      if (baseLanguage(source.language) === baseLanguage(target) && !source.languages?.some(code => baseLanguage(code) !== baseLanguage(target)))
+      if (!canTranslateTo(source, target))
         throw new RequestError(422, 'This book is already in your native language.');
       db.prepare("UPDATE sentence_jobs SET state='running' WHERE id=?").run(id);
       const sections = await learning.sentenceSections(source);
@@ -221,5 +223,5 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
   }
   for (const job of db.prepare("SELECT * FROM sentence_jobs WHERE state='queued'").all()) start(job);
   function abort() { for (const controller of running.values()) controller.abort(); }
-  return { status, current, queue, read, cancel, forget, abort, list: () => db.prepare("SELECT *,1 AS sentences FROM sentence_jobs WHERE state!='ready'").all() };
+  return { status, current, forBook, queue, read, cancel, forget, abort, list: () => db.prepare("SELECT *,1 AS sentences FROM sentence_jobs WHERE state!='ready'").all() };
 }

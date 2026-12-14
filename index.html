@@ -411,6 +411,10 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       <aside id="sentence-panel" aria-label="Sentence translations" hidden>
         <div class="sentence-heading">
           <span id="sentence-label">Sentence meaning</span>
+          <label id="sentence-language" hidden>
+            <span aria-hidden="true" dir="ltr"></span>
+            <select id="sentence-target" aria-label="Translation language"></select>
+          </label>
           <span id="sentence-estimated" title="Approximate timing" hidden><span aria-hidden="true">≈</span><span class="sr-only">Approximate timing</span></span>
           <button class="button quiet small" id="sentence-visibility" type="button" aria-controls="sentence-display" aria-expanded="true">Hide</button>
           <button class="icon-button small" id="sentence-close" type="button" aria-label="Close" title="Close"><i data-lucide="x"></i></button>
@@ -586,7 +590,38 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <label class="field">Start at<input id="bulk-start" type="number" min="0" max="1000000" step="1" value="1" required></label>
           <p class="field-note">This replaces each book’s series and numbers the books in selection order.</p>
         </fieldset>
+        <fieldset id="bulk-translation-fields" class="bulk-options" hidden disabled>
+          <label class="field">Translation language<select id="bulk-translation-target"></select></label>
+          <p class="field-note">Generated in the background for each book. Show or hide translations while reading.</p>
+        </fieldset>
+        <fieldset id="bulk-epub-fields" class="bulk-options" hidden disabled>
+          <p class="field-note">Each book keeps its selected sections and excluded passages.</p>
+          <label>Space after headings<select data-revision="spaceHeadings"></select></label>
+          <label>Remove all hyperlinks<select data-revision="removeLinks"></select></label>
+          <label>Patterns<select id="bulk-pattern-mode">
+            <option value="">Keep current</option>
+            <option value="add">Add patterns</option>
+            <option value="replace">Replace patterns</option>
+            <option value="clear">Clear patterns</option>
+          </select></label>
+          <div class="exclusion-patterns" hidden></div>
+          <details>
+            <summary>Audio</summary>
+            <label>Chapter markers<select data-revision="detectHeadings"></select></label>
+            <p class="field-note">These filters only affect narration and analysis.</p>
+            <label>Remove all numerals<select data-revision="numerals"></select></label>
+            <label>Remove Latin characters<select data-revision="latin"></select></label>
+            <label>Remove symbols<select data-revision="symbols"></select></label>
+          </details>
+        </fieldset>
+        <fieldset id="bulk-audio-fields" class="bulk-options" hidden disabled>
+          <label class="checkbox-row"><input type="checkbox" id="bulk-replace-audio"> Replace existing recordings</label>
+          <p class="field-note">Replacement removes the last generated recording only after the new one is ready. Uploaded audio stays.</p>
+        </fieldset>
         <details id="bulk-review"><summary id="bulk-summary"></summary><ol id="bulk-titles" data-user-content></ol></details>
+        <details id="bulk-skipped" hidden><summary><span>Skipped</span> · <span id="bulk-skipped-count"></span></summary>
+          <p class="field-note" id="bulk-skip-reason"></p><ul id="bulk-skipped-books" data-user-content></ul>
+        </details>
         <fieldset id="bulk-sharing" class="book-sharing-users" hidden>
           <legend>Choose users</legend>
           <div id="bulk-users" class="book-sharing-list"></div>
@@ -598,6 +633,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <p id="bulk-language" class="field-note" hidden>Books inherit the destination folder’s language.</p>
         <p id="bulk-analysis" class="field-note" hidden>This restarts analysis for the listed books. Follow progress in the process queue.</p>
         <p class="form-error" id="bulk-error" role="alert" hidden></p>
+        <ul id="bulk-failures" class="form-error" role="alert" hidden></ul>
       </div>
       <footer class="modal-footer"><button type="button" class="button quiet" data-close>Cancel</button><button class="button primary" type="submit" id="bulk-apply">Apply</button></footer>
     </form>

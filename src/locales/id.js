@@ -1,5 +1,14 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Keep current": "Tanpa perubahan",
+  "Add patterns": "Tambah pola",
+  "Replace patterns": "Ganti pola",
+  "Clear patterns": "Hapus semua pola",
+  "Skipped": "Dilewati",
+  "Each book keeps its selected sections and excluded passages.": "Bagian yang dipilih dan kutipan yang dikecualikan tetap sama untuk setiap buku.",
+  "Replacement removes the last generated recording only after the new one is ready. Uploaded audio stays.": "Rekaman terakhir yang dibuat baru dihapus setelah yang baru siap. Audio yang diunggah tetap tersimpan.",
+  "Only EPUBs and saved OCR editions are included.": "Hanya EPUB dan edisi OCR tersimpan yang disertakan.",
+  "Books in L1 folders and books already in this language are skipped.": "Buku dalam folder L1 dan buku yang sudah dalam bahasa ini dilewati.",
   "Format": "Format",
   "Patterns": "Pola",
   "Search sections": "Cari bagian",
