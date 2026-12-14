@@ -3,7 +3,7 @@ import { DOMParser } from '@xmldom/xmldom';
 import { XMLParser } from 'fast-xml-parser';
 import yauzl from 'yauzl';
 import { readingText, readingBlocks } from '../shared/reading-text.js';
-import { isChapterHeading } from '../shared/epub-headings.js';
+import { isChapterHeading, openingHeadingSize, placeholderTitle } from '../shared/epub-headings.js';
 import { languageSpans, bookLanguages } from '../shared/language.js';
 import { RequestError } from './books.js';
 
@@ -73,7 +73,7 @@ export async function extractBook(book, path, languageCall, layoutPages) {
 
 // A spine item and a TOC entry are different things. Match by resolved path,
 // never by entry number. Several chapter anchors may share one spine item.
-const genericName = /^(?:(?:section|chapter|part|page|sección|capítulo)\s*)?\d+\.?$|^(?:untitled|untitled document)$/iu;
+const genericName = /^(?:(?:section|chapter|part|page|sección|capítulo)\s*)?\d+\.?$/iu;
 function sectionName(doc, book, tocTitle, fallback) {
   if (tocTitle && !genericName.test(tocTitle)) return tocTitle;
   const body = elements(doc, 'body')[0];
@@ -84,7 +84,7 @@ function sectionName(doc, book, tocTitle, fallback) {
   const line = label(first);
   const documentTitle = label(elements(doc, 'head')[0]?.getElementsByTagNameNS('*', 'title')[0]);
   const names = [tocTitle, headingTitle, line && isChapterHeading(line, false) && line,
-    documentTitle !== book.title && documentTitle].filter(Boolean);
+    documentTitle !== book.title && documentTitle].filter(name => name && !placeholderTitle(name));
   return names.find(name => !genericName.test(name))
     || names[0] || fallback;
 }
@@ -141,7 +141,8 @@ export async function readEpubSections(book, path, { titlesOnly = false } = {}) 
       if (!item?.['@_href']) continue;
       const file = archiveTarget(item['@_href'], opf)?.file;
       const links = byFile.get(file) || [];
-      const tocTitle = (links.find(link => !link.fragment) || links[0])?.title;
+      const tocTitle = (links.find(link => !link.fragment && !placeholderTitle(link.title))
+        || links.find(link => !placeholderTitle(link.title)))?.title;
       const key = 'epub:' + index, fallback = 'Section ' + (index + 1);
       if (titlesOnly && tocTitle && !genericName.test(tocTitle)) {
         chapters.push({ key, title: tocTitle });
@@ -152,13 +153,21 @@ export async function readEpubSections(book, path, { titlesOnly = false } = {}) 
         continue;
       }
       const doc = parser.parseFromString(await text(file), 'application/xhtml+xml');
-      const title = sectionName(doc, book, tocTitle, fallback);
-      if (titlesOnly) { chapters.push({ key, title }); continue; }
+      let title = sectionName(doc, book, tocTitle, fallback);
+      if (titlesOnly && !genericName.test(title)) { chapters.push({ key, title }); continue; }
       const body = elements(doc, 'body')[0];
       const content = readingText(body);
+      const speechBlocks = readingBlocks(content);
+      if (genericName.test(title)) {
+        // Use the same structural boundary as the preview, never a prefix of prose.
+        const line = block => block && content.text.slice(block.from, block.to);
+        const size = openingHeadingSize(line(speechBlocks[0]), line(speechBlocks[1]), title);
+        if (size) title = content.text.slice(speechBlocks[0].from, speechBlocks[size - 1].to);
+      }
+      if (titlesOnly) { chapters.push({ key, title }); continue; }
       chapters.push({
         key, title, text: content.text,
-        speechBlocks: readingBlocks(content),
+        speechBlocks,
         languages: languageSpans(content, book.language, bookLanguages(book)),
         markers: chapterMarkers(doc, body, content, links, title),
       });

@@ -6,7 +6,7 @@ import * as xml from '@xmldom/xmldom';
 import { exportEpub } from '../shared/epub-export.js';
 import { formatEpub } from '../src/epub-format.js';
 import { spaceChapterHeadings } from '../src/epub-outline.js';
-import { chapterHeadingCandidates, markHeadingBreaks } from '../shared/epub-headings.js';
+import { chapterHeadingCandidates, markHeadingBreaks, spokenHeadings } from '../shared/epub-headings.js';
 import { readingText, readingBlocks } from '../shared/reading-text.js';
 import { maskMatches, patternMatcher, withoutMatches } from '../shared/exclusion-patterns.js';
 import { epubPatternMatcher, filterEpubPages, removeEpubMatches } from '../shared/epub-patterns.js';
@@ -55,6 +55,24 @@ test('a split Chinese chapter gets one gap after the complete title without shif
   body.innerHTML = '<p>2</p><p>第二天，来了一个小学老师。</p>';
   assert.equal(spaceChapterHeadings(body,'2 车老师'),1);
   assert.equal(body.querySelector('p').style.marginBottom, '1.25em');
+});
+
+test('converter placeholders allow a full numbered Han heading without absorbing the first sentence', t => {
+  const dom = new JSDOM('<title>Converted Ebook</title><p>1</p><p><b>去山上找花</b></p><p>山 西 有 很 多 山，很 多 山 西 人 都 住 在 [1]山 上 [2]。</p>');
+  t.after(() => dom.window.close());
+  const { body } = dom.window.document;
+  const content = readingText(body), blocks = readingBlocks(content);
+  const headings = chapterHeadingCandidates(content.text, blocks, 'Converted Ebook');
+  assert.deepEqual(headings, [{ from: 0, to: '1 去山上找花'.length }]);
+  assert.equal(spokenHeadings(headings, content.text, [], [], () => true)[0].title, '1 去山上找花');
+  assert.ok(markHeadingBreaks(content.text, headings).startsWith('1 去山上找花\n山 西'));
+  assert.equal(spaceChapterHeadings(body), 1);
+  assert.equal(body.querySelector('[style]').textContent, '去山上找花');
+  assert.equal(readingText(body).text, content.text);
+  assert.deepEqual(chapterHeadingCandidates(content.text, blocks, '另一章'), [{ from: 0, to: 1 }]);
+  body.innerHTML = '<p>1</p><p>山西有很多山，很多山西人都住在山上。</p>';
+  const prose = readingText(body);
+  assert.deepEqual(chapterHeadingCandidates(prose.text, readingBlocks(prose), 'Converted Ebook'), [{ from: 0, to: 1 }]);
 });
 
 test('formatted copy separates titles and removes link actions without losing labels, notes, navigation or assets',async t=>{

@@ -18,12 +18,16 @@ export function isChapterHeading(title, allowCounter = true) {
   return !title.endsWith('.') || /^[\p{L}.]+\s+(?:\d+|[IVXLCDM]+)\.$/iu.test(title);
 }
 
+// Conversion software sometimes writes the same placeholder on every page.
+// This carries no evidence about where a chapter heading ends.
+export const placeholderTitle = name => /^(?:converted\s+e-?book|untitled(?:\s+document)?)$/iu.test(name?.trim() || '');
+
 // Some books put the chapter number and its title in separate paragraphs.
 // Group them only at the section opening, using the contents label as evidence.
 export function openingHeadingSize(first, second, sectionTitle) {
   if (!first || first.length > 150) return 0;
   const compact = value => (value || '').replace(/\s+/gu, '');
-  const label = compact(sectionTitle);
+  const label = placeholderTitle(sectionTitle) ? '' : compact(sectionTitle);
   const shortHan = /^[\p{Script=Han}]{1,12}$/u;
   if (second && first.length + second.length < 150 && isChapterHeading(first)
       && (compact(first + second) === label || counter.test(first) && shortHan.test(second)

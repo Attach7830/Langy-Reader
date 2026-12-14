@@ -32,6 +32,7 @@ import { consumeProcesses, PROCESS_YIELD } from './process-scheduler.js';
 import { migrateSpanishFutureSubjunctive, migrateSpanishVerbForms, migrateSpanishTaggedMorphology, migrateLexicalFilters } from './analysis-migrations.js';
 
 const run = promisify(execFile);
+const epubTitleVersion = 2;
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const asText = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
@@ -346,7 +347,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
           hash(section.text), JSON.stringify(section.markers || [{ title: section.title, from: 0 }]), JSON.stringify(section.languages || []), JSON.stringify(section.speechBlocks || []), section.pdfSourceText ?? null);
         if (reusePdfPages) narrationSelection.reconcilePageEdits(book, pages);
         vocabulary.saveBookCounts(book, sections);
-        db.prepare('UPDATE analyses SET textVersion=1,epubTitleVersion=1 WHERE book=?').run(book.id);
+        db.prepare('UPDATE analyses SET textVersion=1,epubTitleVersion=? WHERE book=?').run(epubTitleVersion, book.id);
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }
       vocabulary.reindexReading(book);
@@ -419,16 +420,16 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   const titleJobs = new Map();
   async function refreshEpubTitles(book) {
     if (book.format !== 'epub' || !indexed(book)) return;
-    const old = db.prepare('SELECT 1 FROM analyses WHERE book=? AND epubTitleVersion=0');
-    if (!old.get(book.id)) return;
+    const old = db.prepare('SELECT 1 FROM analyses WHERE book=? AND epubTitleVersion<?');
+    if (!old.get(book.id, epubTitleVersion)) return;
     if (titleJobs.has(book.id)) return titleJobs.get(book.id);
     const job = readEpubSections(book, library.filePath(book), { titlesOnly: true }).then(sections => {
-      if (!indexed(book) || !old.get(book.id)) return;
+      if (!indexed(book) || !old.get(book.id, epubTitleVersion)) return;
       db.exec('BEGIN IMMEDIATE');
       try {
         const setTitle = db.prepare('UPDATE chapters SET title=? WHERE book=? AND key=? AND title<>?');
         for (const { key, title } of sections) setTitle.run(title, book.id, key, title);
-        db.prepare('UPDATE analyses SET epubTitleVersion=1 WHERE book=?').run(book.id);
+        db.prepare('UPDATE analyses SET epubTitleVersion=? WHERE book=?').run(epubTitleVersion, book.id);
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }
     }, () => { /* Keep the existing index usable if the source file is temporarily unavailable. */ })

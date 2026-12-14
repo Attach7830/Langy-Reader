@@ -20,13 +20,15 @@ async function fixture(t, version = 3) {
     '<p id="intro">Bienvenidos.</p>', '<h2>2</h2><p id="story">Un texto.</p>',
     '<h4>Un encuentro</h4>', '<p>Sin encabezado.</p>', '<p>Capítulo V — La plaza</p><p>Algo más.</p>',
     '<p>Esta oración es parte del texto.</p>', '<h1>El viaje</h1>',
+    '<p>1</p><p>去山上找花</p><p>山西有很多山。</p>',
   ];
   const nav = version === 3 ? '<item id="toc" href="nav/nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
     : '<item id="toc" href="nav/toc.ncx" media-type="application/x-dtbncx+xml"/>';
   zip.file('EPUB/nav/nav.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>'
     + '<nav epub:type="landmarks"><a href="../A%200.xhtml">Ignore this</a></nav><nav epub:type="toc"><ol>'
     + '<li><a href="../A%201.xhtml#story"><b>El mar</b> y la sal</a></li><li><a href="../A%201.xhtml#two">Second anchor</a></li>'
-    + '<li><a href="../A%200.xhtml#intro">Prólogo</a></li><li><a href="../A%206.xhtml">7</a></li></ol></nav></body></html>');
+    + '<li><a href="../A%200.xhtml#intro">Prólogo</a></li><li><a href="../A%206.xhtml">7</a></li>'
+    + '<li><a href="../A%207.xhtml">Converted Ebook</a></li></ol></nav></body></html>');
   zip.file('EPUB/nav/toc.ncx', '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>'
     + '<navPoint><navLabel><text>Prólogo</text></navLabel><content src="../A%200.xhtml#intro"/>'
     + '<navPoint><navLabel><text>El mar y la sal</text></navLabel><content src="../A%201.xhtml#story"/></navPoint>'
@@ -36,13 +38,13 @@ async function fixture(t, version = 3) {
     + '</manifest><spine' + (version === 2 ? ' toc="toc"' : '') + '>'
     + pages.map((_, i) => '<itemref idref="i'+i+'"/>').join('') + '</spine></package>');
   for (const [i, page] of pages.entries()) zip.file('EPUB/A '+i+'.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>'
-    + (i === 3 ? 'La estación' : 'Mi libro') + '</title></head><body>' + page + '</body></html>');
+    + (i === 3 ? 'La estación' : i === 7 ? 'Converted Ebook' : 'Mi libro') + '</title></head><body>' + page + '</body></html>');
   const path = join(dir, 'fixture.epub'), bytes = await zip.generateAsync({ type: 'nodebuffer' });
   await writeFile(path, bytes);
   return { dir, path, bytes, book: { format:'epub', title:'Mi libro', language:'es' } };
 }
 
-const titles = ['Prólogo', 'El mar y la sal', 'Un encuentro', 'La estación', 'Capítulo V — La plaza', 'Section 6', 'El viaje'];
+const titles = ['Prólogo', 'El mar y la sal', 'Un encuentro', 'La estación', 'Capítulo V — La plaza', 'Section 6', 'El viaje', '1 去山上找花'];
 for (const version of [2, 3]) test('EPUB ' + version + ' titles use navigation by path, headings, document titles, then a numbered fallback', async t => {
   const { book, path } = await fixture(t, version);
   const sections = await extractBook(book, path);
@@ -79,4 +81,13 @@ test('opening an existing audiobook chooser upgrades cached labels without chang
   assert.deepEqual(updated.selection, saved.selection);
   assert.deepEqual(updated.sections.map(s => s.title), titles);
   assert.equal(db.prepare('SELECT state FROM analyses WHERE book=?').get(book.id).state, 'ready');
+
+  // The previous label importer considered a conversion placeholder a real title.
+  db.prepare('UPDATE analyses SET epubTitleVersion=1 WHERE book=?').run(book.id);
+  db.prepare("UPDATE chapters SET title='Converted Ebook' WHERE book=? AND key='epub:7'").run(book.id);
+  assert.equal(chooser.get(book).sections.at(-1).title, 'Converted Ebook');
+  await learning.refreshEpubTitles(book);
+  assert.equal(chooser.get(book).sections.at(-1).title, '1 去山上找花');
+  assert.equal(chooser.get(book).revision, saved.revision);
+  assert.deepEqual(snapshot(), before);
 });
