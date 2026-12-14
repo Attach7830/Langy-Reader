@@ -59,3 +59,40 @@ class DemoUpgradeTests(unittest.TestCase):
                            {'Containers': {'1': {'Name': 'langy-reader-1'}}}):
                 with patch.dict(network, change), self.assertRaises(SystemExit):
                     check('back')
+
+class RecoveryTests(unittest.TestCase):
+    def test_space_uses_unprivileged_blocks_and_both_filesystems(self):
+        from types import SimpleNamespace
+        check = update['check_space']
+        def disk(gib, files=1000):
+            return SimpleNamespace(f_bavail=gib * 1024, f_bfree=40*1024, f_frsize=1024**2,
+                                   f_files=4000, f_favail=files)
+        for library, docker in ((disk(0), disk(40)), (disk(20), disk(0)), (disk(20, 0), disk(20))):
+            with patch('os.statvfs', side_effect=[library, docker]), self.assertRaises(SystemExit):
+                check('volume', 'docker')
+        with patch('os.statvfs', return_value=disk(4)):
+            check('volume', 'docker')
+            with self.assertRaises(SystemExit):
+                check('volume', 'docker', build_gib=4)
+
+    def test_only_reuse_matching_isolated_language_image(self):
+        reuse = update['reuse_image']
+        instance = container('language', [], ['back'])
+        instance['Config']['Image'] = 'langy-demo-language:public'
+        instance['Image'] = 'existing'
+        def inspect(kind, name):
+            return instance if kind == 'container' else {'Id': 'existing'}
+        with patch.dict(reuse.__globals__, {'inspect': inspect}):
+            reuse('language')
+            with patch.dict(instance, {'Image': 'different'}), self.assertRaises(SystemExit):
+                reuse('language')
+            with patch.dict(instance['Config'], {'Image': 'langy-language:latest'}), self.assertRaises(SystemExit):
+                reuse('language')
+
+    def test_cpu_target_comes_before_optional_gpu_downloads(self):
+        dockerfile = (update['ROOT'] / 'language/Dockerfile').read_text()
+        self.assertLess(dockerfile.index(' AS language-base'), dockerfile.index(' AS cuda-libraries'))
+        with patch('subprocess.check_output', return_value=b'archive'), patch('subprocess.run') as run:
+            update['build']('rev:language', 'language')
+            args = run.call_args.args[0]
+            self.assertEqual(args[args.index('--target') + 1], 'language-base')

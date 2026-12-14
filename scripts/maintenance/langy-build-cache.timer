@@ -1,0 +1,10 @@
+# Managed by Langy host maintenance
+[Unit]
+Description=Weekly Docker build cache cleanup
+
+[Timer]
+OnCalendar=Sun *-*-* 03:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

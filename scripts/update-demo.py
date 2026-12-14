@@ -1,4 +1,5 @@
 """Upgrade an existing langy-demo without reading personal Compose settings."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -78,12 +79,36 @@ def check_network(key):
                 network['Options'].get(BRIDGE) == 'isolated', 'Expected an isolated bridge.')
 
 
+def check_space(volume_path, docker_path, build_gib=0):
+    # Check space available to the unprivileged reader. ext4 can still show
+    # several GiB free for root after SQLite has run out of writable blocks.
+    for path, label, minimum in ((volume_path, 'Demo storage', 2),
+                                 (docker_path, 'Docker storage', 2 + build_gib)):
+        fs = os.statvfs(path)
+        available = fs.f_bavail * fs.f_frsize / 1024 ** 3
+        require(available >= minimum and (not fs.f_files or fs.f_favail > 0),
+                f'{label} has {available:.1f} GiB available. Allow {minimum} GiB and free file slots '
+                'for this step. Check disk usage before continuing.')
+
+
+def reuse_image(service):
+    name = PROJECT + '-' + service
+    instance = inspect('container', name + '-1')
+    validate_container(service, instance, strict=True)
+    tag = name + ':public'
+    require(instance['Config']['Image'] == tag and instance['Image'] == inspect('image', tag)['Id'],
+            'Expected the existing public demo ' + service + ' image.')
+    print('Reusing demo ' + service + ' image.', flush=True)
+
+
 def build(ref, name, paths=()):
     # The Docker daemon receives only committed files, never this checkout, host
     # overrides, credentials, or a local data directory.
     print('Building demo ' + name + ' from Git…', flush=True)
     data = subprocess.check_output(['git', 'archive', '--format=tar', ref, *paths])
-    subprocess.run(['docker', 'build', '-t', PROJECT + '-' + name + ':public', '-'],
+    # Classic Docker builders also execute unused stages before the target.
+    target = ['--target', 'language-base'] if name == 'language' else []
+    subprocess.run(['docker', 'build', *target, '-t', PROJECT + '-' + name + ':public', '-'],
                    input=data, check=True)
 
 
@@ -98,19 +123,34 @@ function get(host) {
   });
 }
 (async () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync('/data/library.sqlite', {readOnly: true, timeout: 5000});
+  try {
+    if (db.prepare('PRAGMA quick_check(1)').get()?.quick_check !== 'ok') {
+      throw new Error('Database check failed');
+    }
+  } finally {
+    db.close();
+  }
   if ((await get('unexpected.invalid'))[0] !== 421) process.exit(1);
   const [status, body] = await get(process.env.READER_DEMO_HOST);
   const d = JSON.parse(body);
   if (status !== 200 || !d.demo || !d.localOnly || d.storage?.scope !== 'demo') process.exit(1);
   const limits = d.demoAiLimits;
-  if (limits?.perMinute !== 8 || limits.perVisitor !== 3 || limits.concurrent !== 1) process.exit(1);
+  if (limits?.perMinute !== 8 || limits.perVisitor !== 3 || limits.concurrent !== 1) {
+    console.error('The demo reader lacks the expected AI limits. Run the updater with --reader-only.');
+    process.exit(1);
+  }
   const r = await fetch('http://language:8000/healthz', {signal:AbortSignal.timeout(5000)});
   if (!r.ok) process.exit(1);
-})().catch(() => process.exit(1));
+})().catch(() => {
+  console.error('Could not verify the demo database and local services.');
+  process.exit(1);
+});
 """
 
 
-def update(expected, empty_env):
+def update(expected, empty_env, *, reader_only=False, resume=False):
     os.chdir(ROOT)
     for name in list(os.environ):
         if name.startswith('COMPOSE_'):
@@ -132,6 +172,9 @@ def update(expected, empty_env):
     require(volume['Driver'] == 'local' and not volume.get('Options') and
             (volume.get('Labels') or {}).get('com.docker.compose.project') == PROJECT,
             'The existing local demo volume could not be verified.')
+    paths = (volume['Mountpoint'], output('docker', 'info', '--format', '{{.DockerRootDir}}'))
+    reuse_language = reader_only or resume
+    check_space(*paths, build_gib=0 if resume else 4 if reader_only else 14)
     check_network('default')
     current = {}
     for service in ('reader', 'ollama', 'tunnel'):
@@ -148,9 +191,17 @@ def update(expected, empty_env):
             Path(config['secrets']['cloudflare_tunnel_token']['file']).resolve() == TOKEN,
             'Unexpected resolved public demo configuration.')
     print('Demo volume and connector verified. Preparing ' + revision[:8], flush=True)
-    build(revision, 'reader', ['Dockerfile', '.dockerignore', 'package.json', 'package-lock.json',
-                               'server', 'shared', 'src', 'public', 'scripts', 'licenses', 'index.html'])
-    build(revision + ':language', 'language')
+    if reuse_language:
+        reuse_image('language')
+    if resume:
+        reuse_image('reader')
+    else:
+        build(revision, 'reader', ['Dockerfile', '.dockerignore', 'package.json', 'package-lock.json',
+                                   'server', 'shared', 'src', 'public', 'scripts', 'licenses', 'index.html'])
+    if not reuse_language:
+        check_space(*paths, build_gib=10)
+        build(revision + ':language', 'language')
+    check_space(*paths)
     subprocess.run(['docker', 'image', 'tag', current['ollama']['Image'], 'langy-demo-ollama:public'], check=True)
     inspect('image', config['services']['tunnel']['image'])
     up = [*compose, 'up', '-d', '--no-deps', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '150']
@@ -159,6 +210,7 @@ def update(expected, empty_env):
             check_network(key)
     subprocess.run([*up, 'language'], check=True)
     check_network('back')
+    check_space(*paths)
     print('Switching the demo reader…', flush=True)
     subprocess.run([*up, 'reader', 'ollama'], check=True)
     check_network('front')
@@ -167,14 +219,20 @@ def update(expected, empty_env):
     subprocess.run([*compose, 'exec', '-T', 'reader', 'node', '-e', PROBE], check=True)
     subprocess.run([*up, 'tunnel'], check=True)
     validate_container('tunnel', inspect('container', PROJECT + '-tunnel-1'), strict=True)
-    print('Demo updated to ' + revision[:8] + '. Local checks passed. Verify the public address.')
+    result = 'Demo resumed with existing images' if resume else 'Demo updated to ' + revision[:8]
+    print(result + '. Local checks passed. Verify the public address.')
 
 
 if __name__ == '__main__':
-    require(len(sys.argv) == 2, 'Usage: python3 scripts/update-demo.py DEMO_TUNNEL_ID_OR_FIRST_8_HEX_DIGITS')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('demo_tunnel_id', help='ID of the dedicated demo tunnel or its first eight hex digits')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--reader-only', action='store_true', help='Build the reader and reuse the isolated language image')
+    mode.add_argument('--resume', action='store_true', help='Finish an interrupted switch with both existing demo images')
+    args = parser.parse_args()
     try:
         with tempfile.NamedTemporaryFile() as empty:
-            update(sys.argv[1].lower(), empty.name)
+            update(args.demo_tunnel_id.lower(), empty.name, reader_only=args.reader_only, resume=args.resume)
     except subprocess.CalledProcessError as error:
         sys.exit('Stopped. Check the preceding output. Command failed: ' + ' '.join(error.cmd[:2]))
     except (KeyError, ValueError, OSError) as error:

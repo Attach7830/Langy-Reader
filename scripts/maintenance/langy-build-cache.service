@@ -1,0 +1,14 @@
+# Managed by Langy host maintenance
+[Unit]
+Description=Clear unused Docker build cache older than seven days
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker --host unix:///var/run/docker.sock builder prune --all --filter until=168h --force
+TimeoutStartSec=1h
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict

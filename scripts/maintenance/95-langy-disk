@@ -1,0 +1,35 @@
+#!/usr/bin/python3 -I
+# Managed by Langy host maintenance
+"""Print a local login warning, or log threshold transitions under systemd."""
+from datetime import date
+from pathlib import Path
+import shutil
+import sys
+
+
+def check(used, free, *, marker=None, today=None):
+    # Match df's Use% rounding and exclusion of reserved blocks.
+    capacity = used + free
+    if not capacity:
+        raise RuntimeError('Cannot determine root filesystem capacity')
+    percent = (100 * used + capacity - 1) // capacity
+    if percent < 80:
+        if marker is not None and marker.exists():
+            marker.unlink()
+            print(f'<6>Disk usage recovered. / is now {percent}% full.')
+        return
+    message = (f'Low disk space. / is {percent}% full with {free / 1024**3:.1f} GiB available. '
+               'Check df -h / and docker system df before building.')
+    if marker is None:
+        print(message)
+        return
+    day = (today or date.today()).isoformat()
+    if not marker.exists() or marker.read_text() != day:
+        print('<4>' + message, flush=True)
+        marker.write_text(day)
+
+
+if __name__ == '__main__':
+    usage = shutil.disk_usage('/')
+    state = Path('/run/langy-disk-check/warned') if sys.argv[1:] == ['--journal'] else None
+    check(usage.used, usage.free, marker=state)
