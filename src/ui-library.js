@@ -160,11 +160,15 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   }
   const pdfTiming = adjustPdfTiming({ saved: timingSaved });
   const epubTiming = adjustEpubTiming({ saved: timingSaved });
-  const epubNarration = epubNarrationEditor({ editPage: (book, page) => pdfReview.open(book, { page }), saved(book, options) {
+  const epubNarration = epubNarrationEditor({ editPage: (book, page) => pdfReview.open(book, { page }), saved(book, options, fromAudio) {
     const current = snapshot.books.find(item => item.id === book.id) || book;
     Object.assign(current, options);
     toast('EPUB settings saved.');
-    void showLearning(current, { textChanged: true, tab: 'audio' });
+    if (fromAudio) void showLearning(current, { textChanged: true, tab: 'audio' });
+    else {
+      chapterLists.delete(chapterKey(current));
+      void refresh().catch(error => message('#library-error', error.message));
+    }
   } });
   let learningBook, learningTimer, libraryTimer, learningVisit = 0, libraryVisit = 0, learningParts = {}, learningPending = {};
   const chapterLists = new Map();
@@ -177,8 +181,9 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     && (book.format === 'epub' || book.ocrComplete || Boolean(book.epubRevision));
   function openEpubTools(book) {
     if (!editableEpub(book)) return;
-    if (learningDialog.open) learningDialog.close();
-    epubNarration.open(book);
+    const fromAudio = learningDialog.open;
+    if (fromAudio) learningDialog.close();
+    epubNarration.open(book, { fromAudio });
   }
   const pdfPicker = $('#pdf-picker'), pdfSearch = $('#pdf-picker-search');
   const pdfTools = $('#library-pdf-tools'), mobilePdfTools = $('#mobile-pdf-tools');

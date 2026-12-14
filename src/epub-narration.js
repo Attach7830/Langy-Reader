@@ -1,3 +1,5 @@
+import { epubSectionPicker } from './epub-section-picker.js';
+import { dialogTabs } from './dialog-tabs.js';
 import { exclusionPatterns } from './exclusion-patterns.js';
 import { $, api, element, message } from './ui.js';
 import { translateUI } from './i18n.js';
@@ -7,8 +9,11 @@ import { patternMatcher } from '../shared/exclusion-patterns.js';
 
 export function epubNarrationEditor({ saved, editPage }) {
   const dialog = $('#epub-narration-dialog'), form = $('#epub-narration-form');
-  const { included, section, text } = form.elements;
-  const tools = $('#epub-narration-section-tools'), all = $('#epub-narration-all'), exclude = $('#epub-narration-exclude');
+  const { section, text } = form.elements;
+  const picker = epubSectionPicker(chooseSections), exclude = $('#epub-narration-exclude');
+  const previous = $('#epub-prev'), next = $('#epub-next'), bookTitle = $('#epub-tools-book');
+  const proof = $('.epub-proof'), previewLabel = $('#epub-preview-label'), manual = $('#epub-manual');
+  const passages = $('#epub-choose-passage'), editText = $('#epub-edit-page');
   const summary = $('#epub-narration-selection'), reset = $('#epub-narration-reset'), save = $('#epub-narration-save');
   const cleanupButtons = form.querySelectorAll('[data-epub-cleanup]');
   const preview = $('#epub-narration-preview'), previewText = $('.epub-narration-preview-text', preview);
@@ -16,42 +21,43 @@ export function epubNarrationEditor({ saved, editPage }) {
   const detect = $('#epub-detect-headings'), headingPreview = $('#epub-heading-preview');
   const links = $('#epub-remove-links'), spacing = $('#epub-space-headings');
   const download = $('#epub-formatted-download'), formatActions = $('#epub-format-actions');
-  const headingNote = $('#epub-audio-heading-note'), linkNote = $('#epub-remove-links-note');
-  const editText = $('#epub-edit-page'), patternNote = $('#epub-pattern-note');
+  let session, poll, tab, choosePassage;
+  const tabs = dialogTabs(dialog, name => {
+    tab = name;
+    choosePassage = false;
+    if (session) render();
+  });
   const patterns = exclusionPatterns(form, () => {
     if (patterns.selective) session.cleanup = session.cleanup.filter((kind) => kind !== 'numerals');
     render();
   });
-  let session, poll, listedBook, listedSections;
-  // Keep the existing options visible during revalidation. They stay disabled
-  // until the server confirms the latest selection and source revision.
-  function listSections(book, sections) {
-    if (listedBook === book.id && listedSections?.length === sections.length
-        && sections.every(({key,title}, i) => listedSections[i].key === key && listedSections[i].title === title)) return;
-    listedBook = book.id;
-    listedSections = sections;
-    included.size = Math.max(2, Math.min(6, sections.length));
-    included.replaceChildren(...sections.map(({key,title}) => new Option(title, key)));
-  }
+  // Fold the freeform part of the shared pattern editor until needed.
+  const custom = element('details', 'setting-fold');
+  const formulas = $('.exclusion-patterns label.field', form);
+  const hint = $('.exclusion-patterns .pattern-hint', form);
+  formulas.before(custom);
+  custom.append(element('summary', '', 'Custom patterns'), formulas, hint);
+  // An invalid formula blocks saving across tabs, so keep the reason visible.
+  $('.epub-messages', form).prepend($('.exclusion-patterns .form-error', form));
 
   function controls() {
     if (!session) return;
-    const ready = Boolean(session?.revision && !session.saving && !session.stale);
-    const chosen = session?.keys.size || 0, cleanup = session?.cleanup || [];
-    const entireBook = chosen === session?.sections.length;
-    included.disabled = !ready;
-    all.disabled = !ready || entireBook;
+    const ready = Boolean(session.revision && !session.saving && !session.stale);
+    const chosen = session.keys.size, cleanup = session.cleanup;
+    const entireBook = chosen === session.sections.length;
+    picker.enable(ready, chosen);
     spacing.disabled = links.disabled = detect.disabled = !ready;
     formatActions.hidden = !spacing.checked && !links.checked && !patterns.values.length;
     download.disabled = !ready || session.downloading || !patterns.valid || Boolean(patterns.values.length && !chosen);
-    patternNote.hidden = !patterns.values.length;
-    headingNote.hidden = !detect.checked;
-    linkNote.hidden = !links.checked;
-    reset.disabled = !ready || entireBook && !session.exclusions.length && !cleanup.length && !patterns.values.length && !detect.checked && !links.checked && !spacing.checked;
+    reset.disabled = !ready || entireBook && !session.exclusions.length && !cleanup.length && patterns.valid
+      && !patterns.values.length && !detect.checked && !links.checked && !spacing.checked;
     section.disabled = !ready || !chosen;
     patterns.enable(!section.disabled);
     save.disabled = section.disabled || !patterns.valid;
-    tools.hidden = !chosen;
+    proof.hidden = !chosen;
+    previous.disabled = section.disabled || section.selectedIndex <= 0;
+    next.disabled = section.disabled || section.selectedIndex >= section.options.length - 1;
+    passages.disabled = section.disabled || session.loading;
     text.disabled = !ready || !chosen || !session.section || session.loading;
     editText.disabled = text.disabled || session.downloading;
     exclude.disabled = text.disabled || text.selectionStart === text.selectionEnd;
@@ -65,6 +71,14 @@ export function epubNarrationEditor({ saved, editPage }) {
 
   function render() {
     const { exclusions, cleanup } = session;
+    const audio = tab === 'audio';
+    editText.hidden = session.book.format !== 'pdf' || !editPage || audio;
+    preview.hidden = choosePassage;
+    manual.hidden = !choosePassage;
+    passages.hidden = !audio;
+    passages.setAttribute('aria-expanded', String(choosePassage));
+    passages.textContent = choosePassage ? 'Done' : 'Exclude passages';
+    previewLabel.textContent = choosePassage ? 'Section text' : audio ? 'Narration text' : 'EPUB preview';
     const rows = [];
     for (const [index, range] of exclusions.entries()) {
       if (range.key !== session.section?.key) continue;
@@ -87,32 +101,32 @@ export function epubNarrationEditor({ saved, editPage }) {
       text.setSelectionRange(selectionStart, selectionEnd);
       text.scrollTop = scrollTop;
     }
-    headingPreview.hidden = !(detect.checked || spacing.checked) || !session.section;
+    headingPreview.hidden = !session.section || !(audio ? detect.checked : tab === 'format' && spacing.checked);
     if (!headingPreview.hidden) {
       // Spacing follows printed headings even when a title is excluded from audio.
-      const headings = spacing.checked
+      const headings = !audio
         ? (session.section.headings || []).map(({ from, to }) => ({ title: source.slice(from, to) }))
         : spokenHeadings(session.section.headings, source, patternMatcher(patterns.values, links.checked)(source), cleanup,
           (from, to) => !exclusions.some(cut => cut.key === session.section.key && cut.from < to && cut.to > from));
       const list = $('ol', headingPreview);
       list.replaceChildren(...headings.map(item => element('li', '', item.title)));
       list.hidden = !headings.length;
-      $('details p', headingPreview).hidden = Boolean(headings.length);
+      $('p', headingPreview).hidden = Boolean(headings.length);
+      $('small', headingPreview).textContent = String(headings.length);
     }
-    const filtered = patterns.preview(source, links.checked, spacing.checked ? session.section?.headings : undefined);
-    preview.hidden = !session.section || !cleanup.length && !patterns.values.length && !links.checked && !spacing.checked;
-    if (!preview.hidden) {
-      const cleaned = cleanText(filtered, cleanup).split('\n').map(line => line.replace(/\s+/gu, ' ').trim())
-        .filter(Boolean).join(spacing.checked ? '\n\n' : ' ');
-      previewEmpty.hidden = /[\p{L}\p{N}]/u.test(cleaned);
-      previewText.textContent = previewEmpty.hidden ? cleaned : '';
-      previewText.hidden = !previewEmpty.hidden;
-    }
+    const cuts = audio ? exclusions.filter(range => range.key === session.section?.key).map(({ from, to }) => [from, to]) : [];
+    const spaced = audio ? detect.checked : spacing.checked;
+    const filtered = patterns.preview(source, audio && links.checked, spaced ? session.section?.headings : undefined, cuts);
+    const cleaned = cleanText(filtered, audio ? cleanup : []).split('\n').map(line => line.replace(/\s+/gu, ' ').trim())
+      .filter(Boolean).join(spaced ? '\n\n' : '\n');
+    previewEmpty.hidden = !session.section || Boolean(cleaned);
+    previewText.textContent = cleaned;
     controls();
   }
 
   function showSection(content) {
     session.section = content;
+    preview.scrollTop = 0;
     text.value = content?.text || '';
     text.setSelectionRange(0, 0); text.scrollTop = 0;
     render();
@@ -120,24 +134,26 @@ export function epubNarrationEditor({ saved, editPage }) {
 
   function chooseSections(keys) {
     session.keys = new Set(keys);
-    for (const option of included.options) {
-      const selected = session.keys.has(option.value);
-      if (option.selected !== selected) option.selected = selected;
-    }
+    picker.update(session.keys);
     const available = session.sections.filter(({ key }) => session.keys.has(key));
     const key = available.find((item) => item.key === section.value)?.key
       || available.find((item) => item.key === session.section?.key)?.key || available[0]?.key;
-    section.replaceChildren(...available.map(({ key, title }) => new Option(title, key)));
+    section.replaceChildren(...available.map(({ key, title }) => {
+      const option = new Option(title, key);
+      option.setAttribute('data-user-content', '');
+      return option;
+    }));
     if (key) section.value = key;
-    if (key && session.section?.key !== key) {
-      showSection(null);
-      void load(key);
-    } else if (!key) {
+    if (!key || key === session.section?.key) {
       session.request++;
       session.loading = false; clearTimeout(poll);
       message('#epub-narration-status'); message('#epub-narration-error');
+      if (key) render();
+      else showSection(null);
+    } else {
       showSection(null);
-    } else render();
+      void load(key);
+    }
   }
 
   async function load(key) {
@@ -167,10 +183,12 @@ export function epubNarrationEditor({ saved, editPage }) {
         editor.sections = editor.book.format === 'pdf' ? data.sections.map(({ key, title }) => ({
           key, title: /^Page \d+$/u.test(title) ? translateUI('Page') + ' ' + key.slice(4) : title,
         })) : data.sections;
-        listSections(editor.book, editor.sections);
+        picker.list(editor.sections);
+        custom.open = patterns.custom;
         message('#epub-narration-note', data.outdated ? 'The EPUB text changed. Choose sections and exclusions again.' : '');
-        showSection(data.section);
-        chooseSections(sectionKeys ?? []);
+        // New books use all sections. Never assume the same for a stale selection.
+        editor.section = data.section;
+        chooseSections(sectionKeys ?? (data.outdated ? [] : editor.sections.map(item => item.key)));
         editor.initial = JSON.stringify(selection());
       } else showSection(data.section);
     } catch (error) {
@@ -181,12 +199,18 @@ export function epubNarrationEditor({ saved, editPage }) {
     } finally { if (current()) { editor.loading = false; controls(); } }
   }
 
-  included.addEventListener('change', () => chooseSections(Array.from(included.selectedOptions, (option) => option.value)));
-  all.addEventListener('click', () => chooseSections(session.sections.map(({ key }) => key)));
-  for (const input of [detect, links, spacing]) input.addEventListener('change', () => {
-    if (input.checked && !session.keys.size) chooseSections(session.sections.map(({ key }) => key));
-    else render();
+  passages.addEventListener('click', () => {
+    choosePassage = !choosePassage;
+    render();
+    if (choosePassage) text.focus({ preventScroll: true });
   });
+  for (const [button, step] of [[previous, -1], [next, 1]]) {
+    button.addEventListener('click', () => {
+      section.selectedIndex += step;
+      void load(section.value);
+    });
+  }
+  for (const input of [detect, links, spacing]) input.addEventListener('change', render);
   section.addEventListener('change', () => void load(section.value));
   text.addEventListener('select', controls);
   text.addEventListener('pointerup', controls);
@@ -209,6 +233,8 @@ export function epubNarrationEditor({ saved, editPage }) {
   }
   reset.addEventListener('click', () => {
     session.exclusions = []; session.cleanup = []; patterns.set(); spacing.checked = links.checked = detect.checked = false;
+    custom.open = headingPreview.open = choosePassage = false;
+    picker.expand(false);
     chooseSections(session.sections.map(({ key }) => key));
     save.focus({ preventScroll: true });
   });
@@ -263,8 +289,9 @@ export function epubNarrationEditor({ saved, editPage }) {
     try {
       await api(editor.path, { method: 'PUT', signal: editor.controller.signal, body: selection() });
       if (editor === session && dialog.open) {
+        const options = readingOptions();
         dialog.close();
-        saved(editor.book, readingOptions());
+        saved(editor.book, options, editor.fromAudio);
       }
     } catch (error) { if (editor === session) message('#epub-narration-error', error.message); }
     finally { if (editor === session) { editor.saving = false; controls(); } }
@@ -273,16 +300,20 @@ export function epubNarrationEditor({ saved, editPage }) {
     if (dialog.open) return;
     clearTimeout(poll); session?.controller.abort(); session = undefined;
   });
-  return { open(book) {
+  return { open(book, { fromAudio = false } = {}) {
     if (dialog.open) return;
     $('#epub-edition-note').hidden = book.format !== 'pdf';
-    editText.hidden = book.format !== 'pdf' || !editPage;
-    session = { book, path: `/api/books/${encodeURIComponent(book.id)}/epub-narration`, controller: new AbortController(),
+    bookTitle.textContent = bookTitle.title = book.title || '';
+    session = { book, fromAudio, path: `/api/books/${encodeURIComponent(book.id)}/epub-narration`, controller: new AbortController(),
       request: 0, keys: new Set(), sections: [], exclusions: [], cleanup: [] };
-    if (listedBook !== book.id) listSections(book, []);
+    $('#epub-count').textContent = '';
+    picker.expand(false);
+    $('.epub-controls', form).scrollTop = 0;
     section.replaceChildren(); text.value = ''; summary.replaceChildren(); summary.hidden = true;
     spacing.checked = links.checked = detect.checked = false; headingPreview.hidden = true;
-    patterns.set(); preview.open = false; preview.hidden = true; previewText.textContent = '';
-    message('#epub-narration-note'); controls(); dialog.showModal(); void load();
+    patterns.set(); custom.open = headingPreview.open = false;
+    preview.scrollTop = 0;
+    tabs.select(fromAudio ? 'audio' : 'format');
+    message('#epub-narration-note'); dialog.showModal(); void load();
   } };
 }
