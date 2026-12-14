@@ -477,7 +477,6 @@ const phrases = [
   ['Detect chapter headings for audio', 'Detectar títulos de capítulos para el audio', 'Detectar títulos de capítulos para o áudio', '为有声书检测章节标题'],
   ['Add space after detected chapter headings in the EPUB', 'Añadir espacio después de los títulos de capítulo detectados en el EPUB', 'Inserir espaço após os títulos de capítulos detectados no EPUB', '在 EPUB 中识别出的章节标题后添加间距'],
   ['Download formatted EPUB', 'Descargar EPUB con formato', 'Baixar EPUB formatado', '下载排版后的 EPUB'],
-  ['The copy includes spacing and link changes only. Audio exclusions do not remove book text.', 'La copia solo incluye los cambios de espaciado y enlaces. Las exclusiones de audio no borran texto del libro.', 'A cópia inclui apenas as alterações de espaçamento e links. As exclusões de áudio não apagam o texto do livro.', '副本只应用间距和链接更改。音频排除项不会删除书中文字。'],
   ['Remove all hyperlinks', 'Quitar todos los hipervínculos', 'Remover todos os hiperlinks', '移除所有超链接'],
   ['Headings in this section', 'Títulos en esta sección', 'Títulos nesta seção', '本节的标题'],
   ['No chapter headings detected in this section.', 'No se detectaron títulos de capítulos en esta sección.', 'Nenhum título de capítulo detectado nesta seção.', '本节未检测到章节标题。'],

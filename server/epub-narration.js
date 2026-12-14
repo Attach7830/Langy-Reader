@@ -44,8 +44,6 @@ export function epubNarration(db) {
     source TEXT NOT NULL, revision TEXT NOT NULL, selection TEXT NOT NULL
   ) STRICT`);
   const stored = db.prepare('SELECT source,revision,selection FROM epub_narration WHERE book=?');
-  const display = db.prepare(`SELECT json_extract(selection,'$.removeLinks') AS removeLinks,
-    json_extract(selection,'$.spaceHeadings') AS spaceHeadings FROM epub_narration WHERE book=?`);
   const text = db.prepare('SELECT text FROM chapters WHERE book=? AND key=?');
   const structure = db.prepare('SELECT speechBlocks FROM chapters WHERE book=? AND key=?');
   // The selection editor needs all source sections, even excluded ones. A
@@ -203,8 +201,18 @@ export function epubNarration(db) {
   return {
     get,
     readerOptions(book) {
-      const row = display.get(book.id);
-      return { ...(row?.removeLinks ? { removeLinks: true } : {}), ...(row?.spaceHeadings ? { spaceHeadings: true } : {}) };
+      const row = stored.get(book.id);
+      if (!row) return {};
+      const { removeLinks, spaceHeadings, patterns, sectionKeys, start, end } = JSON.parse(row.selection);
+      const options = { ...(removeLinks ? { removeLinks: true } : {}), ...(spaceHeadings ? { spaceHeadings: true } : {}) };
+      if (patterns?.length) {
+        // Never apply a saved subset to different pages after a re-import.
+        const sections = (sectionKeys || start || end) && chapters(book);
+        if (sections && row.source !== sourceOf(sections)) return options;
+        const keys = sectionKeys || (sections && between(sections, start, end).map(section => section.key));
+        options.epubPatterns = { patterns, ...(keys ? { sectionKeys: keys } : {}) };
+      }
+      return options;
     },
     analysisRevision: (book) => stored.get(book.id)?.revision || '',
     // Manual corrections preserve page IDs. Only carry offsets across when

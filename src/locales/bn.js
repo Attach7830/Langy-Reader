@@ -1,5 +1,8 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "The copy applies your spacing, link and pattern settings. Passages excluded from audio stay in the book.": "কপিতে আপনার ব্যবধান, লিংক ও প্যাটার্নের সেটিংস প্রয়োগ করা হয়। অডিও থেকে বাদ দেওয়া অংশ বইয়ে থাকে।",
+  "Patterns remove matches from every selected section in the EPUB, audio and analysis. Clear the patterns and save to restore the text.": "নির্বাচিত সব বিভাগে প্যাটার্নের সঙ্গে মিলে যাওয়া লেখা EPUB, অডিও ও বিশ্লেষণ থেকে সরানো হয়। লেখা ফিরিয়ে আনতে প্যাটার্নগুলো মুছে সংরক্ষণ করুন।",
+  "EPUB settings saved.": "EPUB সেটিংস সংরক্ষণ করা হয়েছে।",
   "EPUB tools": "EPUB টুল",
   "Edit page text": "পৃষ্ঠার লেখা সম্পাদনা করুন",
   "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "পরিবর্তনগুলো সংরক্ষিত লেখায় প্রয়োগ করা হবে। PDF অপরিবর্তিত থাকবে এবং OCR আবার চলবে না।",
@@ -221,7 +224,6 @@ export default {
   "Audio, word count and vocabulary analysis use the sections and text you choose here.": "আপনি এখানে যে বিভাগ এবং পাঠ্য নির্বাচন করেছেন তা ব্যবহার করুন।",
   "Audiobook": "অডিওবুক",
   "Audiobook or chapter files": "অডিওবুক বা অধ্যায় ফাইল",
-  "Audiobook text selection saved.": "অডিওবুক পাঠ্য নির্বাচন সংরক্ষিত.",
   "Audiobooks and listening progress": "অডিও বই এবং শ্রবণ অগ্রগতি",
   "Audiobookshelf": "Audiobookshelf",
   "Audiobookshelf API key": "অডিওবুক শেল্ফ এপিআই কী",
@@ -1789,7 +1791,6 @@ export default {
   "The book could not be imported.": "বইটি আমদানি করা যায়নি।",
   "The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.": "বই ০ এর ভাষা এবং আপনার পড়ার ভাষা প্রথমে প্রদর্শিত হবে। পিডিএফ-এ সমস্ত ভাষা নির্বাচন করুন। ডেস্কটপে Ctrl বা কমান্ড টিপুন যাতে একের বেশি নির্বাচন করতে পারেন।",
   "The box image is too large. Draw a smaller box.": "বাক্সের ছবিটি খুব বড়। একটি ছোট বাক্স আঁকুন।",
-  "The copy includes spacing and link changes only. Audio exclusions do not remove book text.": "অনুলিপিটিতে কেবলমাত্র স্থানান্তর এবং লিঙ্ক পরিবর্তন অন্তর্ভুক্ত রয়েছে। অডিও ব্যতিক্রম বইয়ের পাঠ্য মুছে ফেলবে না।",
   "The current page position could not be determined.": "বর্তমান পাতার অবস্থান নির্ধারণ করা যায়নি।",
   "The current reading position could not be determined.": "বর্তমান পাঠের অবস্থান নির্ধারণ করা যায়নি।",
   "The demo owner manages the narration connection.": "ডেমো মালিকেরাই গল্পের সংযোগ পরিচালনা করে।",

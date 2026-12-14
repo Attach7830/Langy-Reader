@@ -1,5 +1,8 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "The copy applies your spacing, link and pattern settings. Passages excluded from audio stay in the book.": "La copia incluye los cambios de espaciado y enlaces y elimina las coincidencias de los patrones. Los pasajes excluidos del audio se conservan en el libro.",
+  "Patterns remove matches from every selected section in the EPUB, audio and analysis. Clear the patterns and save to restore the text.": "Los patrones eliminan las coincidencias de todas las secciones seleccionadas en el EPUB, el audio y el análisis. Para recuperar el texto, borra los patrones y guarda la selección.",
+  "EPUB settings saved.": "Se guardaron los ajustes del EPUB.",
   "EPUB tools": "Herramientas EPUB",
   "Edit page text": "Editar el texto de la página",
   "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "Los cambios se aplican al texto guardado. El PDF se conserva y no se vuelve a ejecutar el OCR.",
@@ -143,7 +146,6 @@ export default {
   "Audio toolbar shown": "Barra de herramientas de audio",
   "Audiobook": "Audiolibros",
   "Audiobook or chapter files": "Archivos de audio o capítulo",
-  "Audiobook text selection saved.": "Se guardó la selección de texto para el audiolibro.",
   "Audiobooks and listening progress": "Audiolibros y progreso",
   "Audiobookshelf": "Audiobookshelf",
   "Audiobookshelf API key": "Clave de API de Audiobookshelf",

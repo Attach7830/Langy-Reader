@@ -1,12 +1,13 @@
 const blockTags = new Set(['p', 'div', 'section', 'article', 'blockquote', 'pre', 'li', 'dt', 'dd', 'td', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br']);
 const excludedTags = new Set(['script', 'style', 'template', 'nav', 'noscript', 'form', 'iframe', 'svg', 'rt', 'rp']);
 
-export function readingText(root) {
+export function readingText(root, onTextNode) {
   let text = '';
   let boundary = false;
   const runs = [];
   function visit(node) {
     if (node.nodeType === 3) {
+      onTextNode?.(node);
       for (const part of node.data.matchAll(/\s+|\S+/gu)) {
         if (/^\s/u.test(part[0])) { boundary = Boolean(text); continue; }
         if (boundary && text && !text.endsWith(' ')) text += ' ';
@@ -27,14 +28,19 @@ export function readingText(root) {
   return { text, runs };
 }
 
+export function readingBlock(textNode) {
+  let node = textNode?.parentNode;
+  while (node?.parentNode && !blockTags.has(node.localName?.toLowerCase())) node = node.parentNode;
+  return node;
+}
+
 // Structural metadata shares the canonical text's UTF-16 offsets. Never add
 // narration punctuation or labels to the text used by reading/progress sync.
 export function readingBlocks({ runs }) {
   const blocks = [];
   let previous;
   for (const run of runs) {
-    let node = run.node?.parentNode;
-    while (node?.parentNode && !blockTags.has(node.localName?.toLowerCase())) node = node.parentNode;
+    const node = readingBlock(run.node);
     const last = blocks.at(-1);
     if (last && previous === node) last.to = run.end;
     else blocks.push({ from: run.start, to: run.end, kind: /^h[1-6]$/u.test(node?.localName || '') ? 'heading' : 'paragraph' });

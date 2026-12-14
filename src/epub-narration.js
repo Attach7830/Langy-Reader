@@ -17,7 +17,7 @@ export function epubNarrationEditor({ saved, editPage }) {
   const links = $('#epub-remove-links'), spacing = $('#epub-space-headings');
   const download = $('#epub-formatted-download'), formatActions = $('#epub-format-actions');
   const headingNote = $('#epub-audio-heading-note'), linkNote = $('#epub-remove-links-note');
-  const editText = $('#epub-edit-page');
+  const editText = $('#epub-edit-page'), patternNote = $('#epub-pattern-note');
   const patterns = exclusionPatterns(form, () => {
     if (patterns.selective) session.cleanup = session.cleanup.filter((kind) => kind !== 'numerals');
     render();
@@ -42,8 +42,9 @@ export function epubNarrationEditor({ saved, editPage }) {
     included.disabled = !ready;
     all.disabled = !ready || entireBook;
     spacing.disabled = links.disabled = detect.disabled = !ready;
-    formatActions.hidden = !spacing.checked && !links.checked;
-    download.disabled = !ready || session.downloading;
+    formatActions.hidden = !spacing.checked && !links.checked && !patterns.values.length;
+    download.disabled = !ready || session.downloading || !patterns.valid || Boolean(patterns.values.length && !chosen);
+    patternNote.hidden = !patterns.values.length;
     headingNote.hidden = !detect.checked;
     linkNote.hidden = !links.checked;
     reset.disabled = !ready || entireBook && !session.exclusions.length && !cleanup.length && !patterns.values.length && !detect.checked && !links.checked && !spacing.checked;
@@ -213,7 +214,7 @@ export function epubNarrationEditor({ saved, editPage }) {
   });
   download.addEventListener('click', async () => {
     const editor = session;
-    const options = { removeLinks: links.checked, spaceHeadings: spacing.checked,
+    const options = { ...readingOptions(),
       titles: new Map(editor.sections.map(item => [item.key, item.title])) };
     editor.downloading = true; controls();
     message('#epub-narration-error');
@@ -227,6 +228,15 @@ export function epubNarrationEditor({ saved, editPage }) {
       if (editor === session) controls();
     }
   });
+  function readingOptions() {
+    const allSelected = session.keys.size === session.sections.length;
+    return {
+      removeLinks: links.checked, spaceHeadings: spacing.checked,
+      epubPatterns: patterns.values.length ? {
+        patterns: patterns.values, ...(!allSelected ? { sectionKeys: [...session.keys] } : {}),
+      } : undefined,
+    };
+  }
   function selection() {
     const { keys, exclusions, cleanup, revision } = session;
     return {
@@ -254,7 +264,7 @@ export function epubNarrationEditor({ saved, editPage }) {
       await api(editor.path, { method: 'PUT', signal: editor.controller.signal, body: selection() });
       if (editor === session && dialog.open) {
         dialog.close();
-        saved(editor.book, { removeLinks: links.checked, spaceHeadings: spacing.checked });
+        saved(editor.book, readingOptions());
       }
     } catch (error) { if (editor === session) message('#epub-narration-error', error.message); }
     finally { if (editor === session) { editor.saving = false; controls(); } }

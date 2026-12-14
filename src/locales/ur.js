@@ -1,5 +1,8 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "The copy applies your spacing, link and pattern settings. Passages excluded from audio stay in the book.": "نقل میں آپ کی وقفوں، روابط اور پیٹرن کی ترتیبات لاگو ہوتی ہیں۔ آڈیو سے نکالی گئی عبارتیں کتاب میں رہتی ہیں۔",
+  "Patterns remove matches from every selected section in the EPUB, audio and analysis. Clear the patterns and save to restore the text.": "تمام منتخب حصوں میں پیٹرن سے ملنے والا متن EPUB، آڈیو اور تجزیے سے ہٹ جاتا ہے۔ متن بحال کرنے کے لیے پیٹرن مٹا کر تبدیلیاں محفوظ کریں۔",
+  "EPUB settings saved.": "EPUB کی ترتیبات محفوظ ہو گئیں۔",
   "EPUB tools": "EPUB ٹولز",
   "Edit page text": "صفحے کا متن تبدیل کریں",
   "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "تبدیلیاں محفوظ شدہ متن پر لاگو ہوں گی۔ PDF برقرار رہے گی اور OCR دوبارہ نہیں چلے گا۔",
@@ -221,7 +224,6 @@ export default {
   "Audio, word count and vocabulary analysis use the sections and text you choose here.": "آڈیو، الفاظ کی گنتی اور لغت تجزیہ آپ یہاں منتخب کردہ حصوں اور متن کا استعمال کرتے ہیں.",
   "Audiobook": "آڈیو بک",
   "Audiobook or chapter files": "آڈیو بک یا باب فائلیں",
-  "Audiobook text selection saved.": "آڈیو بک متن کا انتخاب محفوظ کیا گیا.",
   "Audiobooks and listening progress": "آڈیو کتابیں اور سننے کی پیشرفت",
   "Audiobookshelf": "Audiobookshelf",
   "Audiobookshelf API key": "آڈیو بک شیلف API کلید",
@@ -1789,7 +1791,6 @@ export default {
   "The book could not be imported.": "کتاب درآمد نہیں کی جا سکی۔",
   "The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.": "کتابوں کی زبانیں اور آپ کی پڑھنے کی زبانیں سب سے پہلے دکھائی دیتی ہیں۔ پی ڈی ایف میں تمام زبانیں منتخب کریں۔ ایک سے زیادہ کا انتخاب کرنے کے لئے ڈیسک ٹاپ پر Ctrl یا کمانڈ تھامیں۔",
   "The box image is too large. Draw a smaller box.": "تصویر کا خانہ بہت بڑا ہے۔ ایک چھوٹا سا خانہ ڈرائنگ کریں۔",
-  "The copy includes spacing and link changes only. Audio exclusions do not remove book text.": "اس کاپی میں صرف وقفے اور لنک تبدیلیاں شامل ہیں۔ آڈیو خارج ہونے سے کتاب کا متن نہیں ہٹتا ہے۔",
   "The current page position could not be determined.": "موجودہ صفحہ کی پوزیشن کا تعین نہیں کیا جا سکا۔",
   "The current reading position could not be determined.": "موجودہ پڑھنے کی پوزیشن کا تعین نہیں کیا جا سکا۔",
   "The demo owner manages the narration connection.": "ڈیمو مالک کہانی کنکشن کا انتظام کرتا ہے.",

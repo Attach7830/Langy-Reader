@@ -9,6 +9,7 @@ import { outlineDocument, spacingRules, spaceChapterHeadings } from './epub-outl
 import { serializeRenderer } from './reader-navigation.js';
 import { readingFile } from './book-source.js';
 import { trackText } from './text-tracking.js';
+import { epubPatternMatcher, removeEpubMatches } from '../shared/epub-patterns.js';
 import { bindBookLinks, removeBookLinks } from './book-links.js';
 import { adjacentSection } from './section-navigation.js';
 import { annotateSyncPaths, koReaderXPath, parseKOReaderXPath, resolveKOReaderXPath,
@@ -223,7 +224,7 @@ async function inferOutline(book, signal) {
   return entries;
 }
 
-export async function openEpub({ host, url, archive, pdfSource, position, language, settings, hooks, signal, removeLinks = false, spaceHeadings = false }) {
+export async function openEpub({ host, url, archive, pdfSource, position, language, settings, hooks, signal, removeLinks = false, spaceHeadings = false, epubPatterns }) {
   if (!archive) {
     const response = await readingFile(url, { signal });
     if (!response.ok) throw new Error('Could not retrieve this EPUB.');
@@ -290,6 +291,7 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       } catch { return 1; }
     });
     const fixed = book.packaging.metadata.layout === 'pre-paginated';
+    const forSection = epubPatternMatcher(epubPatterns);
     book.spine.hooks.content.register((doc, section) => {
       const body = doc.querySelector('body');
       if (body) annotateSyncPaths(body, section.index);
@@ -298,6 +300,7 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       if (body && spaceHeadings && !fixed && !section.properties?.includes('pre-paginated')) {
         spaceChapterHeadings(body, navigation.find(entry => entry.target?.index === section.index)?.label);
       }
+      if (body && section.linear) removeEpubMatches(body, forSection('epub:' + section.index));
       const rules = doc.createElementNS('http://www.w3.org/1999/xhtml', 'style');
       rules.id = 'langy-reader-styles';
       rules.textContent = stylesheet(preferences, fixed);

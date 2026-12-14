@@ -3,7 +3,7 @@ import { pinyinCharacters } from '../shared/mandarin-pinyin.js';
 import { baseLanguage } from '../shared/language.js';
 
 export function offlineLookup(pack, path, body) {
-  if (path.startsWith(`/api/books/${pack.book.id}/search?`)) return { results: searchBook(pack.sections, new URL(path, 'https://local.test').searchParams.get('q'), 100) };
+  if (path.startsWith(`/api/books/${pack.book.id}/search?`)) return { results: searchBook(pack.sections, new URL(path, 'https://local.test').searchParams.get('q'), 100, pack.book.epubPatterns) };
   if (path === '/api/mandarin/pinyin') return { characters: pinyinCharacters(body.text) };
   if (path === '/api/mandarin/readings') return { characters: [...body.characters].map((character) => ({ character, pinyin: pack.dictionary.chinese[character]?.pinyin || '' })) };
   if (path === '/api/mandarin/word') {

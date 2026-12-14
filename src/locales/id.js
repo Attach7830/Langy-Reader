@@ -1,5 +1,8 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "The copy applies your spacing, link and pattern settings. Passages excluded from audio stay in the book.": "Salinan menggunakan pengaturan spasi, tautan, dan pola Anda. Kutipan yang dikecualikan dari audio tetap ada di buku.",
+  "Patterns remove matches from every selected section in the EPUB, audio and analysis. Clear the patterns and save to restore the text.": "Teks yang cocok dengan pola di semua bagian terpilih akan dihapus dari EPUB, audio, dan analisis. Untuk memulihkan teks, hapus pola lalu simpan.",
+  "EPUB settings saved.": "Pengaturan EPUB disimpan.",
   "EPUB tools": "Alat EPUB",
   "Edit page text": "Edit teks halaman",
   "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "Perubahan diterapkan pada teks tersimpan. PDF tetap utuh dan OCR tidak dijalankan ulang.",
@@ -221,7 +224,6 @@ export default {
   "Audio, word count and vocabulary analysis use the sections and text you choose here.": "Audio, jumlah kata dan analisis kosakata menggunakan bagian dan teks yang Anda pilih di sini.",
   "Audiobook": "Audiogook",
   "Audiobook or chapter files": "Berkas Audiobook atau bab",
-  "Audiobook text selection saved.": "Seleksi teks Audiobook disimpan.",
   "Audiobooks and listening progress": "Buku audio dan kemajuan mendengarkan",
   "Audiobookshelf": "Audiobookshelf",
   "Audiobookshelf API key": "Kunci API Audiookcratch",
@@ -1789,7 +1791,6 @@ export default {
   "The book could not be imported.": "Buku ini tidak dapat diimpor.",
   "The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.": "Buku Bahasa Singapura dan bahasa bacaan Anda muncul terlebih dahulu. Pilih semua bahasa dalam PDF. Tahan Ctrl atau Perintah di desktop untuk memilih lebih dari satu.",
   "The box image is too large. Draw a smaller box.": "Gambar kotak terlalu besar. Gambar kotak yang lebih kecil.",
-  "The copy includes spacing and link changes only. Audio exclusions do not remove book text.": "Penyalinan ini meliputi ruang dan perubahan link saja. Pemberitahuan audio tidak menghapus teks buku.",
   "The current page position could not be determined.": "Posisi halaman saat ini tidak dapat ditentukan.",
   "The current reading position could not be determined.": "Posisi membaca saat ini tidak dapat ditentukan.",
   "The demo owner manages the narration connection.": "Pemilik demo yang mengatur hubungan narasi.",

@@ -779,6 +779,7 @@ async function openBook(book, textEdition = readingPdfEpub && activeBook?.id ===
     const opened = await open({
       host: viewer, url: `/api/books/${book.id}/file${book.contentRevision ? '?revision=' + encodeURIComponent(book.contentRevision) : ''}`, position, archive, pdfSource,
       language: book.language, settings: readingPreferences(comprehensionPreferences()), signal, removeLinks: book.removeLinks, spaceHeadings: book.spaceHeadings,
+      epubPatterns: book.format === 'epub' ? book.epubPatterns : undefined,
       hooks: {
         keydown, bindWords: (...args) => { const wordCleanup = words.bind(...args), phraseCleanup = phrases.bind(args[0]); return () => { wordCleanup?.(); phraseCleanup(); }; }, bindPageNavigation: pageGestures.bind,
         followLink: (target) => signal.aborted ? false : returnHistory.follow(target),

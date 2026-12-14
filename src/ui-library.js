@@ -163,7 +163,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const epubNarration = epubNarrationEditor({ editPage: (book, page) => pdfReview.open(book, { page }), saved(book, options) {
     const current = snapshot.books.find(item => item.id === book.id) || book;
     Object.assign(current, options);
-    toast('Audiobook text selection saved.');
+    toast('EPUB settings saved.');
     void showLearning(current, { textChanged: true, tab: 'audio' });
   } });
   let learningBook, learningTimer, libraryTimer, learningVisit = 0, libraryVisit = 0, learningParts = {}, learningPending = {};
