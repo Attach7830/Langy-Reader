@@ -1,5 +1,8 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "The copy applies your spacing, link and pattern settings. Passages excluded from audio stay in the book.": "В копии учитываются настройки интервалов, ссылок и шаблонов. Фрагменты, исключённые из озвучки, остаются в книге.",
+  "Patterns remove matches from every selected section in the EPUB, audio and analysis. Clear the patterns and save to restore the text.": "Во всех выбранных разделах текст, совпадающий с шаблонами, удаляется из EPUB, озвучки и анализа. Чтобы вернуть текст, удалите шаблоны и сохраните изменения.",
+  "EPUB settings saved.": "Настройки EPUB сохранены.",
   "EPUB tools": "Инструменты EPUB",
   "Edit page text": "Изменить текст страницы",
   "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "Изменения применяются к сохранённому тексту. PDF остаётся без изменений, повторное распознавание не запускается.",
@@ -221,7 +224,6 @@ export default {
   "Audio, word count and vocabulary analysis use the sections and text you choose here.": "Аудио, подсчет слов и анализ лексики используют разделы и текст, которые вы выбираете здесь.",
   "Audiobook": "Аудиокнига",
   "Audiobook or chapter files": "Аудиокнига или файлы глав",
-  "Audiobook text selection saved.": "Отбор текста аудиокниги сохранен.",
   "Audiobooks and listening progress": "Аудиокниги и прогресс прослушивания",
   "Audiobookshelf": "Audiobookshelf",
   "Audiobookshelf API key": "Ключ аудиокниги API",
@@ -1789,7 +1791,6 @@ export default {
   "The book could not be imported.": "Книга не могла быть импортирована.",
   "The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.": "Языки книги и языки чтения появляются первыми. Выберите все языки в PDF. Держите Ctrl или команду на рабочем столе, чтобы выбрать более одного.",
   "The box image is too large. Draw a smaller box.": "Изображение коробки слишком большое. Нарисуйте коробку поменьше.",
-  "The copy includes spacing and link changes only. Audio exclusions do not remove book text.": "Копия включает только изменения интервалов и ссылок. Аудио-исключения не удаляют текст книги.",
   "The current page position could not be determined.": "Нынешнюю позицию страницы определить не удалось.",
   "The current reading position could not be determined.": "Нынешнюю позицию по чтению определить не удалось.",
   "The demo owner manages the narration connection.": "Владелец демо управляет связью повествования.",

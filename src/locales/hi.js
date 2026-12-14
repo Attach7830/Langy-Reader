@@ -1,5 +1,8 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "The copy applies your spacing, link and pattern settings. Passages excluded from audio stay in the book.": "कॉपी में आपके अंतराल, लिंक और पैटर्न की सेटिंग लागू होती हैं। ऑडियो से हटाए गए अंश किताब में रहते हैं।",
+  "Patterns remove matches from every selected section in the EPUB, audio and analysis. Clear the patterns and save to restore the text.": "सभी चुने हुए खंडों में पैटर्न से मेल खाने वाला पाठ EPUB, ऑडियो और विश्लेषण से हट जाता है। पाठ वापस लाने के लिए पैटर्न मिटाकर सहेजें।",
+  "EPUB settings saved.": "EPUB की सेटिंग सहेज ली गई हैं।",
   "EPUB tools": "EPUB टूल",
   "Edit page text": "पेज का टेक्स्ट संपादित करें",
   "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "बदलाव सहेजे गए टेक्स्ट पर लागू होंगे। PDF में कोई बदलाव नहीं होगा और OCR दोबारा नहीं चलेगा।",
@@ -221,7 +224,6 @@ export default {
   "Audio, word count and vocabulary analysis use the sections and text you choose here.": "ऑडियो, शब्द गणना और शब्दावली विश्लेषण उन अनुभागों और पाठों का उपयोग करते हैं जिन्हें आप यहाँ चुनते हैं।",
   "Audiobook": "ऑडियोबुक",
   "Audiobook or chapter files": "ऑडियोबुक या अध्याय फ़ाइलें",
-  "Audiobook text selection saved.": "ऑडियोबुक पाठ चयन सहेजा गया।",
   "Audiobooks and listening progress": "ऑडियोबुक और सुनवाई प्रगति",
   "Audiobookshelf": "Audiobookshelf",
   "Audiobookshelf API key": "ऑडियोबुकशेल्फ एपीआई कुंजी",
@@ -1789,7 +1791,6 @@ export default {
   "The book could not be imported.": "पुस्तक आयात नहीं की जा सकी।",
   "The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.": "पुस्तक की भाषाएँ और आपकी पठन भाषाएं पहले दिखाई देती हैं। PDF में सभी भाषाओं का चयन करें। डेस्कटॉप पर Ctrl या कमांड को एक से अधिक का चयन करें।",
   "The box image is too large. Draw a smaller box.": "बॉक्स की छवि बहुत बड़ी है। एक छोटा सा बॉक्स खींचें.",
-  "The copy includes spacing and link changes only. Audio exclusions do not remove book text.": "प्रतिलिपि में केवल रिक्ति और लिंक परिवर्तन शामिल हैं। ऑडियो एक्स्लूज़न बुक टेक्स्ट को नहीं हटाते हैं।",
   "The current page position could not be determined.": "वर्तमान पृष्ठ की स्थिति निर्धारित नहीं की जा सकी।",
   "The current reading position could not be determined.": "वर्तमान पढ़ने की स्थिति निर्धारित नहीं की जा सकी।",
   "The demo owner manages the narration connection.": "डेमो मालिक कथा कनेक्शन का प्रबंधन करता है।",

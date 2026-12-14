@@ -160,6 +160,51 @@ test('demo conversion jobs use the visitor cookie and remain hidden from other s
   const other=await(await fetch(base+'/api/imports/web')).json();assert.deepEqual(other.jobs,[]);const library=await(await fetch(base+'/api/library',{headers:{Cookie:cookie}})).json();assert.ok(library.books.some((item)=>item.id===job.book));
 });
 
+test('saved EPUB patterns remove only selected references from reading, search and downloads, and can be cleared', async t => {
+  const { base } = await fixture(t);
+  const source = await sampleBook({ chapters: [1, 2, 3].map(n => ({
+    title: 'Sección ' + n, paragraphs: ['Hola [' + n + '], mundo. Texto impreso.'],
+  })) });
+  const form = new FormData();
+  form.set('file', new Blob([source]), 'references.epub');
+  form.set('language', 'es');
+  const book = await (await fetch(base + '/api/books', { method: 'POST', body: form })).json();
+  const url = base + '/api/books/' + book.id;
+  const editor = async () => {
+    for (let n = 0; n < 150; n++) {
+      const data = await (await fetch(url + '/epub-narration')).json();
+      if (data.state === 'ready') return data;
+      assert.equal(data.state, 'indexing');
+      await delay(40);
+    }
+    assert.fail('Timed out waiting for section index');
+  };
+  const save = async body => {
+    const response = await fetch(url + '/epub-narration', { method: 'PUT', headers: { 'Content-Type':'application/json' },
+      body: JSON.stringify({ revision: (await editor()).revision, exclusions: [], ...body }) });
+    assert.equal(response.status, 200, await response.text());
+  };
+  const item = async () => (await (await fetch(base + '/api/library')).json()).books.find(b => b.id === book.id);
+  const settings = { sectionKeys: ['epub:0', 'epub:2'], patterns: ['[number]'] };
+  const start = (await editor()).section.text.indexOf('Texto');
+  await save({ ...settings, exclusions: [{ key: 'epub:0', from: start, to: start + 5 }] });
+  assert.deepEqual((await item()).epubPatterns, settings);
+  assert.match((await editor()).section.text, /Hola \[1\]/, 'the editor always has the original');
+  const search = async q => (await (await fetch(url + '/search?q=' + encodeURIComponent(q))).json()).results;
+  assert.equal((await search('[1]')).length, 0);
+  assert.equal((await search('[2]')).length, 1);
+  assert.equal((await search('Hola, mundo')).length, 2);
+  const copy = await JSZip.loadAsync(await (await fetch(url + '/download.epub')).arrayBuffer());
+  for (const i of [0, 2]) assert.match(await copy.file('book/c' + i + '.xhtml').async('text'), /Hola, mundo\. Texto impreso\./);
+  assert.match(await copy.file('book/c1.xhtml').async('text'), /Hola \[2\]/);
+  assert.deepEqual(Buffer.from(await (await fetch(url + '/file')).arrayBuffer()), source);
+  await save({ sectionKeys: ['epub:0','epub:1','epub:2'], patterns: ['[number]'] });
+  assert.equal((await search('Hola, mundo')).length, 3);
+  await save({ patterns: [] });
+  assert.equal((await item()).epubPatterns, undefined);
+  assert.deepEqual(Buffer.from(await (await fetch(url + '/download.epub')).arrayBuffer()), source);
+});
+
 test('EPUB tools edit a completed scan in place without another OCR or PDF extraction request', async t => {
   const calls = [];
   const searchable = '%PDF-1.4\nsearchable output\n%%EOF';
@@ -218,14 +263,19 @@ test('EPUB tools edit a completed scan in place without another OCR or PDF extra
   assert.notEqual(edition.revision, oldEdition.revision);
   assert.deepEqual(edition.pages, oldEdition.pages);
   const review = await (await fetch(url + '/pdf-review?page=2')).json();
-  const corrected = 'Chapter 1\nThe corrected story.';
+  const corrected = 'Chapter 1\nThe corrected story [33].';
   assert.equal((await send('/pdf-review', { revision: review.revision, edits: [{ page: 2, text: corrected }], excluded: [] })).status, 200);
   const again = await tools();
   assert.equal(again.section.text, corrected);
   assert.equal(again.outdated, false);
   assert.deepEqual(again.selection.sectionKeys, ['pdf:2'], 'page choices survive text corrections');
   assert.equal(again.selection.spaceHeadings, true);
-  assert.equal((await send('/epub-narration', { ...again.selection, revision: again.revision, exclusions: [{ key: 'pdf:2', from: 0, to: 9 }] })).status, 200);
+  const beforeFilter = await (await fetch(url + '/epub-text')).json();
+  assert.equal((await send('/epub-narration', { ...again.selection, revision: again.revision, patterns: ['[number]'], exclusions: [{ key: 'pdf:2', from: 0, to: 9 }] })).status, 200);
+  const filtered = await (await fetch(url + '/epub-text')).json();
+  assert.notEqual(filtered.revision, beforeFilter.revision);
+  assert.equal(filtered.pages[0].text, 'Chapter 1\nThe corrected story.');
+  assert.equal((await (await fetch(url + '/epub-text?edit=1')).json()).pages[0].text, corrected);
   const copy = await JSZip.loadAsync(await (await fetch(url + '/download.epub')).arrayBuffer());
   assert.match(await copy.file('EPUB/page-2.xhtml').async('text'), /<h2 dir="auto">Chapter 1<\/h2><p dir="auto">The corrected story\.<\/p>/);
   assert.match(await copy.file('EPUB/page-3.xhtml').async('text'), /Another page\./, 'audio exclusions do not delete text');

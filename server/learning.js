@@ -1,5 +1,6 @@
 import { ocrSentenceText } from '../shared/ocr-words.js';
 import { maskMatches } from '../shared/exclusion-patterns.js';
+import { filterEpubPages } from '../shared/epub-patterns.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -277,7 +278,9 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     if (!db.prepare('SELECT 1 FROM chapters WHERE book=? AND has_spoken_text(text) LIMIT 1').get(book.id)) return null;
     // An extra heading can change the spine. Resume by PDF page if the
     // saved CFI came from a different layout, without invalidating the scan.
-    return 'flow-2:' + (revision || 'ocr') + (narrationSelection.readerOptions(book).spaceHeadings ? ':headings' : '');
+    const { spaceHeadings, epubPatterns } = narrationSelection.readerOptions(book);
+    return 'flow-2:' + (revision || 'ocr') + (spaceHeadings ? ':headings' : '')
+      + (epubPatterns ? ':patterns:' + hash(JSON.stringify(epubPatterns)) : '');
   }
   function reviewedHeadings(original, text) {
     if (!original?.headings.length) return [];
@@ -286,7 +289,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const parts = original.text.split('\n\n'), reviewed = text.split(/\r?\n\s*\r?\n/u);
     return original.headings.filter(i => parts[i] === reviewed[i]);
   }
-  function epubText(book) {
+  function epubText(book, { beforePatterns = false } = {}) {
     const revision = epubRevision(book);
     if (!revision) throw new RequestError(409, 'The simplified EPUB needs indexed OCR or revised PDF text.');
     const { total } = db.prepare('SELECT count(*) AS total FROM chapters WHERE book=?').get(book.id);
@@ -298,7 +301,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         if (headings.length) page.headings = headings;
         return page;
       });
-    return { revision, total, pages, ...narrationSelection.readerOptions(book) };
+    const { epubPatterns, ...options } = narrationSelection.readerOptions(book);
+    return { revision, total, pages: beforePatterns ? pages : filterEpubPages(pages, epubPatterns), ...options };
   }
   function prepareText(book, retry = false, reusePdfPages = false) {
     const revision = transcripts.textRevision(book);

@@ -1,6 +1,8 @@
 import { registerPlaybackRemote } from './playback-remote.js';
 import { downloadTitle } from './download-filename.js';
 import { pdfEpub } from '../shared/pdf-epub.js';
+import { exportEpub } from '../shared/epub-export.js';
+import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { bookmarkFilename, bookmarkText } from './bookmark-export.js';
 import { openPdfCleanup } from './pdf-cleanup.js';
 import { openReviews } from './year-reviews.js';
@@ -422,7 +424,12 @@ if (!demo) {
     library.resolveTextReport(req.params.id, req.params.report, req.visitor);
     res.sendStatus(204);
   });
-  app.get('/api/books/:id/epub-text', (req, res) => res.json(learning.epubText(library.getBook(req.params.id, req.visitor))));
+  app.get('/api/books/:id/epub-text', (req, res) => {
+    const book = library.getBook(req.params.id, req.visitor);
+    // A draft export must start with the saved OCR, including matches the
+    // editor is restoring. Shared readers always receive the saved edition.
+    res.json(learning.epubText(book, { beforePatterns: req.query.edit === '1' && book.canEdit !== false }));
+  });
   const editableEpub = (req, { allowTextEdition = false } = {}) => {
     const book = library.getBook(req.params.id, req.visitor);
     if (book.canEdit === false) throw new RequestError(403, 'Only the book owner can edit its audiobook text or timing.');
@@ -561,7 +568,14 @@ app.get('/api/books/:id/download.epub', async (req, res) => {
   const title = downloadTitle(book.title.replace(/\.(epub|pdf)$/iu, ''));
   res.set('Cache-Control', 'private, no-store');
   if (book.format === 'epub') {
-    return res.download(library.filePath(book), 'Langy - ' + title + '.epub', { dotfiles: 'allow' });
+    const name = 'Langy - ' + title + '.epub';
+    const { epubPatterns } = learning.epubReaderOptions(book);
+    if (!epubPatterns) return res.download(library.filePath(book), name, { dotfiles: 'allow' });
+    const source = await readFile(library.filePath(book));
+    const bytes = await exportEpub(source, { epubPatterns }, {
+      parser: new DOMParser({ onError() {} }), serializer: new XMLSerializer(),
+    });
+    return res.attachment(name).send(Buffer.from(bytes));
   }
   // Use the same reviewed text and page selection as the simplified reader.
   const bytes = await pdfEpub(book, learning.epubText(book));
@@ -581,6 +595,7 @@ app.get('/api/books/:id/search', (req, res) => {
 app.get('/api/books/:id/offline', async (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
   const pack = await offlinePack(book, req.query.recording);
+  if (book.format === 'epub') pack.book = { ...pack.book, ...learning.epubReaderOptions(book) };
   pack.narration.absConnected = (usesOwnerAudiobookshelf(req) && audiobookshelf.progressEnabled(book)); res.json(pack);
 });
 app.post('/api/books/:id/bookmarks/remove', (req, res) => res.json(library.removeBookmarkTarget(req.params.id, req.body?.target, req.visitor)));

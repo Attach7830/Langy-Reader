@@ -1730,7 +1730,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <p class="field-note" id="epub-remove-links-note" hidden>Save the selection to disable links in Langy. The formatted EPUB also keeps all text and URLs as plain text. The original file is unchanged. Narration and analysis skip web addresses.</p>
         <div id="epub-format-actions" hidden>
           <button class="button secondary small" type="button" id="epub-formatted-download">Download formatted EPUB</button>
-          <p class="field-note">The copy includes spacing and link changes only. Audio exclusions do not remove book text.</p>
+          <p class="field-note">The copy applies your spacing, link and pattern settings. Passages excluded from audio stay in the book.</p>
         </div>
         <div id="epub-narration-section-tools" class="form-stack" hidden>
           <label class="field">Section to edit<select name="section"></select></label>
@@ -1751,6 +1751,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
               <button class="button secondary small" type="button" data-epub-cleanup="symbols" aria-pressed="false" title="Remove parentheses, brackets and symbols. Keep basic punctuation." disabled>Remove symbols</button>
             </div>
             <div class="exclusion-patterns"></div>
+            <p class="field-note" id="epub-pattern-note" hidden>Patterns remove matches from every selected section in the EPUB, audio and analysis. Clear the patterns and save to restore the text.</p>
             <details id="epub-narration-preview" hidden>
               <summary>Preview cleaned section</summary>
               <p class="epub-narration-preview-text" dir="auto" data-user-content></p>

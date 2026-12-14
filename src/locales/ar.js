@@ -1,5 +1,8 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "The copy applies your spacing, link and pattern settings. Passages excluded from audio stay in the book.": "تُطبّق على النسخة إعدادات التباعد والروابط والأنماط. تبقى المقاطع المستبعدة من الصوت في الكتاب.",
+  "Patterns remove matches from every selected section in the EPUB, audio and analysis. Clear the patterns and save to restore the text.": "تُحذف النصوص المطابقة للأنماط من جميع الأقسام المحددة في ملف EPUB والصوت والتحليل. لاستعادة النص، امسح الأنماط واحفظ التغييرات.",
+  "EPUB settings saved.": "تم حفظ إعدادات EPUB.",
   "EPUB tools": "أدوات EPUB",
   "Edit page text": "تحرير نص الصفحة",
   "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "تُطبَّق التغييرات على النص المحفوظ. يبقى ملف PDF كما هو ولن تُعاد عملية التعرّف الضوئي على النص.",
@@ -221,7 +224,6 @@ export default {
   "Audio, word count and vocabulary analysis use the sections and text you choose here.": "صوت، عدد الكلمات وتحليل المفردات استخدم القسمات والنص الذي تختاره هنا.",
   "Audiobook": "كتاب صوتي",
   "Audiobook or chapter files": "ملفات الكتب السمعية أو الفصول",
-  "Audiobook text selection saved.": "تم حفظ اختيار نص الكتب السمعية.",
   "Audiobooks and listening progress": "الكتب السمعية وتقدم الاستماع",
   "Audiobookshelf": "Audiobookshelf",
   "Audiobookshelf API key": "مفتاح API رف الكتب السمعية",
@@ -1789,7 +1791,6 @@ export default {
   "The book could not be imported.": "لم يتم استيراد الكتاب",
   "The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.": "تظهر لغات الكتب ولغات القراءة أولاً. حدد جميع اللغات في PDF. امسك بـ Ctrl أو Command على سطح المكتب لتحديد أكثر من واحدة.",
   "The box image is too large. Draw a smaller box.": "الصورة كبيرة جداً، ارسم صندوق أصغر",
-  "The copy includes spacing and link changes only. Audio exclusions do not remove book text.": "النسخة تضم فقط تغييرات الفاصل والروابط. لا يزال إقصاء الصوت نص الكتاب.",
   "The current page position could not be determined.": "لم يتم تحديد موقع الصفحة الحالية",
   "The current reading position could not be determined.": "لم يتم تحديد وضع القراءة الحالي",
   "The demo owner manages the narration connection.": "صاحب المشاهدة يدير اتصال التروي",

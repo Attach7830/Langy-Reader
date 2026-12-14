@@ -1,5 +1,8 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "The copy applies your spacing, link and pattern settings. Passages excluded from audio stay in the book.": "副本会应用间距、链接和匹配规则设置。仅从音频中排除的段落仍会保留在书中。",
+  "Patterns remove matches from every selected section in the EPUB, audio and analysis. Clear the patterns and save to restore the text.": "匹配规则会从 EPUB、音频和分析中删除所有选中章节的匹配内容。清除规则并保存即可恢复原文。",
+  "EPUB settings saved.": "已保存 EPUB 设置。",
   "EPUB tools": "EPUB 工具",
   "Edit page text": "编辑本页文字",
   "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "直接修改已保存的文字。原 PDF 保持不变，也不会重新运行 OCR。",
@@ -143,7 +146,6 @@ export default {
   "Audio toolbar shown": "显示音频工具栏",
   "Audiobook": "音频本",
   "Audiobook or chapter files": "音频书或章节文件",
-  "Audiobook text selection saved.": "已保存音频文本选择 。",
   "Audiobooks and listening progress": "有声书与收听进度",
   "Audiobookshelf": "Audiobookshelf",
   "Audiobookshelf API key": "Audiobookshelf API 密钥",

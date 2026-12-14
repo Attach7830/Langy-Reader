@@ -104,6 +104,8 @@ test('EPUB section selection opens passage exclusions and saves cleanup for the 
   const preset = form.querySelector('.number-rules input[value="[number]"]');
   preset.click();
   assert.equal(field.value, '[number]');
+  assert.equal(form.querySelector('#epub-format-actions').hidden, false);
+  assert.equal(form.querySelector('#epub-pattern-note').hidden, false);
   assert.equal(numbers.getAttribute('aria-pressed'), 'false');
   assert.equal(numbers.disabled, true);
   field.value += '\n(number)\nPage number';

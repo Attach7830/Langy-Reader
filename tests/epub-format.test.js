@@ -2,11 +2,39 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import JSZip from 'jszip';
+import * as xml from '@xmldom/xmldom';
+import { exportEpub } from '../shared/epub-export.js';
 import { formatEpub } from '../src/epub-format.js';
 import { spaceChapterHeadings } from '../src/epub-outline.js';
 import { chapterHeadingCandidates, markHeadingBreaks } from '../shared/epub-headings.js';
 import { readingText, readingBlocks } from '../shared/reading-text.js';
 import { maskMatches, patternMatcher, withoutMatches } from '../shared/exclusion-patterns.js';
+import { epubPatternMatcher, filterEpubPages, removeEpubMatches } from '../shared/epub-patterns.js';
+
+test('printed patterns handle adjacent and split inline notes without changing nearby text or markup', t => {
+  const dom = new JSDOM('<p>小学<a id="note" href="#back">[3<em>4</em>]</a>老师［ ３５ ］【36】，来了。</p>' +
+    '<p id="back">See [1] [2] <b>these</b> (3), please.</p><p>Page 4 of 8</p><p>https://example.org/5</p>');
+  t.after(() => dom.window.close());
+  const { body } = dom.window.document;
+  const forSection = epubPatternMatcher({ patterns: ['[number]', '(number)', 'Page number of number'], sectionKeys: ['epub:0'] });
+  assert.equal(removeEpubMatches(body, forSection('epub:1')), false);
+  assert.equal(removeEpubMatches(body, forSection('epub:0')), true);
+  assert.deepEqual([...body.children].map(p => p.textContent), ['小学老师，来了。','See these, please.','','https://example.org/5']);
+  assert.equal(body.querySelector('#note').getAttribute('href'), '#back');
+  assert.equal(body.querySelector('b').textContent, 'these');
+  assert.equal(removeEpubMatches(body, forSection('epub:0')), false);
+});
+
+test('pattern removal keeps the page numbers and moves headings after a whole OCR paragraph disappears', () => {
+  const pages = [{ number: 1, text: '[2]\n\nChapter 1\n\nParagraph [3].', headings: [1] },
+    { number: 2, text: '[1]' }, { number: 3, text: 'Other [4].' }];
+  const options = { patterns: ['[number]'], sectionKeys: ['pdf:1','pdf:2'] };
+  assert.deepEqual(filterEpubPages(pages, options), [
+    { number: 1, text: 'Chapter 1\n\nParagraph.', headings: [0] }, { number: 3, text: 'Other [4].' },
+  ]);
+  assert.equal(pages[0].text, '[2]\n\nChapter 1\n\nParagraph [3].');
+  assert.equal(filterEpubPages(pages, {}), pages);
+});
 
 test('a split Chinese chapter gets one gap after the complete title without shifting exclusions', t => {
   const dom = new JSDOM('<h1>2</h1><p><b>车老师</b></p><p>第二天[33]，来了一个小学老师。</p>');
@@ -48,6 +76,12 @@ test('formatted copy separates titles and removes link actions without losing la
   zip.file('OEBPS/first.xhtml',text);
   zip.file('OEBPS/image.png',new Uint8Array([1,2,3]));
   const source=await zip.generateAsync({type:'uint8array'});
+  const filtered=await JSZip.loadAsync(await formatEpub(source,{epubPatterns:{patterns:['[number]'],sectionKeys:['epub:0']}}));
+  const cleaned=await filtered.file('OEBPS/first.xhtml').async('string');
+  assert.doesNotMatch(cleaned,/\[1\]/);
+  assert.match(cleaned,/href="#note"/);
+  assert.match(cleaned,/>https:\/\/example.org</);
+  assert.equal(await filtered.file('OEBPS/nav.xhtml').async('string'),nav);
   const bytes=await formatEpub(source,{spaceHeadings:true,removeLinks:true});
   assert.equal(bytes[8],0);
   assert.equal(Buffer.from(bytes.slice(30,38)).toString(),'mimetype');
@@ -71,6 +105,29 @@ test('formatted copy separates titles and removes link actions without losing la
   assert.doesNotMatch(visibleNav,/href=/);
   assert.deepEqual(await out.file('OEBPS/image.png').async('uint8array'),new Uint8Array([1,2,3]));
   assert.equal(await (await JSZip.loadAsync(source)).file('OEBPS/first.xhtml').async('string'),text);
+});
+
+test('pattern export can clean one occurrence of a shared chapter without changing other spine entries', async () => {
+  const zip = new JSZip();
+  zip.file('mimetype','application/epub+zip');
+  zip.file('META-INF/container.xml','<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>');
+  zip.file('book.opf', '<package><manifest><item id="c" href="text/c.xhtml" media-type="application/xhtml+xml"/></manifest>' +
+    '<spine><itemref idref="c"/><itemref idref="c" linear="no"/><itemref idref="c"/></spine></package>');
+  const source = '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>小学<a href="#fn">[<b>33</b>]</a>老师。</p></body></html>';
+  zip.file('text/c.xhtml', source);
+  const bytes = await zip.generateAsync({type:'uint8array'});
+  const tools = {parser:new xml.DOMParser(), serializer:new xml.XMLSerializer()};
+  const copy = await JSZip.loadAsync(await exportEpub(bytes, {epubPatterns:{patterns:['[number]'],sectionKeys:['epub:2']}}, tools));
+  const opf = tools.parser.parseFromString(await copy.file('book.opf').async('string'),'application/xml');
+  const ids = Array.from(opf.getElementsByTagName('itemref'), ref => ref.getAttribute('idref'));
+  assert.deepEqual(ids.slice(0,2), ['c','c']);
+  assert.notEqual(ids[2], 'c');
+  const href = Array.from(opf.getElementsByTagName('item')).find(item => item.getAttribute('id') === ids[2]).getAttribute('href');
+  const filtered = tools.parser.parseFromString(await copy.file(href).async('string'),'application/xhtml+xml');
+  assert.equal(filtered.getElementsByTagName('body')[0].textContent, '小学老师。');
+  assert.equal(await copy.file('text/c.xhtml').async('string'), source);
+  const unchanged = await exportEpub(bytes, {epubPatterns:{patterns:['(number)']}}, tools);
+  assert.equal(unchanged, bytes);
 });
 
 test('URL removal cooperates with exclusions without shifting the text used for word alignment',()=>{

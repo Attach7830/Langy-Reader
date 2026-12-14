@@ -1,5 +1,8 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "The copy applies your spacing, link and pattern settings. Passages excluded from audio stay in the book.": "La copie applique vos réglages d’espacement, de liens et de motifs. Les passages exclus de l’audio restent dans le livre.",
+  "Patterns remove matches from every selected section in the EPUB, audio and analysis. Clear the patterns and save to restore the text.": "Les motifs suppriment les correspondances de toutes les sections sélectionnées dans l’EPUB, l’audio et l’analyse. Effacez les motifs et enregistrez pour rétablir le texte.",
+  "EPUB settings saved.": "Réglages de l’EPUB enregistrés.",
   "EPUB tools": "Outils EPUB",
   "Edit page text": "Modifier le texte de la page",
   "Changes use the saved text. The PDF stays intact and OCR won’t run again.": "Les modifications utilisent le texte enregistré. Le PDF reste intact et la reconnaissance de texte ne se relance pas.",
@@ -221,7 +224,6 @@ export default {
   "Audio, word count and vocabulary analysis use the sections and text you choose here.": "Audio, calcul des mots et analyse du vocabulaire utilisent les sections et le texte que vous choisissez ici.",
   "Audiobook": "Livre audio",
   "Audiobook or chapter files": "Fichiers de livres audio ou chapitres",
-  "Audiobook text selection saved.": "Sélection de texte audiobook sauvegardée.",
   "Audiobooks and listening progress": "Livres audio et progrès de l'écoute",
   "Audiobookshelf": "Audiobookshelf",
   "Audiobookshelf API key": "Clé API Audiobookshelf",
@@ -1789,7 +1791,6 @@ export default {
   "The book could not be imported.": "Le livre n'a pas pu être importé.",
   "The book’s languages and your reading languages appear first. Select all languages in the PDF. Hold Ctrl or Command on desktop to select more than one.": "Les langues du livre et vos langues de lecture apparaissent en premier. Sélectionnez toutes les langues dans le PDF. Tenez Ctrl ou Commande sur le bureau pour sélectionner plus d'une.",
   "The box image is too large. Draw a smaller box.": "L'image de la boîte est trop grande. Dessinez une boîte plus petite.",
-  "The copy includes spacing and link changes only. Audio exclusions do not remove book text.": "La copie inclut seulement l'espacement et les modifications de lien. Les exclusions audio ne suppriment pas le texte du livre.",
   "The current page position could not be determined.": "La position actuelle de la page n'a pas pu être déterminée.",
   "The current reading position could not be determined.": "La position de lecture actuelle n'a pas pu être déterminée.",
   "The demo owner manages the narration connection.": "Le propriétaire de la démo gère la connexion de narration.",
