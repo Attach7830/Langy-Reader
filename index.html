@@ -127,10 +127,13 @@
       </details>
       <button class="ai-status" id="ai-status" data-full-access type="button" aria-haspopup="dialog" aria-controls="ai-connection-dialog" title="AI connection"><span class="status-dot"></span><span>Checking AI</span></button>
       <a class="button quiet" id="about-link" href="#about" aria-label="About Langy Reader" title="About Langy Reader"><i data-lucide="info"></i><span>About</span></a>
-      <a class="button quiet" id="howto-link" href="#howto"><span>How to</span></a>
-      <a class="button quiet" href="#discover" data-full-access aria-label="Discover books"><i data-lucide="sparkles"></i><span>Discover</span></a>
-      <button class="button quiet" type="button" data-settings="reading" aria-label="Settings"><i data-lucide="settings-2"></i><span>Settings</span></button>
+      <a class="button quiet" id="howto-link" href="#howto" aria-label="How to" title="How to"><i data-lucide="circle-question-mark"></i><span>How to</span></a>
+      <a class="button quiet" href="#discover" data-full-access aria-label="Discover books" title="Discover books"><i data-lucide="sparkles"></i><span>Discover</span></a>
+      <button class="button quiet" type="button" data-settings="reading" aria-label="Settings" title="Settings"><i data-lucide="settings-2"></i><span>Settings</span></button>
     </div>
+    <button type="button" id="library-theme" class="icon-button" title="Switch to dark mode" aria-label="Switch to dark mode">
+      <i data-lucide="moon" aria-hidden="true"></i><i data-lucide="sun" aria-hidden="true"></i>
+    </button>
     <details class="mobile-library-menu">
       <summary class="icon-button" aria-label="More library options">•••</summary>
       <div class="library-menu-panel">
@@ -620,6 +623,10 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <fieldset id="bulk-audio-fields" class="bulk-options" hidden disabled>
           <label class="checkbox-row"><input type="checkbox" id="bulk-replace-audio"> Replace existing recordings</label>
           <p class="field-note">Replacement removes the last generated recording only after the new one is ready. Uploaded audio stays.</p>
+        </fieldset>
+        <fieldset id="bulk-resync-fields" class="bulk-options" hidden disabled>
+          <p class="field-note">Langy checks word timing against the text using your chosen recording or the latest one for each book. Audio files stay unchanged.</p>
+          <p class="field-note" role="status" id="bulk-resync-check" hidden>Checking recordings…</p>
         </fieldset>
         <details id="bulk-review"><summary id="bulk-summary"></summary><ol id="bulk-titles" data-user-content></ol></details>
         <details id="bulk-skipped" hidden><summary><span>Skipped</span> · <span id="bulk-skipped-count"></span></summary>

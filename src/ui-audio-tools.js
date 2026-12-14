@@ -39,7 +39,8 @@ export function audioTools({ book, refresh }) {
   function controls(recording, available) {
     if (!available || !recording?.id || recording.state !== 'ready') return [];
     const state = recording.rescan;
-    const button = element('button', 'button secondary small', pending(state) ? 'Cancel rescan' : state?.state === 'error' ? 'Retry missed-word rescan' : 'Rescan missed words');
+    const button = element('button', 'button secondary small', pending(state) ? 'Cancel rescan'
+      : state?.state === 'error' ? (state.realign ? 'Retry' : 'Retry missed-word rescan') : 'Rescan missed words');
     button.type = 'button';
     button.prepend(icon('search'));
     drawIcons(button);
@@ -51,9 +52,11 @@ export function audioTools({ book, refresh }) {
         audioChanged(book().id); await refresh();
       } catch (error) { message('#recording-error', error.message); button.disabled = false; }
     });
-    const text = pending(state) ? `${state.state === 'queued' ? `Repair queued${state.queuePosition ? ` · position ${state.queuePosition}` : ''}` : 'Repairing missed words'} · ${state.completed} / ${state.windows} passages · ${state.added} additional matches found. Queued books take turns; existing alignment remains available.`
-      : state?.state === 'ready' ? [translateUI('Rescan complete'), state.added + ' ' + translateUI('additional words matched'),
-          (state.totalWords - state.matchedBefore - state.added) + ' ' + translateUI('words remain unconfirmed')].join(' · ')
+    const text = state?.realign && pending(state) ? translateUI('Sync audiobook with text') + (state.windows ? ` · ${state.completed} / ${state.windows}` : '')
+      : pending(state) ? `${state.state === 'queued' ? `Repair queued${state.queuePosition ? ` · position ${state.queuePosition}` : ''}` : 'Repairing missed words'} · ${state.completed} / ${state.windows} passages · ${state.added} additional matches found. Queued books take turns; existing alignment remains available.`
+      : state?.state === 'ready' ? [translateUI('Rescan complete'),
+          (!state.realign || state.added > 0) && state.added + ' ' + translateUI('additional words matched'),
+          (state.totalWords - state.matchedBefore - state.added) + ' ' + translateUI('words remain unconfirmed')].filter(Boolean).join(' · ')
         : state?.state === 'error' ? state.error : state?.state === 'cancelled' ? 'Rescan cancelled. Existing alignment retained.'
           : 'Listen again around gaps while preserving recognized word positions. Unmatched speech is not forced onto the text.';
     return [button, element('p', 'field-note', text)];

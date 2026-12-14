@@ -91,8 +91,8 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
       if (!pending.has(key)) {
         const create=async()=>{
           history ??= activity(visitor,dateOf);
-          const stats=reviewStats(y,history,previewDate);
-          const fingerprint=previewDate ? createHash('sha256').update('reading-year-v2:').update(JSON.stringify(stats)).digest('hex') : null;
+          const stats={...reviewStats(y,history,previewDate),username:visitor?.username || ''};
+          const fingerprint=previewDate ? createHash('sha256').update('reading-year-v3:').update(JSON.stringify(stats)).digest('hex') : null;
           if (previewDate && existing?.fingerprint===fingerprint) return;
           const draw=render || (await import('./year-poster.js')).yearPoster;
           const png=await draw(stats);

@@ -1,5 +1,13 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "{username}’s Year in Review": "Итоги года для {username}",
+  "Switch to dark mode": "Включить тёмный режим",
+  "Switch to light mode": "Включить светлый режим",
+  "Re-sync audiobooks": "Синхронизировать аудиокниги заново",
+  "Checking recordings…": "Проверка записей…",
+  "Langy checks word timing against the text using your chosen recording or the latest one for each book. Audio files stay unchanged.": "Langy сверяет время звучания каждого слова с текстом. Для каждой книги используется выбранная вами или самая новая запись. Аудиофайлы остаются без изменений.",
+  "Books need completed analysis and a compatible recording. Recordings already being processed are skipped.": "Для каждой книги нужен завершённый анализ и подходящая запись. Записи, которые уже обрабатываются, пропускаются.",
+  "Recording unavailable or busy. Check the book’s audio and try again.": "Запись недоступна или обрабатывается. Проверьте аудио книги и повторите попытку.",
   "View preview": "Посмотреть итоги",
   "Final review on January 1": "Окончательные итоги 1 января",
   "Longest streak (days)": "Максимум дней подряд",

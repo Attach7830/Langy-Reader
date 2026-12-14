@@ -980,6 +980,27 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       ? db.prepare("SELECT id,created,duration FROM book_audio WHERE book=? AND state='ready' AND kind='generated' ORDER BY created DESC").all(book.id) : [],
       scheduled: scheduledAudio.status(book), recordings: demo ? [] : recordings.list(book).filter((item) => item.state === 'ready').map(({ id, name }) => ({ id, name })) };
   }
+
+  // Choose one edition per book. An upload can be matched to revised text,
+  // whereas generated sections are tied to the text they were made from.
+  const resyncCandidates = db.prepare(`SELECT id,created,state,'uploaded' AS kind,NULL AS digest
+    FROM recordings WHERE book=? AND duration>0
+    UNION ALL SELECT id,created,state,kind,digest FROM book_audio
+    WHERE book=? AND kind='generated' AND state='ready' AND duration>0 AND json_array_length(segments)>0
+    ORDER BY created DESC`);
+  function resyncTarget(book, preferred) {
+    if (demo || book.canEdit === false || !indexed(book) ||
+        db.prepare('SELECT state FROM analyses WHERE book=?').get(book.id)?.state !== 'ready') return null;
+    const rows = resyncCandidates.all(book.id, book.id);
+    if (!rows.length) return null;
+    const digest = rows.some(row => row.kind === 'generated') && completeAudio.currentDigest(book);
+    const current = rows.filter(row => row.kind === 'uploaded' || row.digest === digest);
+    const target = current.find(row => row.id === preferred) || current[0];
+    if (!target || ['queued','syncing','assembling'].includes(target.state) || rescans.busy(target.id)) return null;
+    if (target.kind === 'generated' && db.prepare(`SELECT 1 FROM book_audio WHERE book=? AND state IN ('queued','assembling')
+      UNION ALL SELECT 1 FROM import_narration WHERE book=? AND mode='replace' AND state='waiting'`).get(book.id, book.id)) return null;
+    return target;
+  }
   return {
     stopPolling() { clearInterval(timer); },
     storageFiles(book) {
@@ -1071,6 +1092,14 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     },
     scheduleAudiobook(book, options) { ensure(book); return scheduledAudio.schedule(book, options); },
     scheduleBulkAudiobook(book, replace) { ensure(book); scheduledAudio.scheduleBulk(book, replace); },
+    resyncTarget,
+    resyncAudiobook(book, preferred, expected) {
+      const target = resyncTarget(book, preferred);
+      if (!target || (expected !== undefined && target.id !== expected))
+        throw new RequestError(409, 'Recording unavailable or busy. Check the book’s audio and try again.');
+      if (target.kind === 'uploaded') recordings.queue(book, target.id);
+      else rescans.realign(book, target.id);
+    },
     readyAudiobooks: () => db.prepare("SELECT book,id AS recording FROM book_audio WHERE state='ready' ORDER BY created DESC,rowid DESC").all(),
     recordings, removeRecording, rescans, ivoox, vocabulary, estimates,
   };

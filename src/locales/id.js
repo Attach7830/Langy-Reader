@@ -1,5 +1,13 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "{username}’s Year in Review": "Kilas Balik Tahunan {username}",
+  "Switch to dark mode": "Beralih ke mode gelap",
+  "Switch to light mode": "Beralih ke mode terang",
+  "Re-sync audiobooks": "Sinkronkan ulang buku audio",
+  "Checking recordings…": "Memeriksa rekaman…",
+  "Langy checks word timing against the text using your chosen recording or the latest one for each book. Audio files stay unchanged.": "Langy mencocokkan waktu tiap kata dengan teks menggunakan rekaman pilihan Anda atau rekaman terbaru untuk setiap buku. File audio tetap utuh.",
+  "Books need completed analysis and a compatible recording. Recordings already being processed are skipped.": "Analisis buku harus sudah selesai dan rekaman yang sesuai harus tersedia. Rekaman yang sedang diproses akan dilewati.",
+  "Recording unavailable or busy. Check the book’s audio and try again.": "Rekaman tidak tersedia atau sedang diproses. Periksa audio buku dan coba lagi.",
   "View preview": "Lihat pratinjau",
   "Final review on January 1": "Ringkasan akhir pada 1 Januari",
   "Longest streak (days)": "Rekor hari berturut-turut",

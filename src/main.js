@@ -59,7 +59,7 @@ import { processQueue } from './process-queue.js';
 import { coverCache } from './cover-cache.js';
 import { refreshOfflineReader } from './offline-downloads.js';
 import { bookLanguages } from '../shared/language.js';
-import { getProgress, getSettings, keyLabel, languageName, modes, saveProgress, saveSettings, subscribeSettings, syncDeviceId, updateAppearance } from './settings.js';
+import { getProgress, getSettings, keyLabel, languageName, libraryThemeToggle, modes, saveProgress, saveSettings, subscribeSettings, syncDeviceId, updateAppearance } from './settings.js';
 
 if (accountSession()?.enabled) accountPanel(accountSession());
 const viewer = $('#viewer');
@@ -79,6 +79,7 @@ const progress = getProgress();
 const discovery = discoveryScreen({ request: api });
 const summaries = new Map();
 let settings = getSettings();
+const showTheme = libraryThemeToggle($('#library-theme'), theme => applySettings({ ...settings, theme }));
 let activeBook, renderer, loadController, activePosition, summaryController, activeSummary, hadSavedPosition = false;
 let readingPdfEpub = false;
 const readingFormat = () => readingPdfEpub ? 'epub' : activeBook?.format;
@@ -306,6 +307,7 @@ function applyAppearance() {
   document.documentElement.dataset.immersion = String(settings.immersionMode);
   $('#immersion-toggle').setAttribute('aria-pressed', String(settings.immersionMode));
   updateAppearance(settings);
+  showTheme(settings.theme);
   fillBackground(settings.fillScreenBackground);
   pinyinButton.refresh();
   $('#word-mode-label').textContent = settings.mode === 'translation'
@@ -1151,7 +1153,7 @@ try {
   startup.report({ label: location.hash.startsWith('#read/') ? 'Opening your book…' : 'Preparing your library…' });
   await route();
   startup.finish();
-  if (!snapshot.demo) yearReviews({ safeMode });
+  if (!snapshot.demo) yearReviews({ safeMode, username: accountSession()?.user?.username });
 } catch (error) {
   startup.fail(error);
   message('#library-error', error.message);

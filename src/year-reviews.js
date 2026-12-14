@@ -6,7 +6,9 @@ import { languageLabel } from './languages.js';
 import { calendarFromMinutes } from '../shared/reading-calendar.js';
 import { paintCalendar } from './reading-calendar.js';
 
-export function yearReviews({ safeMode = false } = {}) {
+export function yearReviews({ safeMode = false, username = '' } = {}) {
+  const title = username ? username + '’s Year in Review' : 'Year in Review';
+  $('#review-heading').textContent = title;
   const update = $('#review-update');
   const banner = $('#review-feature'), dialog = $('#review-dialog'), select = $('#review-year');
   const preview = $('#review-preview'), download = $('#review-download'), note = $('#review-note');
@@ -117,7 +119,7 @@ export function yearReviews({ safeMode = false } = {}) {
       const blob = await response.blob();
       if (signal.aborted) return;
       if (!blob.type.startsWith('image/')) return fail('The server did not return a review image.');
-      preview.alt = translateUI('Year in Review') + ' ' + year;
+      preview.alt = title + ' ' + year;
       download.download = 'Langy-'+year+'-Year-in-Review'+(isPreview ? '-Preview' : '')+'.png';
       preview.onload = () => {
         if (signal.aborted || !dialog.open) return;
@@ -159,7 +161,7 @@ export function yearReviews({ safeMode = false } = {}) {
       select.disabled=years.length===1;
       previewYear=featured;
       banner.hidden=!featured;
-      if (featured) $('#review-feature-title').replaceChildren(element('span','review-name','Year in Review'),' '+featured);
+      if (featured) $('#review-feature-title').replaceChildren(element('span','review-name',title),' '+featured);
       return true;
     }).catch(()=>{ banner.hidden=true; return false; }).finally(()=>{loading=null;});
     return loading;

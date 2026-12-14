@@ -39,6 +39,29 @@ test('annual PNG covers January through December and deduplicates dates and book
   assert.equal(png.toString('hex',0,8),'89504e470d0a1a0a');
   assert.equal(png.readUInt32BE(16),1080); assert.equal(png.readUInt32BE(20),1728);
   assert.notDeepEqual(await yearPoster(preview),png);
+  assert.notDeepEqual(await yearPoster({...stats, username:'ian'}), png);
+});
+
+test('each poster uses its own account name, including rollover and refreshed previews', async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'langy-personal-year-'));
+  let now=Date.parse('2026-12-12');
+  const users=[{id:'1',username:'ian'},{id:'2',username:'Read'}];
+  const store=openReviews(dir,{account:user=>user,visitors:()=>users,automatic:false,now:()=>now,
+    activity:()=>languages,render:async stats=>Buffer.from(stats.username)});
+  t.after(async()=>{store.close();await rm(dir,{recursive:true,force:true});});
+  await store.tick();
+  const name=async user=>Buffer.from((await store.image(user,2026)).png).toString();
+  assert.equal(await name(users[0]),'ian');
+  assert.equal(await name(users[1]),'Read');
+  users[0].username='new-name';
+  assert.equal(await name(users[0]),'ian');
+  await store.catalogue(users[0],'UTC',true);
+  assert.equal(await name(users[0]),'new-name');
+  now=Date.parse('2027-01-01');
+  await store.tick();
+  users[0].username='later';
+  assert.equal(await name(users[0]),'new-name');
+  assert.equal(await name(users[1]),'Read');
 });
 
 test('local December previews refresh only on request, then freeze after the last day and survive downtime',async t=>{

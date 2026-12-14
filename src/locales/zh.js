@@ -1,5 +1,13 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "{username}’s Year in Review": "{username} 的年度回顾",
+  "Switch to dark mode": "切换到深色模式",
+  "Switch to light mode": "切换到浅色模式",
+  "Re-sync audiobooks": "重新同步有声书",
+  "Checking recordings…": "正在检查录音…",
+  "Langy checks word timing against the text using your chosen recording or the latest one for each book. Audio files stay unchanged.": "Langy 会使用你为每本书选定的录音或最新录音，逐词核对音频和文本的同步情况。音频文件保持不变。",
+  "Books need completed analysis and a compatible recording. Recordings already being processed are skipped.": "书籍须已完成分析且有兼容的录音。正在处理的录音将被跳过。",
+  "Recording unavailable or busy. Check the book’s audio and try again.": "录音不可用或正在处理。请检查书籍的音频后重试。",
   "View preview": "查看预览",
   "Final review on January 1": "1 月 1 日生成全年回顾",
   "Longest streak (days)": "最长连续阅读天数",

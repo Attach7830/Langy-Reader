@@ -1,5 +1,13 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "{username}’s Year in Review": "Bilan annuel de {username}",
+  "Switch to dark mode": "Passer au mode sombre",
+  "Switch to light mode": "Passer au mode clair",
+  "Re-sync audiobooks": "Resynchroniser les livres audio",
+  "Checking recordings…": "Vérification des enregistrements…",
+  "Langy checks word timing against the text using your chosen recording or the latest one for each book. Audio files stay unchanged.": "Langy vérifie la synchronisation mot à mot avec le texte. Pour chaque livre, il utilise l’enregistrement choisi ou le plus récent. Les fichiers audio restent intacts.",
+  "Books need completed analysis and a compatible recording. Recordings already being processed are skipped.": "L’analyse du livre doit être terminée et un enregistrement compatible doit être disponible. Les enregistrements en cours de traitement sont ignorés.",
+  "Recording unavailable or busy. Check the book’s audio and try again.": "Enregistrement indisponible ou en cours de traitement. Vérifiez l’audio du livre et réessayez.",
   "View preview": "Voir l’aperçu",
   "Final review on January 1": "Bilan définitif le 1er janvier",
   "Longest streak (days)": "Jours consécutifs (record)",

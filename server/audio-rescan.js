@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { textWords } from '../shared/reading-text.js';
 import { synchronizeChunk } from './audio-timing.js';
-import { confirmed, rescanWindows, coalesceRescanWindows, mergeRescan } from './rescan-timing.js';
+import { confirmed, rescanWindows, realignmentWindows, coalesceRescanWindows, mergeRescan } from './rescan-timing.js';
 import { RequestError } from './books.js';
 import { includesWord } from './epub-narration.js';
 import { sectionLanguages } from './language-voices.js';
@@ -30,6 +30,7 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
   UPDATE audio_rescans SET state='queued' WHERE state='running';`);
   if (!db.prepare('PRAGMA table_info(audio_rescans)').all().some((column) => column.name === 'served')) db.exec('ALTER TABLE audio_rescans ADD COLUMN served INTEGER NOT NULL DEFAULT 0');
   if (!db.prepare('PRAGMA table_info(audio_rescans)').all().some((column) => column.name === 'planningVersion')) db.exec('ALTER TABLE audio_rescans ADD COLUMN planningVersion INTEGER NOT NULL DEFAULT 1');
+  if (!db.prepare('PRAGMA table_info(audio_rescans)').all().some((column) => column.name === 'realign')) db.exec('ALTER TABLE audio_rescans ADD COLUMN realign INTEGER NOT NULL DEFAULT 0');
   db.exec('CREATE TABLE IF NOT EXISTS audio_source_revisions(book TEXT PRIMARY KEY,version INTEGER NOT NULL) STRICT;');
   // Source writes invalidate the cached snapshot, including writes from another
   // connection. Repair checkpoints themselves do not touch this revision.
@@ -46,8 +47,8 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
     if (!value) return null;
     const count = JSON.parse(value.windows).length;
     const order = db.prepare("SELECT recording FROM audio_rescans WHERE state IN ('queued','running') ORDER BY state='running' DESC,served,created,id").all();
-    return { state: value.state, added: value.added, matchedBefore: value.matchedBefore, totalWords: value.totalWords,
-      completed: value.cursor, windows: count, progress: count ? value.cursor / count : 1, queuePosition: pending.has(value.state) ? order.findIndex((item) => item.recording === recording) + 1 : null, error: value.error };
+    return { state: value.state, realign: Boolean(value.realign), added: value.added, matchedBefore: value.matchedBefore, totalWords: value.totalWords,
+      completed: value.cursor, windows: count, progress: count ? value.cursor / count : Number(value.state === 'ready'), queuePosition: pending.has(value.state) ? order.findIndex((item) => item.recording === recording) + 1 : null, error: value.error };
   }
   const busy = (id) => pending.has(db.prepare('SELECT state FROM audio_rescans WHERE recording=?').get(id)?.state);
   function snapshot(book, id) {
@@ -85,12 +86,22 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
     return { recording, sections, segments, parts, words, timings,
       signature: hash([recording.digest, recording.parts, recording.segments, raw]) };
   }
+  // Defer the potentially large word/timing snapshot to the background
+  // worker. A batch of long books should only enqueue one small row per book.
+  function realign(book, id) {
+    if (busy(id)) return;
+    if (cached?.recording === id) cached = null;
+    db.prepare(`INSERT OR REPLACE INTO audio_rescans
+      (id,book,recording,signature,state,windows,matchedBefore,totalWords,created,planningVersion,realign)
+      VALUES(?,?,?,'','queued','[]',0,0,?,2,1)`).run(randomUUID(), book.id, id, Date.now());
+    wake();
+  }
   function queue(book, id) {
     const data = snapshot(book, id);
     const old = db.prepare('SELECT * FROM audio_rescans WHERE recording=?').get(id);
     if (old && pending.has(old.state)) return status(book, id);
     if (cached?.recording === id) cached = null;
-    if (old?.state === 'error' && old.signature === data.signature) {
+    if (old?.state === 'error' && (old.signature === data.signature || old.realign && !old.signature)) {
       db.prepare("UPDATE audio_rescans SET state='queued',error=NULL WHERE id=?").run(old.id);
     } else {
       db.prepare('DELETE FROM audio_rescans WHERE recording=?').run(id);
@@ -102,7 +113,8 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
   }
   function finish(job, book, data, timings) {
     const done = () => db.prepare("UPDATE audio_rescans SET state='ready',error=NULL WHERE id=? AND state='running'").run(job.id);
-    if (!job.added) { done(); return; }
+    // Re-sync can correct existing timestamps even when it adds no new words.
+    if (!db.prepare('SELECT 1 FROM rescan_matches WHERE job=? LIMIT 1').get(job.id)) { done(); return; }
     const matchedWords = timings.filter(Boolean).length;
     if (data.recording.kind === 'uploaded') {
       const item = db.prepare('SELECT * FROM recordings WHERE id=?').get(job.recording);
@@ -111,12 +123,17 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
         matchedSpeechRatio: (quality.speechPercent || 0) / 100 }, done);
       return;
     }
+    const bySection = new Map();
+    for (const [index, word] of data.words.entries()) {
+      if (!bySection.has(word.key)) bySection.set(word.key, []);
+      bySection.get(word.key).push(index);
+    }
     db.exec('BEGIN IMMEDIATE');
     try {
       const markers = JSON.parse(data.recording.markers);
       const segments = data.segments.map((segment) => {
         const { part } = data.parts.get(segment.key);
-        const indices = data.words.flatMap((word, index) => word.key === segment.key ? [index] : []);
+        const indices = bySection.get(segment.key) || [];
         const stamps = indices.map((index) => timings[index] ? { ...timings[index],
           start: (timings[index].start - segment.start) / segment.scale,
           end: (timings[index].end - segment.start) / segment.scale } : null);
@@ -146,7 +163,15 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
     const changed = () => new RequestError(409, 'The recording or text changed during rescanning. Start a new rescan.');
     if (!cached || cached.id !== job.id || cached.revision !== revision() || cached.signature !== job.signature) {
       const before = revision(), data = snapshot(book, job.recording);
-      if (data.signature !== job.signature || before !== revision()) throw changed();
+      if (before !== revision()) throw changed();
+      if (job.realign && !job.signature) {
+        if (data.recording.kind !== 'generated') throw changed();
+        job.signature = data.signature;
+        job.windows = JSON.stringify(realignmentWindows(data.words, data.parts));
+        db.prepare('UPDATE audio_rescans SET signature=?,windows=?,matchedBefore=?,totalWords=? WHERE id=?')
+          .run(job.signature, job.windows, data.timings.filter(Boolean).length, data.words.length, job.id);
+      }
+      if (data.signature !== job.signature) throw changed();
       const timings = data.timings;
       for (const match of db.prepare('SELECT word,start,end FROM rescan_matches WHERE job=? ORDER BY word').all(job.id)) timings[match.word] = { start: match.start, end: match.end, review: false };
       let windows = JSON.parse(job.windows);
@@ -169,9 +194,8 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
       cached = null;
       return;
     }
-    const missing = [];
-    for (let index = window.from; index < window.to; index++) if (!timings[index]) missing.push(index);
-    if (!missing.length) {
+    const beforeClip = timings.slice(window.from, window.to);
+    if (!job.realign && beforeClip.every(Boolean)) {
       db.prepare("UPDATE audio_rescans SET cursor=cursor+1,state='queued' WHERE id=?").run(job.id); return;
     }
     const temporary = join(folder, `rescan-${job.id}`);
@@ -194,13 +218,13 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
         if (data.recording.kind === 'uploaded') return true;
         const segment = data.parts.get(data.words[index].key)?.segment;
         return segment && start >= segment.start && end <= segment.end;
-      }, true);
+      }, true, Boolean(job.realign));
       db.exec('BEGIN IMMEDIATE');
       try {
-        const insert = db.prepare('INSERT OR IGNORE INTO rescan_matches VALUES(?,?,?,?)');
-        for (const index of missing) {
-          if (!merged.timings[index]) continue;
+        const insert = db.prepare('INSERT OR REPLACE INTO rescan_matches VALUES(?,?,?,?)');
+        for (let index = window.from; index < window.to; index++) {
           const stamp = merged.timings[index];
+          if (!stamp || stamp === beforeClip[index - window.from]) continue;
           insert.run(job.id, index, stamp.start, stamp.end);
         }
         db.prepare("UPDATE audio_rescans SET cursor=cursor+1,added=added+?,state='queued' WHERE id=?").run(merged.added, job.id);
@@ -214,7 +238,7 @@ export function audioRescans({ db, folder, library, languageCall, publishUploade
     db.prepare('INSERT INTO auto_rescans VALUES(?,?,2) ON CONFLICT(recording) DO UPDATE SET signature=excluded.signature,version=2').run(id, data.signature);
     if (data.timings.some((stamp) => !stamp)) queue(book, id);
   }
-  return { status, queue, busy, process, automatic,
+  return { status, queue, realign, busy, process, automatic,
     next: () => db.prepare("SELECT * FROM audio_rescans WHERE state='queued' ORDER BY served,created,id LIMIT 1").get(),
     fail(job, error) { if (cached?.id === job.id) cached = null; db.prepare("UPDATE audio_rescans SET state='error',error=? WHERE id=? AND state!='cancelled'").run(error, job.id); },
     cancel(book, recording) { if (cached?.recording === recording) cached = null; db.prepare("UPDATE audio_rescans SET state='cancelled',error=NULL WHERE book=? AND recording=? AND state IN ('queued','running')").run(book.id, recording); return status(book, recording); },

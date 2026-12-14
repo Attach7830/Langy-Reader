@@ -70,6 +70,38 @@ async function response(base, path, { status = 200, ...options } = {}) {
   return JSON.parse(text);
 }
 
+test('bulk re-sync previews only compatible recordings, pins the chosen edition and queues each book once', async t => {
+  const f = await fixture(t);
+  for (const id of ['second', 'no-audio']) {
+    const path = join(f.library.uploads, id);
+    await writeFile(path, f.bytes);
+    await f.library.importBook(id, { originalname: id + '.epub', path, size: f.bytes.length }, { language: 'es' });
+  }
+  const base = await f.start(), db = new DatabaseSync(join(f.folder, 'learning.sqlite'));
+  t.after(() => db.close());
+  const bookIds = ['sync-book','second','no-audio'];
+  const call = (options, status=200) => response(base, '/api/library/bulk', { method: 'POST', headers: json,
+    body: JSON.stringify({ action: 'resync', bookIds, ...options }), status });
+  for (const id of bookIds) db.prepare("INSERT INTO analyses(book,owner,language,state,textVersion) VALUES(?, '', 'es','ready',1)").run(id);
+  const insert = db.prepare("INSERT INTO recordings(id,book,name,originalName,mime,bytes,duration,state,created) VALUES(?,?,'Clip','Clip.mp3','audio/mpeg',100,20,'ready',?)");
+  insert.run('chosen','sync-book',1);
+  insert.run('newer','sync-book',2);
+  insert.run('other','second',3);
+  await response(base,'/api/settings/reader',{ method:'PATCH', headers:json,
+    body:JSON.stringify({ revision:0, changes:{ audioRecordings:{ 'sync-book':'chosen' } } }) });
+  const { recordings } = await call({ preview:true });
+  assert.deepEqual(recordings, { 'sync-book':'chosen', second:'other' });
+  await call({ preview:1 }, 422);
+  await call({ recordings }, 422);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM recordings WHERE state='ready'").get().n,3);
+  insert.run('latest','second',4);
+  const result = await call({ bookIds:['sync-book','sync-book','second'], recordings });
+  assert.equal(result.count,1);
+  assert.deepEqual(result.failed,['second']);
+  assert.equal(result.errors[0].id,'second');
+  assert.deepEqual(db.prepare("SELECT id FROM recordings WHERE state!='ready'").all().map(row => row.id),['chosen']);
+});
+
 test('account reader settings require login, enforce same-origin writes, and persist independently of device progress', async (t) => {
   const f = await fixture(t); let base = await f.start();
   assert.equal((await fetch(base + '/api/settings/reader')).status, 401);
@@ -115,7 +147,7 @@ test('public demo accepts its own hostname, isolates visitors and blocks externa
   assert.equal(library.demo, true);
   assert.equal(library.localOnly, true);
   assert.deepEqual(library.demoAiLimits, { perMinute: 8, perVisitor: 3, concurrent: 1 });
-  for (const action of ['translate','epub','audio']) {
+  for (const action of ['translate','epub','audio','resync']) {
     assert.equal((await visit('/api/library/bulk', { action, bookIds:[library.books[0].id] })).status, 403);
   }
   assert.equal(library.storage.scope, 'demo');

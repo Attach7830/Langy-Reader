@@ -753,7 +753,7 @@ export async function openLibrary(dir, limits = null, {
     bulkBooks({ action, bookIds, shareWith, categoryId, series, seriesIndex = 1 }, visitor) {
       if (!Array.isArray(bookIds) || !bookIds.length || bookIds.some(id => typeof id !== 'string' || !id))
         throw new RequestError(422, 'Select at least one book.');
-      const ownerOnly = ['share', 'move', 'series', 'analyze', 'translate', 'epub', 'audio'].includes(action);
+      const ownerOnly = ['share', 'move', 'series', 'analyze', 'translate', 'epub', 'audio', 'resync'].includes(action);
       if (!ownerOnly && !['read', 'unread', 'star', 'unstar', 'aside', 'return'].includes(action))
         throw new RequestError(422, 'Choose a book action.');
       const recipients = action === 'share' ? sharing({ shareWith }, visitor).recipients : null;

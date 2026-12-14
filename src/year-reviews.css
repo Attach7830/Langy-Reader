@@ -18,7 +18,7 @@
 }
 #review-feature:hover { background: #165245; }
 #review-feature img { width: 87px; height: auto; }
-#review-feature strong { font: 400 27px/1.1 "Instrument Serif", Georgia, serif; }
+#review-feature strong { font: 400 27px/1.1 "Instrument Serif", Georgia, serif; overflow-wrap: anywhere; }
 #review-feature > span { display: flex; align-items: center; gap: 3px; color: #ffda9f; font-size: 13px; font-weight: 600; }
 :root[dir=rtl] #review-feature svg { transform: scaleX(-1); }
 #review-dialog {

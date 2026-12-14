@@ -17,7 +17,7 @@ import { phraseHelp } from '../src/phrase-help.js';
 import { offlineDownloads } from '../src/offline-downloads.js';
 import { processTasks } from '../src/process-tasks.js';
 import { processQueue } from '../src/process-queue.js';
-import { saveSettings } from '../src/settings.js';
+import { getSettings, libraryThemeToggle, saveSettings } from '../src/settings.js';
 import { folderAudiobookshelf } from '../src/folder-audiobookshelf.js';
 import { pdfOCR } from '../src/pdf-ocr.js';
 import { reviewPdfText } from '../src/pdf-review.js';
@@ -1102,6 +1102,29 @@ test('Process approval buttons submit an explicit decision and completed work re
 });
 
 
+test('library theme button remembers the last palette in each mode and preserves other settings', async t => {
+  await browser(t);
+  const button = document.querySelector('#library-theme');
+  const showTheme = libraryThemeToggle(button, theme => showTheme(saveSettings({theme}).theme));
+  showTheme(saveSettings({theme:'paper',size:22}).theme);
+  assert.equal(button.title,'Switch to dark mode');
+  button.click();
+  assert.equal(getSettings().theme,'dark');
+  assert.equal(button.getAttribute('aria-label'),'Switch to light mode');
+  assert.ok(button.hasAttribute('data-dark'));
+  showTheme(saveSettings({theme:'midnight'}).theme);
+  button.click();
+  assert.equal(getSettings().theme,'paper');
+  showTheme(saveSettings({theme:'sepia'}).theme);
+  button.click();
+  assert.equal(getSettings().theme,'midnight');
+  showTheme(saveSettings({theme:'dusk'}).theme);
+  button.click();
+  assert.equal(getSettings().theme,'sepia');
+  assert.equal(getSettings().size,22);
+  assert.equal(button.hasAttribute('data-dark'),false);
+});
+
 test('a failed year review image leaves language totals available and retries without generating a new preview', async t => {
   const dom = await browser(t);
   t.mock.method(globalThis, 'setInterval', () => 0);
@@ -1119,6 +1142,7 @@ test('a failed year review image leaves language totals available and retries wi
     return Response.json({years:[2026],featured:2026,version:'dec'});
   };
   yearReviews();
+  assert.equal(document.querySelector('#review-heading').textContent,'Year in Review');
   const dialog = document.querySelector('#review-dialog'), retry=document.querySelector('#review-retry');
   const preview = document.querySelector('#review-preview');
   document.querySelector('[data-year-archive]').click();
@@ -1155,11 +1179,14 @@ test('a saved year review uses the frozen daily totals, switches editions and re
     if (path.includes('.png')) return new Response('poster',{headers:{'Content-Type':'image/png'}});
     return Response.json({years:[2024,2023],featured:2024,version:'snapshot'});
   };
-  yearReviews();
+  yearReviews({username:'ian'});
   await until(()=>!get('#review-feature').hidden);
+  assert.equal(get('#review-feature-title').textContent,'ian’s Year in Review 2024');
   get('#review-feature').click();
+  assert.equal(get('#review-heading').textContent,'ian’s Year in Review');
   const img=get('#review-preview'), year=get('#review-year'), button=get('#review-expand');
   await until(()=>img.src.startsWith('blob:') && !get('#review-totals').hidden);
+  assert.equal(img.alt,'ian’s Year in Review 2024');
   img.dispatchEvent(new window.Event('load'));
   assert.equal(img.hidden,true);
   assert.equal(get('#review-download').hidden,false);
@@ -1182,6 +1209,7 @@ test('a saved year review uses the frozen daily totals, switches editions and re
   year.value='2023';
   year.dispatchEvent(new window.Event('change'));
   await until(()=>img.src.startsWith('blob:') && img.src!==previous);
+  assert.equal(img.alt,'ian’s Year in Review 2023');
   img.dispatchEvent(new window.Event('load'));
   assert.ok(!img.hidden && get('#review-calendar').hidden && get('#review-update').hidden);
   assert.equal(get('#review-days').childElementCount,0);
@@ -2075,6 +2103,64 @@ test('batch tools preserve pick order, filter incompatible titles and retry only
   assert.deepEqual(requests[3], { action:'audio', bookIds:['b','a','c'], replace:true });
   pick('audio');
   assert.equal(get('#bulk-replace-audio').checked,false);
+});
+
+test('bulk re-sync previews owned books, ignores stale checks and retries only the failed recording', async t => {
+  const {window}=await browser(t), get=s=>document.querySelector(s);
+  const books=['one','empty','two','shared'].map(id=>({id,title:id,format:'epub',language:'es',sharedWithMe:id==='shared'}));
+  let release, checks=0;
+  const submitted=[];
+  globalThis.fetch=async (path,options)=>{
+    if (path==='/api/library') return Response.json({books,categories:[],storage:{available:false}});
+    assert.equal(path,'/api/library/bulk');
+    const body=JSON.parse(options.body);
+    assert.equal(body.action,'resync');
+    if (body.preview) {
+      assert.deepEqual(body.bookIds,['two','empty','one']);
+      if (!checks++) return new Promise(resolve=>{release=()=>resolve(Response.json({recordings:{empty:'wrong'}}));});
+      if (checks===2) return Response.json({recordings:{}});
+      return Response.json({recordings:{one:'first',two:'second'}});
+    }
+    submitted.push(body);
+    return Response.json(submitted.length===1?{count:1,failed:['two'],errors:[{id:'two',message:'Busy'}]}:{count:1,failed:[]});
+  };
+  const library=libraryScreen({progress:{},preferences:()=>({showSharedBooks:true})});
+  t.after(()=>library.dispose());
+  await library.refresh();
+  const pick=value=>{
+    get('#bulk-action').value=value;
+    get('#bulk-action').dispatchEvent(new window.Event('change'));
+  };
+  get('#select-books').click();
+  for(const id of ['two','empty','shared','one']) get('.book-check[value="'+id+'"]').click();
+  get('#bulk-actions').click();
+  pick('resync');
+  assert.equal(get('#bulk-apply').disabled,true);
+  assert.equal(get('#bulk-resync-check').hidden,false);
+  pick('audio');
+  release();
+  await delay(0);
+  assert.equal(get('#bulk-titles').textContent,'twoemptyone');
+  pick('resync');
+  await until(()=>get('#bulk-resync-check').hidden);
+  assert.equal(get('#bulk-apply').disabled,true);
+  assert.equal(get('#bulk-skipped').open,true);
+  pick('audio');
+  pick('resync');
+  await until(()=>!get('#bulk-apply').disabled);
+  assert.equal(get('#bulk-titles').textContent,'twoone');
+  assert.equal(get('#bulk-excluded').hidden,false);
+  assert.equal(get('#bulk-skipped-books').textContent,'empty');
+  assert.equal(get('#bulk-audio-fields').hidden,true);
+  get('#bulk-apply').click();
+  await until(()=>!get('#bulk-failures').hidden && !get('#bulk-apply').disabled);
+  assert.equal(get('#bulk-titles').textContent,'two');
+  get('#bulk-apply').click();
+  await until(()=>!get('#bulk-dialog').open);
+  assert.deepEqual(submitted,[
+    {action:'resync',bookIds:['two','one'],recordings:{two:'second',one:'first'}},
+    {action:'resync',bookIds:['two'],recordings:{two:'second'}},
+  ]);
 });
 
 test('sentence strip switches language on the same cue and discards late responses without losing the manual choice', async t => {

@@ -1,5 +1,13 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "{username}’s Year in Review": "حصاد العام لـ {username}",
+  "Switch to dark mode": "التبديل إلى الوضع الداكن",
+  "Switch to light mode": "التبديل إلى الوضع الفاتح",
+  "Re-sync audiobooks": "إعادة مزامنة الكتب الصوتية",
+  "Checking recordings…": "جارٍ التحقق من التسجيلات…",
+  "Langy checks word timing against the text using your chosen recording or the latest one for each book. Audio files stay unchanged.": "يتحقق Langy من توقيت كل كلمة في النص باستخدام التسجيل الذي اخترته لكل كتاب أو أحدث تسجيل له. تبقى ملفات الصوت كما هي.",
+  "Books need completed analysis and a compatible recording. Recordings already being processed are skipped.": "يجب اكتمال تحليل الكتاب وتوفّر تسجيل متوافق. يتم تخطي التسجيلات التي تجري معالجتها بالفعل.",
+  "Recording unavailable or busy. Check the book’s audio and try again.": "التسجيل غير متاح أو قيد المعالجة. تحقّق من صوت الكتاب وحاول مرة أخرى.",
   "View preview": "عرض المعاينة",
   "Final review on January 1": "الملخص النهائي في 1 يناير",
   "Longest streak (days)": "أطول فترة متواصلة (أيام)",

@@ -20,6 +20,8 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
   let active = false, busy = false, snapshot, visible = [], anchor, batch, targets, request, disposed = false;
   const tools = bulkToolFields({ nativeLanguage, editableEpub, chooseAction, validate });
   const failures = $('#bulk-failures');
+  const checking = $('#bulk-resync-check');
+  let recordingCheck, recordings;
 
   const covers = bulkCovers({
     updated(book) {
@@ -111,29 +113,60 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
       || (action.value === 'move' && !folder.value)
       || (action.value === 'series' && (!series.value.trim() || !firstNumber.validity.valid));
   }
-  function chooseAction() {
-    const ownerOnly = ownerActions.some(([name]) => name === action.value);
-    const eligible = ownerOnly ? batch.filter(owned) : batch;
-    targets = tools.select(action.value, eligible);
-    $('#bulk-excluded').hidden = eligible.length === batch.length;
+  async function checkRecordings(books) {
+    const controller = recordingCheck = new AbortController();
+    checking.hidden = false;
+    try {
+      const preview = await api('/api/library/bulk', { method: 'POST', signal: controller.signal, process: false,
+        body: { action: 'resync', preview: true, bookIds: books.map(book => book.id) } });
+      if (controller.signal.aborted) return;
+      recordings = preview.recordings;
+      showTargets(books, books.filter(book => recordings[book.id]));
+      if (!targets.length) $('#bulk-skipped').open = true;
+      validate();
+    } catch (error) {
+      if (!controller.signal.aborted) message('#bulk-error', error.message);
+    } finally {
+      if (recordingCheck === controller) {
+        recordingCheck = null;
+        checking.hidden = true;
+      }
+    }
+  }
+  function showTargets(eligible, includedBooks) {
+    targets = includedBooks;
     const included = new Set(targets), skipped = eligible.filter(book => !included.has(book));
     $('#bulk-skipped').hidden = !skipped.length;
     $('#bulk-skipped-count').textContent = String(skipped.length);
     $('#bulk-skip-reason').textContent = action.value === 'epub' ? 'Only EPUBs and saved OCR editions are included.'
+      : action.value === 'resync' ? 'Books need completed analysis and a compatible recording. Recordings already being processed are skipped.'
       : 'Books in L1 folders and books already in this language are skipped.';
     $('#bulk-skipped-books').replaceChildren(...skipped.map(bookItem));
-    failures.hidden = true;
     $('#bulk-summary').textContent = 'Books included: ' + targets.length;
+    titles.replaceChildren(...targets.map(bookItem));
+  }
+  function chooseAction() {
+    recordingCheck?.abort();
+    checking.hidden = true;
+    if (action.value !== 'resync') recordings = null;
+    const ownerOnly = ownerActions.some(([name]) => name === action.value);
+    const eligible = ownerOnly ? batch.filter(owned) : batch;
+    const selectedBooks = tools.select(action.value, eligible);
+    $('#bulk-excluded').hidden = eligible.length === batch.length;
+    if (action.value === 'resync' && !recordings) {
+      showTargets([], []);
+      void checkRecordings(eligible);
+    } else showTargets(eligible, selectedBooks);
+    failures.hidden = true;
     seriesFields.hidden = seriesFields.disabled = action.value !== 'series';
     if (action.value === 'series') {
       firstNumber.max = String(1000000 - Math.max(0, targets.length - 1));
       $('#bulk-review').open = true;
     }
-    titles.replaceChildren(...targets.map(bookItem));
     $('#bulk-sharing').hidden = action.value !== 'share';
     $('#bulk-destination').hidden = action.value !== 'move';
     $('#bulk-analysis').hidden = action.value !== 'analyze';
-    apply.textContent = ({ share: 'Share', covers: 'Fill book covers', translate: 'Generate translation', audio: 'Generate audiobook' })[action.value] || 'Apply';
+    apply.textContent = ({ share: 'Share', covers: 'Fill book covers', translate: 'Generate translation', audio: 'Generate audiobook', resync: 'Re-sync audiobooks' })[action.value] || 'Apply';
     message('#bulk-error');
     if (action.value === 'share' && targets.length) void loadUsers();
     validate();
@@ -172,8 +205,12 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
   folder.addEventListener('change', validate);
   seriesFields.addEventListener('input', validate);
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
-  function cancelUsers() { request?.abort(); request = null; }
-  dialog.addEventListener('close', cancelUsers);
+  function cancelRequests() {
+    request?.abort(); request = null;
+    recordingCheck?.abort(); recordingCheck = null;
+    recordings = null;
+  }
+  dialog.addEventListener('close', cancelRequests);
   $('#bulk-form').addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || apply.disabled || !dialog.open) return;
@@ -183,6 +220,7 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
       return;
     }
     const body = { action: action.value, bookIds: targets.map(book => book.id), ...tools.payload(action.value) };
+    if (body.action === 'resync') body.recordings = Object.fromEntries(body.bookIds.map(id => [id, recordings[id]]));
     if (body.action === 'share') body.shareWith = $$('#bulk-users input:checked').map(input => input.value);
     if (body.action === 'series') {
       body.series = series.value.trim();
@@ -219,7 +257,7 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
         failures.scrollIntoView?.({ block: 'nearest' });
       } else if (failed.length) toast('Could not start analysis: ' + failed.length);
       if (count && (!failed.length || retry)) toast(({ share: 'Books shared', analyze: 'Analysis requested',
-        translate: 'Queued', audio: 'Queued' }[body.action] || 'Books updated') + ': ' + count);
+        translate: 'Queued', audio: 'Queued', resync: 'Queued' }[body.action] || 'Books updated') + ': ' + count);
       if (processing(body.action) || ['analyze', 'move', 'read'].includes(body.action)) window.dispatchEvent(new CustomEvent('langy-processes-changed'));
       await refresh().catch(error => message('#library-error', error.message));
     } catch (error) {
@@ -277,7 +315,7 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
       covers.dispose();
       shelf.removeEventListener('mousedown', startRange);
       shelf.removeEventListener('click', startRange);
-      cancelUsers();
+      cancelRequests();
     },
   };
 }
