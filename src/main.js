@@ -377,7 +377,7 @@ async function checkAI() {
 }
 
 function showScreen(screen) {
-  const launcherParent = screen === 'reader' ? readerScreen : document.body;
+  const launcherParent = screen === 'reader' ? $('.reader-footer .footer-start') : document.body;
   if (processLauncher.parentElement !== launcherParent) launcherParent.append(processLauncher);
   $('#mobile-navigation').hidden = screen === 'reader';
   for (const link of document.querySelectorAll('.mobile-navigation a')) {
