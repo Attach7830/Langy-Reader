@@ -690,13 +690,13 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
 .auto-hide-docks.docks-hidden .reader-dock-edge { z-index: 3; touch-action: manipulation; height: 24px; display: block; position: absolute; inset-inline: 0; }
 .reader-dock-edge.top-edge { top: 0; }
 .reader-dock-edge.bottom-edge { bottom: 0; }
-:root[data-reader-edge], :root[data-reader-edge] body, :root[data-reader-edge] .reader-stage { background: var(--surface); }
-:root[data-reader-edge] .reader-screen {
+:root[data-reader-fill], :root[data-reader-fill] body, :root[data-reader-fill] .reader-stage { background: var(--surface); }
+:root[data-reader-fill] .reader-screen {
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 }
-:root[data-reader-edge] .reader-dock-edge.top-edge { top: env(safe-area-inset-top, 0px); }
-:root[data-reader-edge] .reader-dock-edge.bottom-edge { bottom: env(safe-area-inset-bottom, 0px); }
-:root[data-reader-edge] .pdf-sheet { box-shadow: none; }
+:root[data-reader-fill] .reader-dock-edge.top-edge { top: env(safe-area-inset-top, 0px); }
+:root[data-reader-fill] .reader-dock-edge.bottom-edge { bottom: env(safe-area-inset-bottom, 0px); }
+:root[data-reader-fill] .pdf-sheet { box-shadow: none; }
 .narration-transport { display: flex; align-items: center; justify-content: center; gap: 7px; }
 .podcast-info { min-width: 0; display: grid; gap: 2px; }
 .podcast-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }

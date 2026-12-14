@@ -199,7 +199,15 @@ try {
     await context.addInitScript(() => localStorage.setItem('langy-settings-v1', JSON.stringify({ progressSyncEnabled: false })));
     if (mode === 'android') {
       const bridge = (await readFile('android/app/src/main/assets/reader-fullscreen.js', 'utf8')).replace('__LANGY_FULLSCREEN_TOKEN__', 'startup-test-native-channel');
-      await context.addInitScript({ content: bridge + "\ndocument.addEventListener('DOMContentLoaded', () => { const channel = new MessageChannel(); window.postMessage('startup-test-native-channel', location.origin, [channel.port2]); }, { once: true });" });
+      await context.addInitScript({ content: bridge + `
+        document.addEventListener('DOMContentLoaded', () => {
+          const channel = new MessageChannel();
+          window.barColors = [];
+          channel.port1.onmessage = ({ data }) => {
+            if (data.startsWith('edge:')) window.barColors.push(data.slice(5));
+          };
+          window.postMessage('startup-test-native-channel', location.origin, [channel.port2]);
+        }, { once: true });` });
     }
     const books = [];
     for (const title of ['First reading book', 'Second reading book', 'Third reading book']) {
@@ -234,6 +242,32 @@ try {
     await page.screenshot({ path: `browser-results/audio-synced-${mode}.png` });
     await page.unroute('**/api/library', syncedBooks);
     results.push({ name: `${mode} refreshes the library’s Audio synced label after an audio update`, pass: true });
+    if (mode === 'android') {
+      await page.waitForFunction(() => window.barColors?.at(-1) === '#fffdf8');
+      await page.locator('#mobile-navigation [data-settings]').click();
+      await page.locator('[data-settings-tab="reading"]').click();
+      await page.locator('#theme-options [value="sepia"] + .theme-swatch').click();
+      await page.locator('#settings-form .settings-actions [type="submit"]').click();
+      await page.locator('#library-screen').waitFor();
+      await page.waitForFunction(() => window.barColors.at(-1) === '#f7ead1');
+      const checkLibrary = async () => {
+        const colors = await page.evaluate(() => {
+          const bg = selector => getComputedStyle(document.querySelector(selector)).backgroundColor;
+          return [bg('#library-header'), bg('#mobile-navigation'), bg('body'), document.querySelector('meta[name="theme-color"]').content];
+        });
+        assert.deepEqual(colors, ['rgb(247, 234, 209)', 'rgb(247, 234, 209)', 'rgb(240, 229, 207)', '#f7ead1']);
+        assert.doesNotMatch(await page.locator('meta[name="viewport"]').getAttribute('content'), /viewport-fit/u);
+      };
+      await checkLibrary();
+      await page.locator(`[data-book="${books[0].id}"] .book-read-action`).click();
+      await page.locator('#viewer iframe').first().waitFor({ state: 'attached' });
+      assert.match(await page.locator('meta[name="viewport"]').getAttribute('content'), /viewport-fit=cover/u);
+      await page.locator('#reader-screen .back-button').click();
+      await page.locator('#library-screen').waitFor();
+      await checkLibrary();
+      assert.deepEqual(await page.evaluate(() => window.barColors), ['#fffdf8', '#f7ead1']);
+      results.push({ name: 'Android receives the library theme on startup and retains sepia after leaving a book', pass: true });
+    }
     if (mode === 'desktop') {
       const cards = page.locator('#books .book-card'), shiftClick = { modifiers: ['Shift'] };
       await cards.nth(2).locator('.book-cover').click(shiftClick);

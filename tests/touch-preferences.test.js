@@ -63,7 +63,7 @@ test('fullscreen docks wait two seconds from the last interaction without a seco
   toggle(false); t.mock.timers.tick(2000); assert.equal(hidden(), false);
 });
 
-test('page color follows the mobile reader theme and releases the viewport on exit or opt-out', async (t) => {
+test('mobile bars follow the theme on every screen while only a book uses the expanded viewport', async (t) => {
   const { readerBackground } = await import('../src/reader-background.js');
   const { window } = new JSDOM('<meta name="viewport" content="width=device-width"><meta name="theme-color" content="#f7f5ef"><main hidden></main>');
   t.after(() => window.close());
@@ -75,20 +75,35 @@ test('page color follows the mobile reader theme and releases the viewport on ex
   root.style.setProperty('--surface', '#f7ead1');
   const apply = readerBackground(screen);
   apply(defaults.fillScreenBackground);
-  assert.equal(root.dataset.readerEdge, undefined);
+  assert.equal(root.dataset.readerEdge, '#f7ead1');
+  assert.equal(theme.content, '#f7ead1');
+  assert.equal(root.hasAttribute('data-reader-fill'), false);
+  assert.equal(viewport.content, 'width=device-width');
   screen.hidden = false; apply(true);
   assert.equal(root.dataset.readerEdge, '#f7ead1');
+  assert.equal(root.hasAttribute('data-reader-fill'), true);
   assert.equal(viewport.content, 'width=device-width, viewport-fit=cover');
   root.style.setProperty('--surface', '#08090b'); apply(true);
   assert.equal(theme.content, '#08090b');
   assert.equal(root.dataset.readerEdge, '#08090b');
   apply(false); assert.equal(root.dataset.readerEdge, undefined);
+  assert.equal(root.hasAttribute('data-reader-fill'), false);
   assert.equal(viewport.content, 'width=device-width');
   assert.equal(theme.content, '#f7f5ef');
   apply(true); mobile.matches = false; mobile.dispatchEvent(new window.Event('change'));
   assert.equal(root.dataset.readerEdge, undefined);
   mobile.matches = true; mobile.dispatchEvent(new window.Event('change'));
   assert.equal(root.dataset.readerEdge, '#08090b');
-  screen.hidden = true; apply(true); assert.equal(theme.content, '#f7f5ef');
+  screen.hidden = true; apply(true);
+  assert.equal(theme.content, '#08090b');
+  assert.equal(root.dataset.readerEdge, '#08090b');
+  assert.equal(viewport.content, 'width=device-width');
+  assert.equal(root.hasAttribute('data-reader-fill'), false);
+  root.style.setProperty('--surface', '#262a28'); apply(true);
+  assert.equal(theme.content, '#262a28');
+  assert.equal(root.dataset.readerEdge, '#262a28');
+  apply(false);
+  assert.equal(theme.content, '#f7f5ef');
+  assert.equal(root.dataset.readerEdge, undefined);
   assert.deepEqual(validatePreferences({ fillScreenBackground: false }), { fillScreenBackground: false });
 });
