@@ -670,16 +670,15 @@ curl -fsS http://127.0.0.1:8089/healthz
 
 In [Cloudflare Tunnels](https://one.dash.cloudflare.com/), add a [published application route](https://developers.cloudflare.com/tunnel/get-started/) for `langy.srtw.win`. If the existing tunnel runs on the same host as the demo, set its HTTP service URL to `http://127.0.0.1:8089`.
 
-If you need a new tunnel connector in Docker, create a Cloudflare Tunnel and point the published route to `http://reader:8080`. From the repository directory:
+For a Docker connector, use a **separate Cloudflare tunnel** for the demo. Point its published hostname to `http://reader:8080` inside the demo project network. If both projects use the same token, Cloudflare can route your private hostname to either reader. Reserve `.secrets/tunnel-token` for the personal project.
 
-1. Create the private directory with `install -d -m 700 .secrets`.
-2. Save the tunnel token by itself in `.secrets/tunnel-token`, then run `chmod 444 .secrets/tunnel-token` so the connector can read its mounted copy.
-3. Start the connector and demo together.
+In [Cloudflare Tunnels](https://dash.cloudflare.com/), select the demo tunnel and confirm its published hostname. Copy the tunnel ID or the first eight characters. With the demo reader running, run the following command from the repository directory, substituting the demo ID. Paste the tunnel token only at the hidden prompt.
 
 ```bash
-docker compose --env-file .env.demo -p langy-demo \
-  -f compose.yaml -f compose.tunnel.yaml up -d --build
+sudo python3 scripts/setup-demo-tunnel.py DEMO_TUNNEL_ID
 ```
+
+This checks the token against the supplied ID, sets `CLOUDFLARE_TOKEN_FILE=./.secrets/demo-tunnel-token` in `.env.demo` and recreates only the demo connector. It also works for existing installations that used the shared default. Afterward, check `/api/account` on each hostname without signing in. The demo should return `"demo":true` and your personal reader should return `"demo":false`. A successful `/healthz` response alone cannot distinguish the two.
 
 Once the tunnel is healthy, open [langy.srtw.win](https://langy.srtw.win), open the sample book and press **S**. The first answer can take longer while the model loads.
 
