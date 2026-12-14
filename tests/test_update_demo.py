@@ -41,6 +41,15 @@ class DemoUpgradeTests(unittest.TestCase):
             with patch.dict(mount, change), self.assertRaises(SystemExit):
                 update['validate_container']('tunnel', tunnel)
 
+    def test_model_must_be_cpu_only_and_bounded(self):
+        model = container('ollama', [], ['back'])
+        model['Config']['Env'] = ['OLLAMA_NO_CLOUD=1', 'OLLAMA_NUM_PARALLEL=1']
+        model['HostConfig'].update(NanoCpus=3_000_000_000, Memory=6 * 1024 ** 3)
+        update['validate_container']('ollama', model, strict=True)
+        for bad in ({'DeviceRequests': [{}]}, {'NanoCpus': 0}, {'Memory': 0}, {'Devices': [{}]}):
+            with patch.dict(model['HostConfig'], bad), self.assertRaises(SystemExit):
+                update['validate_container']('ollama', model, strict=True)
+
     def test_internal_bridges_must_be_isolated(self):
         check = update['check_network']
         network = {'Driver': 'bridge', 'Internal': True, 'Options': {update['BRIDGE']: 'isolated'}}

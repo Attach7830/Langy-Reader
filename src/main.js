@@ -40,6 +40,7 @@ import { temporaryControls } from './reader-peek.js';
 import { discoveryScreen } from './ui-discovery.js';
 import { locationHistory } from './location-history.js';
 import { coverSizeShortcut, findShortcut, readingShortcut } from './reader-shortcuts.js';
+import { playbackDialog, playbackReceiver } from './playback-remote.js';
 import { accountSession, beforeSignOut } from './auth.js';
 import { accountPanel } from './ui-accounts.js';
 import { userFonts } from './user-fonts.js';
@@ -153,7 +154,11 @@ const phrases = phraseHelp({ book: () => activeBook, preferences: () => settings
   roots: () => renderer?.readingRoots() || [], onSelection: words.clear,
   onBookmark: (range, text) => bookmarks.openSelection(renderer?.bookmarkTarget?.(range) ?? activePosition?.target, text),
 });
+const remote = accountSession()?.enabled && accountSession().user?.id && !safeMode && !accountSession().demo
+  ? playbackReceiver(action => audio.transport(action)) : null;
+if (remote) playbackDialog(remote);
 const audio = narration({
+  remote,
   onSpokenWord: sentences.sync,
   safeMode, textEdition: () => readingPdfEpub, highlight: () => readingFormat() === 'epub',
   canFollow: () => !phrases.touchSelected,

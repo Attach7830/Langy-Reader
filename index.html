@@ -109,6 +109,7 @@
         <summary class="button quiet small" aria-label="Account options"><span data-account-name data-user-content></span></summary>
         <div class="library-menu-panel">
           <button class="button quiet small" type="button" data-settings="account"><i data-lucide="user-round"></i>Account settings</button>
+          <button class="button quiet small" type="button" data-open-remote hidden aria-haspopup="dialog" aria-controls="playback-remote"><i data-lucide="monitor-smartphone"></i>Audio remote</button>
           <button class="button quiet small" type="button" data-sign-out><i data-lucide="log-out"></i>Log out</button>
           <button class="button quiet small" type="button" data-sign-out data-switch-user><i data-lucide="users-round"></i>Switch user</button>
         </div>
@@ -123,6 +124,7 @@
       <summary class="icon-button" aria-label="More library options">•••</summary>
       <div class="library-menu-panel">
         <button class="button quiet" type="button" data-settings="account" data-account-control hidden><i data-lucide="user-round"></i>Account</button>
+        <button class="button quiet" type="button" data-open-remote hidden aria-haspopup="dialog" aria-controls="playback-remote"><i data-lucide="monitor-smartphone"></i>Audio remote</button>
         <button class="button quiet" type="button" data-account-control hidden data-sign-out><i data-lucide="log-out"></i>Log out</button>
         <button class="button quiet" type="button" data-account-control hidden data-sign-out data-switch-user><i data-lucide="users-round"></i>Switch user</button>
         <button class="button quiet" type="button" data-full-access id="mobile-ai-connection" aria-haspopup="dialog" aria-controls="ai-connection-dialog"><i data-lucide="sparkles"></i>AI connection</button>
@@ -386,6 +388,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <button class="icon-button" id="bookmarks-button" type="button" title="Bookmarks (M)" aria-label="Bookmarks"><i data-lucide="bookmark"></i></button>
         <button class="icon-button" id="book-tools-button" aria-keyshortcuts="Control+f Meta+f" type="button" title="Search book and character guide" aria-label="Search book and character guide"><i data-lucide="search"></i></button>
         <button class="icon-button" id="sentence-toggle" type="button" aria-label="Sentence translations" title="Sentence translations" aria-controls="sentence-panel" aria-expanded="false" hidden><i data-lucide="languages"></i></button>
+        <button class="icon-button" data-open-remote hidden type="button" title="Audio remote" aria-label="Audio remote" aria-haspopup="dialog" aria-controls="playback-remote"><i data-lucide="monitor-smartphone"></i></button>
         <button class="icon-button" id="fullscreen" type="button" title="Full screen" aria-label="Full screen" aria-pressed="false"><i data-lucide="maximize"></i></button>
         <button class="icon-button" id="immersion-toggle" type="button" title="Immersion mode" aria-label="Immersion mode" aria-pressed="false"><i data-lucide="focus"></i></button>
         <button class="icon-button" type="button" data-settings="reading" title="Reading settings" aria-label="Reading settings"><span class="type-icon" aria-hidden="true">Aa</span></button>
@@ -496,6 +499,28 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     <div class="reader-dock-edge top-edge" aria-hidden="true"></div>
     <div class="reader-dock-edge bottom-edge" aria-hidden="true"></div>
   </section>
+
+  <dialog class="modal" id="playback-remote" aria-labelledby="remote-heading">
+    <header class="modal-header">
+      <h2 id="remote-heading">Audio remote</h2>
+      <button class="icon-button" type="button" data-close aria-label="Close"><i data-lucide="x"></i></button>
+    </header>
+    <div class="modal-body">
+      <select id="remote-player" aria-label="Listening device" data-user-content hidden></select>
+      <section id="remote-panel" hidden>
+        <div id="remote-device" class="field-note"></div>
+        <h3 id="remote-title" data-user-content></h3>
+        <progress id="remote-progress" aria-label="Book audio position"></progress>
+        <div id="remote-time" dir="ltr"></div>
+        <div class="remote-transport" dir="ltr">
+          <button type="button" class="icon-button" data-transport="rewind" aria-label="Rewind 10 seconds"><i data-lucide="rotate-ccw"></i><span>10</span></button>
+          <button type="button" class="button primary" id="remote-toggle" data-transport="play" aria-label="Play narration"><i data-lucide="play"></i><i data-lucide="pause"></i></button>
+          <button type="button" class="icon-button" data-transport="forward" aria-label="Fast-forward 10 seconds"><i data-lucide="rotate-cw"></i><span>10</span></button>
+        </div>
+      </section>
+      <p id="remote-message" role="status" class="field-note"></p>
+    </div>
+  </dialog>
 
   <dialog class="modal sync-position-dialog" id="sync-position-dialog" aria-labelledby="sync-position-title" aria-describedby="sync-position-message">
     <header class="modal-header"><h2 id="sync-position-title">Choose where to continue</h2><button class="icon-button" type="button" data-close aria-label="Decide later" title="Decide later" autofocus><i data-lucide="x"></i></button></header>

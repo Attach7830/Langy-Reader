@@ -31,6 +31,7 @@ export async function openAIProfiles(dir, root, accounts, { demo = false } = {})
   }
   return new Proxy({
     run: (visitor, task) => context.run(visitor, task), prepare, settings,
+    currentOwner: () => context.getStore()?.id,
     cacheIdentity: () => service().cacheIdentity(),
     async save(body) { permitted(body); const own = entry(); if (!own && context.getStore()?.id) throw new RequestError(503, 'Account AI settings are being prepared. Try again.'); if (!own) return root.save(body); return write(own, async () => { const result = await own.service.save(body); own.custom = true; return { ...result, inherited: false, canUseServerDefault: true }; }); },
     async removeKey() { const own = entry(); if (!own && context.getStore()?.id) return settings(); if (!own) return root.removeKey(); return write(own, async () => { if (own.custom) await own.service.removeKey(); return settings(); }); },

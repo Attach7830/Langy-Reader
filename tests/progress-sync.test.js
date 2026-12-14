@@ -26,7 +26,7 @@ const deviceHeaders = (user = 'reader', password = 'test-reader-password') => ({
   'Content-Type': 'application/json',
 });
 
-async function fixture(t, { demo = false, demoHost = '', password = 'test-reader-password', syncUser = '', syncPassword = '', languageURL = 'http://127.0.0.1:1' } = {}) {
+async function fixture(t, { demo = false, demoHost = '', ollama = 'http://127.0.0.1:1', password = 'test-reader-password', syncUser = '', syncPassword = '', languageURL = 'http://127.0.0.1:1' } = {}) {
   const folder = await mkdtemp(join(tmpdir(), 'langy-progress-'));
   const library = await openLibrary(folder);
   const bytes = await sampleBook();
@@ -47,7 +47,7 @@ async function fixture(t, { demo = false, demoHost = '', password = 'test-reader
       PORT: String(port), READER_DATA: folder, READER_DEMO: demo ? '1' : '0',
       READER_USER: 'reader', READER_PASSWORD: password, READER_SYNC_USER: syncUser, READER_SYNC_PASSWORD: syncPassword,
       READER_LANGUAGE_URL: languageURL, READER_KOKORO_URL: '', READER_KOKORO_API_KEY: '', READER_SEARCH_URL: '',
-      READER_DEMO_HOST: demoHost, READER_DEMO_AUDIO_PREVIEW: '1',
+      READER_DEMO_HOST: demoHost, READER_DEMO_AUDIO_PREVIEW: '1', OLLAMA_URL: ollama,
     }, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (value) => { output = (output + value).slice(-12000); });
     child.stderr.on('data', (value) => { output = (output + value).slice(-12000); });
@@ -114,6 +114,7 @@ test('public demo accepts its own hostname, isolates visitors and blocks externa
   const library = JSON.parse(response.text);
   assert.equal(library.demo, true);
   assert.equal(library.localOnly, true);
+  assert.deepEqual(library.demoAiLimits, { perMinute: 8, perVisitor: 3, concurrent: 1 });
   assert.equal(library.storage.scope, 'demo');
   assert.ok(library.books.length > 0 && !library.books.some(book => book.id === 'sync-book'));
   const fonts = await visit('/api/fonts');
@@ -652,4 +653,87 @@ test('book translation defaults to linked sentences without L1, including reques
   const after = await books();
   assert.equal(after.find(b=>b.id==='sync-book').sentenceTranslation.target,'pt');
   assert.deepEqual(after.map(b=>b.id).sort(),before.map(b=>b.id).sort());
+});
+
+test('remote playback delivers one acknowledged command and only to the same signed-in account', async (t) => {
+  const f = await fixture(t), base = await f.start();
+  const path = '/api/playback';
+  const post = (route, data, status = 200, headers = json) => response(base, path + route,
+    { method: 'POST', headers, body: JSON.stringify(data), status, signal: AbortSignal.timeout(5000) });
+  await response(base, path, { status: 401 });
+  await response(base, '/api/admin/users', { method: 'POST', headers: json, status: 201,
+    body: JSON.stringify({ username: 'other-player', password: 'other-player-test-password' }) });
+  const other = { Authorization: 'Basic ' + Buffer.from('other-player:other-player-test-password').toString('base64'), 'Content-Type': 'application/json' };
+  const identity = { id: 'd'.repeat(32), secret: 'c'.repeat(32), device: 'phone', bookId: 'sync-book' };
+  const state = { ...identity, paused: true, position: 40, duration: 400, rate: 1, sequence: 1 };
+  const command = { id: identity.id, action: 'forward' };
+  await post('/listen', { ...state, bookId: 'missing' }, 404);
+  await post('/listen', { ...state, rate: -1 }, 422);
+  await post('/control', command, 403, { ...json, Origin: 'https://wrong.invalid' });
+  const wait = post('/listen', state);
+  const list = async () => {
+    for (let i = 0; i < 60; i++) {
+      const { players } = await response(base, path, { headers: json });
+      if (players.length) return players[0];
+      await delay(10);
+    }
+    assert.fail('Expected an active player');
+  };
+  const player = await list();
+  assert.equal(player.id, state.id);
+  assert.equal(player.position, 40);
+  assert.equal(player.secret, undefined);
+  assert.deepEqual((await response(base, path, { headers: other })).players, []);
+  await post('/control', command, 409, other);
+  await post('/listen', { ...state, secret: '1'.repeat(32) }, 409);
+  await post('/control', { ...command, action: 'other' }, 422);
+  const result = post('/control', command);
+  const { command: sent } = await wait;
+  assert.equal(sent.action, 'forward');
+  await post('/control', command, 409);
+  const next = post('/listen', { ...state, sequence: 2, position: 50, ack: { id: sent.id, ok: true } });
+  const ack = await result;
+  assert.equal(ack.ok, true);
+  assert.equal(ack.player.position, 50);
+  await post('/state', state, 204);
+  assert.equal((await list()).position, 50);
+  await post('/leave', identity, 204);
+  assert.equal((await next).command, null);
+  await post('/control', command, 409);
+  assert.deepEqual((await response(base, path, { headers: json })).players, []);
+});
+
+test('demo and password-free servers have no playback remote', async (t) => {
+  for (const demo of [true, false]) {
+    const f = await fixture(t, { demo, password: '' }), base = await f.start();
+    await response(base, '/api/playback', { status: 403 });
+    await response(base, '/api/playback/listen', { method: 'POST', status: 403 });
+  }
+});
+
+test('AI request limits use signed demo visitors and a shared cap, leaving dictionary lookups available', async (t) => {
+  let calls = 0;
+  const model = createHTTPServer((req, res) => {
+    req.resume();
+    if (req.url === '/api/chat') calls++;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ message: { content: JSON.stringify({ text: 'An example.' }) } }));
+  }).listen(0, '127.0.0.1');
+  await once(model, 'listening');
+  t.after(() => { model.closeAllConnections(); model.close(); });
+  const f = await fixture(t, { demo: true, password: '', ollama: 'http://127.0.0.1:' + model.address().port });
+  const base = await f.start();
+  async function visitor() {
+    const cookie = (await fetch(base + '/api/settings/reader')).headers.get('set-cookie').split(';')[0];
+    return { 'Content-Type': 'application/json', Cookie: cookie };
+  }
+  const a = await visitor(), b = await visitor(), c = await visitor(), d = await visitor();
+  const ask = (headers, status = 200) => response(base, '/api/ai/phrase', { method: 'POST', headers, status,
+    body: JSON.stringify({ language: 'es', phrase: 'Una prueba ' + calls }) });
+  for (let i = 0; i < 3; i++) await ask(a);
+  await ask(a, 429);
+  for (const headers of [b,b,b,c,c]) await ask(headers);
+  await ask(d, 429);
+  assert.equal(calls, 8);
+  await response(base, '/api/mandarin/pinyin', { method: 'POST', headers: a, body: JSON.stringify({ text: '你好' }) });
 });

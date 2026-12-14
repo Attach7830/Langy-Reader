@@ -1617,3 +1617,23 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 .ocr-turn-row .button { padding: 0; font-size: 23px; min-height: 42px; }
 .ocr-turn-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .ocr-turn-actions .button { flex: 1 1 auto; white-space: normal; min-height: 38px; }
+
+#playback-remote { width: min(372px, calc(100vw - 28px)); }
+#playback-remote .modal-header { padding: 10px 14px 10px 20px; }
+#playback-remote .modal-header h2 { font: 650 17px/1.35 "DM Sans", sans-serif; }
+#playback-remote .modal-body { grid-template-columns: minmax(0, 1fr); text-align: center; padding: 20px; }
+#remote-player { max-width: 100%; min-width: 0; font-size: 14px; }
+#remote-title { margin: 5px 0 16px; font-size: 19px; line-height: 1.3; overflow-wrap: anywhere; }
+#remote-progress { display: block; inline-size: 100%; height: 6px; accent-color: var(--brand); }
+#remote-time { margin-block: 8px 18px; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+.remote-transport { display: flex; align-items: center; justify-content: center; gap: 20px; }
+.remote-transport button { position: relative; width: 52px; height: 52px; border-radius: 50%; }
+.remote-transport .icon-button svg { width: 32px; height: 32px; stroke-width: 1.5; }
+.remote-transport .icon-button span { position: absolute; inset: 0; display: grid; place-items: center; font: 700 10px/1 "DM Sans", sans-serif; }
+#remote-toggle { width: 60px; height: 60px; padding: 0; }
+#remote-toggle svg { width: 24px; height: 24px; fill: currentColor; }
+#remote-toggle[data-transport="play"] [data-lucide="pause"],
+#remote-toggle[data-transport="pause"] [data-lucide="play"] { display: none; }
+
+/* Let Android keep one-finger scrolling and reserve library pinches for covers. */
+body[data-auth="ready"]:has(#library-screen:not([hidden])):not(:has(dialog[open])) [data-cover-pinch] { touch-action: pan-x pan-y; }

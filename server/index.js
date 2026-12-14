@@ -1,3 +1,4 @@
+import { registerPlaybackRemote } from './playback-remote.js';
 import { downloadTitle } from './download-filename.js';
 import { pdfEpub } from '../shared/pdf-epub.js';
 import { bookmarkFilename, bookmarkText } from './bookmark-export.js';
@@ -52,7 +53,7 @@ import { openAudiobookshelf } from './audiobookshelf.js';
 import { offlinePacks } from './offline-pack.js';
 import { learningLanguages } from '../shared/learning-languages.js';
 import { maxPdfBoxes, maxPdfBoxImageBytes, maxPdfBoxUpload } from '../shared/pdf-regions.js';
-import { demoUploadLimit, demoBookLimit, demoStorageLimit, limitJobs, visitorMiddleware, publicDemoHost, publicDemoOnly } from './demo.js';
+import { demoUploadLimit, demoBookLimit, demoStorageLimit, limitJobs, demoAiLimits, demoGenerationLimit, visitorMiddleware, publicDemoHost, publicDemoOnly } from './demo.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 // Only the built-in startup guard may run inline. API-only tests can run without a build.
@@ -96,7 +97,9 @@ const progressSync = openProgressSync(dir, { library, demo,
     return accounts.authenticate(loginName, key, { sync: true, source: `sync:${req.ip}` });
   } : undefined,
 });
-const aiSettings = await openAISettings(dir, demo);
+const aiSettings = await openAISettings(dir, demo, {
+  runGeneration: demo ? demoGenerationLimit(() => aiProfiles.currentOwner()) : undefined,
+});
 const aiProfiles = await openAIProfiles(dir, aiSettings, accounts, { demo });
 const aiCache = openAICache(dir, { identity: aiProfiles.cacheIdentity,
   policy(visitor) {
@@ -158,7 +161,7 @@ const upload = multer({ dest: library.uploads, limits: { fileSize: uploadLimit, 
 const audioUpload = multer({ dest: library.uploads, limits: { fileSize: maxAudioUpload, files: 1, fields: 1, fieldSize: 1024 } });
 const chapterUpload = multer({ storage: chapterStorage(library.uploads), limits: { fileSize: maxAudioUpload, files: chapterFileLimit, fields: 1, fieldSize: 1024 } });
 const demoUploads = demo ? [limitJobs({ perMinute: 32, perVisitor: 8 })] : [];
-const demoGenerations = demo ? [limitJobs({ perMinute: 45, perVisitor: 16 })] : [];
+const demoGenerations = demo ? [limitJobs(demoAiLimits)] : [];
 const demoDictionaryRequests = demo ? [limitJobs({ perMinute: 600, perVisitor: 240 })] : [];
 const app = express();
 const parseApiBody = express.json({ limit: '320kb', strict: true });
@@ -238,6 +241,7 @@ app.use(async (req, res, next) => {
 if (!demo) app.post('/api/books/:id/pdf-review/cleanup/jobs', express.json({ limit: '16mb', strict: true }));
 if (!demo) app.put('/api/books/:id/pdf-review', express.json({ limit: '16mb', strict: true }));
 app.use('/api', parseApiBody);
+registerPlaybackRemote(app, { accounts, demo, library });
 app.get('/api/sharing/recipients', (req, res) => {
   if (!req.visitor?.authenticated) throw new RequestError(403, 'Sign in on a self-hosted installation to choose sharing recipients.');
   res.json({ users: accounts.sharingUsers(req.visitor) });
@@ -689,7 +693,7 @@ app.get('/api/library', async (req, res) => {
   const reader = learning.vocabulary.profile(req.visitor);
   res.json({
     ...snapshot,
-    ...(demoHost ? { localOnly: true } : {}),
+    ...(demoHost ? { localOnly: true, demoAiLimits } : {}),
     sentenceTranslationEnabled: !safeMode && Boolean(translations?.allowed(req.visitor?.id || '')),
     progress: demo ? null : progressSync.snapshot(req.visitor),
     storage: safeMode ? null : await storageFor(req.visitor),

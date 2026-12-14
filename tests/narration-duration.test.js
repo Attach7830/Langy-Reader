@@ -14,9 +14,9 @@ async function fixture(t, { words = [], timings = [], visible = () => true, roun
     requestAnimationFrame: () => 0, cancelAnimationFrame() {} };
   const originals = new Map(Object.keys(values).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   for (const [name, value] of Object.entries(values)) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-  const previousFetch = globalThis.fetch, positions = [], navigations = [], reveals = [];
+  const previousFetch = globalThis.fetch, handlers = {}, positions = [], navigations = [], reveals = [];
   Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: {
-    setActionHandler() {}, setPositionState(value) { if (value) positions.push(value); },
+    setActionHandler(key, fn) { handlers[key] = fn; }, setPositionState(value) { if (value) positions.push(value); },
   } });
   const audio = document.querySelector('#narration-audio'), root = document.querySelector('#viewer');
   let currentTime = 0;
@@ -52,7 +52,7 @@ async function fixture(t, { words = [], timings = [], visible = () => true, roun
   player.apply(); await player.refresh(); if (!delayMetadata) metadata();
   const clock = document.querySelector('#narration-time'), completion = document.querySelector('#narration-completion');
   const seek = document.querySelector('#narration-seek'), rate = document.querySelector('#narration-rate');
-  return { dom, player, audio, root, clock, completion, seek, prefs, positions, navigations, reveals, metadata,
+  return { dom, player, handlers, audio, root, clock, completion, seek, prefs, positions, navigations, reveals, metadata,
     rendered(value) { rendered = value; },
     page(value) { key = value; },
     speed(value) { rate.value = String(value); rate.dispatchEvent(new dom.window.Event('change')); },
@@ -293,4 +293,35 @@ test('sentence cues follow audio timestamps, speed, seeks and chapter changes wi
   assert.equal(cues.at(-1).from,6);
   f.player.stop();
   assert.equal(cues.at(-1),null);
+});
+
+test('browser and headset actions use ten-second jumps without changing chapter button behavior', async (t) => {
+  const { handlers, audio, tick, player } = await fixture(t);
+  let paused = true;
+  Object.defineProperty(audio, 'paused', { get: () => paused });
+  audio.play = async () => { paused = false; };
+  audio.pause = () => { paused = true; };
+  tick(1804);
+  await handlers.play();
+  assert.equal(paused, false);
+  await handlers.previoustrack();
+  assert.equal(audio.currentTime, 1794);
+  await handlers.nexttrack();
+  assert.equal(audio.currentTime, 1804);
+  await handlers.pause();
+  assert.equal(paused, true);
+  await handlers.seekforward({ seekOffset: 30 });
+  assert.equal(audio.currentTime, 1814);
+  await handlers.seekbackward({ seekOffset: 2 });
+  assert.equal(audio.currentTime, 1804);
+  tick(3596); await player.transport('forward');
+  assert.equal(audio.currentTime, 3600);
+  tick(3); await player.transport('rewind');
+  assert.equal(audio.currentTime, 0);
+  assert.equal(paused, true);
+  document.querySelector('#narration-next-chapter').click();
+  assert.equal(audio.currentTime, 1800);
+  player.stop();
+  assert.equal(handlers.nexttrack, null);
+  assert.equal(await player.transport('play'), false);
 });

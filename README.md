@@ -457,6 +457,12 @@ Pages always follow playback and scrubbing, including jumps across chapters and 
 
 Select **Podcast mode** in the audio player for larger playback controls: rewind or fast-forward **10 seconds**, play/pause, previous/next audio chapter, and speed presets from **0.5× to 2×**. The chapter buttons use the same markers as the scrub bar. Skips and chapter jumps preserve play or pause state; page following stays active with highlighting on or off. Choose **Compact player** to return to the smaller controls. The podcast layout and playback speed are controlled in the player and saved with your account. Settings retains connection/generation options and optional word highlighting. Supported browsers also expose play/pause, 10-second seeking, and chapter actions to device media controls. Audio downloads remain available under **Analysis & audio → Audio → Download complete book MP3**.
 
+In the Android app, pinch inward on the library to fit more books across or spread two fingers to enlarge the covers. The grid stops at three and eight columns and saves your choice when you lift your fingers. This gesture only changes the library layout.
+
+**Audio remote** controls a book playing on another signed-in device. Start the recording on the listening device and keep its reader open. On your phone, open **Library → ⋯ → Audio remote**. On desktop, select your account name and then **Audio remote**. You can also open the remote from the reader's ⋯ menu. Choose the player if several are active. Play, pause and skip ten seconds either way without moving the audio stream. Both devices need a connection to the same Langy server and account. Closing the book disconnects the player. The demo, Safe mode and installations without sign-in do not offer cross-device control.
+
+Headphone, Bluetooth and lock-screen play and pause controls work where the device exposes media controls to Langy. Next and previous media buttons skip ten seconds. The chapter buttons in the player still move by chapter.
+
 With Android preview **1.5** and the matching server build, start book audio and use your headphones' media button. Press once to play or pause, twice quickly to jump forward **10 seconds**, or three times quickly to jump back **10 seconds**. A headset that sends separate next and previous media commands uses the same jumps. The audio toolbar can stay hidden.
 
 The player's elapsed and total times and chapter-marker labels reflect the selected playback speed. At 2×, a one-hour recording shows 30 minutes. Hover over the time counter for remaining listening time and the original recording position. Changing speed updates these estimates immediately; seeking, chapter jumps, word timing and device media controls still use the original recording timestamps.
@@ -691,7 +697,7 @@ sudo python3 scripts/update-demo.py DEMO_TUNNEL_ID
 
 The updater builds from the committed source and reuses the demo's local model. It checks the demo volume and connector before switching services. It runs the reader and language services on internal bridges. Only the connector joins the outbound network. It publishes no ports, including the former loopback port 8089. Check the demo at `https://langy.srtw.win/healthz`. Use the updater for future upgrades to keep the isolated network configuration.
 
-Visitors can use the bundled books, limited uploads, generated covers, reading profiles and local language tools. Narration is a preview. External searches, cover URLs, online font catalogues, and personal integrations stay off.
+Visitors can use the bundled books, limited uploads, generated covers, reading profiles and local language tools. The demo runs one AI generation at a time. A visitor gets up to three AI requests per minute, with eight total across visitors. The same limits apply to actual model calls in a rolling minute, including retries and multi-part summaries. Narration is a preview. External searches, cover URLs, online font catalogues, and personal integrations stay off.
 
 Once the tunnel is healthy, open [langy.srtw.win](https://langy.srtw.win), open the sample book and press **S**. The first answer can take longer while the model loads.
 

@@ -6,6 +6,7 @@ import { RequestError } from './books.js';
 const cookieName = 'langy_visitor';
 const lifetime = 24 * 60 * 60 * 1000;
 const maxJobs = 4;
+export const demoAiLimits = Object.freeze({ perMinute: 8, perVisitor: 3, concurrent: 1 });
 export const demoUploadLimit = 20 * 1024 * 1024;
 export const demoBookLimit = 4;
 export const demoStorageLimit = 512 * 1024 * 1024;
@@ -65,7 +66,24 @@ export async function visitorMiddleware(dir) {
   };
 }
 
-export function limitJobs({ perMinute = Infinity, perVisitor = Infinity } = {}) {
+// One API request may make several model calls (chunks, translation, retries).
+// Count each call and keep the slot until the model actually finishes.
+export function demoGenerationLimit(owner, now = Date.now) {
+  let busy = false, history = [];
+  return async generate => {
+    const visitor = owner(), stamp = now();
+    history = history.filter(call => call.stamp > stamp - 60_000);
+    if (busy || history.length >= demoAiLimits.perMinute || history.filter(call => call.visitor === visitor).length >= demoAiLimits.perVisitor) {
+      throw new RequestError(429, 'The demo is busy. Try again in a moment.');
+    }
+    history.push({ visitor, stamp });
+    busy = true;
+    try { return await generate(); }
+    finally { busy = false; }
+  };
+}
+
+export function limitJobs({ perMinute = Infinity, perVisitor = Infinity, concurrent = maxJobs } = {}) {
   let pending = 0;
   let window = 0;
   let started = 0;
@@ -79,7 +97,7 @@ export function limitJobs({ perMinute = Infinity, perVisitor = Infinity } = {}) 
     }
     const id = req.visitor?.id ?? '';
     const used = visitors.get(id) ?? 0;
-    if (pending >= maxJobs || started >= perMinute || used >= perVisitor) {
+    if (pending >= concurrent || started >= perMinute || used >= perVisitor) {
       res.set('Retry-After', '30');
       return next(new RequestError(429, 'The demo is busy. Try again in a moment.'));
     }

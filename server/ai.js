@@ -209,7 +209,7 @@ async function listModels(config) {
   }
 }
 
-async function ask(config, instructions, source, { signal, limit, timeout, withSuggestions = false, languagePolicy, schema, requireComplete = false }) {
+async function askBackend(config, instructions, source, { signal, limit, timeout, withSuggestions = false, languagePolicy, schema, requireComplete = false }) {
   const abort = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
   const isOpenAI = config.provider === 'openai';
   let format = isOpenAI ? 'Return just the answer as plain text.' : 'Your entire answer must be a JSON object with a single string property named text.';
@@ -274,7 +274,8 @@ async function ask(config, instructions, source, { signal, limit, timeout, withS
   }
 }
 
-export async function openAISettings(dir, demo, { webSearch = openWebSearch() } = {}) {
+export async function openAISettings(dir, demo, { webSearch = openWebSearch(), runGeneration } = {}) {
+  const ask = runGeneration ? (...args) => runGeneration(() => askBackend(...args)) : askBackend;
   const path = join(dir, 'ai-settings.json');
   let current = bundled;
   if (!demo) {

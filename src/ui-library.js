@@ -32,6 +32,7 @@ import { coverSearch } from './cover-search.js';
 import { folderAudiobookshelf } from './folder-audiobookshelf.js';
 import { offlineDownloads } from './offline-downloads.js';
 import { downloadedBooks } from './book-source.js';
+import { libraryPinch } from './library-pinch.js';
 import { androidApp, watchAppCapability } from './platform.js';
 import { processTasks } from './process-tasks.js';
 import { seriesKey, seriesLabel } from '../shared/book-series.js';
@@ -246,7 +247,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   surface.addEventListener('langy-library-changed', libraryChanged);
   surface.addEventListener('langy-audio-updated', libraryChanged);
   surface.addEventListener('langy-packs-changed', refreshDownloaded); surface.addEventListener('langy-offline-account', refreshDownloaded);
-  const unwatchApp = watchAppCapability(() => { render(); void refreshDownloaded(); });
+  const enablePinch = libraryPinch(books, libraryLayout => { changePreferences({ libraryLayout }); render(); });
+  const unwatchApp = watchAppCapability(enabled => { enablePinch(enabled); render(); void refreshDownloaded(); });
   void refreshDownloaded();
   $('#show-shared-books').addEventListener('change', (event) => { changePreferences({ showSharedBooks: event.target.checked }); render(); });
   $('#book-format-filter').addEventListener('change', (event) => { changePreferences({ libraryFormat: event.target.value }); render(); });
@@ -1380,5 +1382,5 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   bookDialog.addEventListener('close', () => { if (!bookDialog.open) sharing.cancel(); });
   categoryDialog.addEventListener('cancel', (event) => { if (categoryPending) event.preventDefault(); });
 
-  return { refresh, render, editableTiming, showAudioTiming, dispose() { disposed = true; chapterLists.clear(); fileBatch.dispose(); selection.dispose(); images.dispose(); sharing.cancel(); for (const controller of pendingCovers.values()) controller.abort(); pendingCovers.clear(); learningVisit++; unwatchApp(); surface.removeEventListener('langy-library-changed', libraryChanged); surface.removeEventListener('langy-audio-updated', libraryChanged); surface.removeEventListener('langy-open-process', openProcess); surface.removeEventListener('langy-packs-changed', refreshDownloaded); surface.removeEventListener('langy-offline-account', refreshDownloaded); offline.dispose(); ocr.dispose(); clearTimeout(downloadExpiry); clearTimeout(libraryTimer); clearTimeout(learningTimer); clearInterval(storageTimer); }, get state() { return snapshot; } };
+  return { refresh, render, editableTiming, showAudioTiming, dispose() { disposed = true; chapterLists.clear(); fileBatch.dispose(); selection.dispose(); images.dispose(); sharing.cancel(); for (const controller of pendingCovers.values()) controller.abort(); pendingCovers.clear(); learningVisit++; unwatchApp(); enablePinch(false); surface.removeEventListener('langy-library-changed', libraryChanged); surface.removeEventListener('langy-audio-updated', libraryChanged); surface.removeEventListener('langy-open-process', openProcess); surface.removeEventListener('langy-packs-changed', refreshDownloaded); surface.removeEventListener('langy-offline-account', refreshDownloaded); offline.dispose(); ocr.dispose(); clearTimeout(downloadExpiry); clearTimeout(libraryTimer); clearTimeout(learningTimer); clearInterval(storageTimer); }, get state() { return snapshot; } };
 }

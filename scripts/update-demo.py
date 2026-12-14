@@ -57,7 +57,13 @@ def validate_container(service, instance, strict=False):
     else:
         require(not mounts, 'Unexpected storage on demo ' + service + '.')
     if strict:
-        require(not instance['HostConfig']['PortBindings'], 'Unexpected published port.')
+        host = instance['HostConfig']
+        require(not host['PortBindings'], 'Unexpected published port.')
+        if service == 'ollama':
+            require(0 < host['NanoCpus'] <= 3_000_000_000 and 0 < host['Memory'] <= 6 * 1024 ** 3
+                    and not host.get('DeviceRequests') and not host.get('Devices')
+                    and env.get('OLLAMA_NUM_PARALLEL') == '1' and env.get('OLLAMA_NO_CLOUD') == '1',
+                    'Demo model resource limits could not be verified.')
     return env
 
 
@@ -96,6 +102,8 @@ function get(host) {
   const [status, body] = await get(process.env.READER_DEMO_HOST);
   const d = JSON.parse(body);
   if (status !== 200 || !d.demo || !d.localOnly || d.storage?.scope !== 'demo') process.exit(1);
+  const limits = d.demoAiLimits;
+  if (limits?.perMinute !== 8 || limits.perVisitor !== 3 || limits.concurrent !== 1) process.exit(1);
   const r = await fetch('http://language:8000/healthz', {signal:AbortSignal.timeout(5000)});
   if (!r.ok) process.exit(1);
 })().catch(() => process.exit(1));

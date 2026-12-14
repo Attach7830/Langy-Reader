@@ -17,7 +17,7 @@ function atTime(items, time, field = 'start') {
   }
   return found;
 }
-export function narration({ preferences, renderer, book, navigate, changePreferences, safeMode = false, onSpokenWord,
+export function narration({ preferences, renderer, book, navigate, changePreferences, safeMode = false, onSpokenWord, remote,
   textEdition = () => false, highlight = () => true, readingPosition = () => null,
   editableTiming = () => false, showAudioTiming, canFollow = () => true }) {
   const player = $('#narration-player'), audio = $('#narration-audio');
@@ -47,11 +47,18 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
   // seeking to a new chapter can immediately navigate back to the old one.
   const segmentAt = (time) => recording?.segments?.[Math.max(0, atTime(recording.segments, time + .01))];
   const chapterIndex = () => atTime(recording?.markers || [], audio.currentTime + .01, 'time');
+  async function transport(action) {
+    if (!enabled || !ready() || waitingForMetadata || audio.getAttribute('src') !== recording.url || !Number.isFinite(audio.duration)) return false;
+    if (action === 'play') { wantPlaying = true; await startPlayback(); return !audio.paused; }
+    if (action === 'pause') pausePlayback();
+    else if (action === 'forward' || action === 'rewind') skipBy(action === 'forward' ? 10 : -10);
+    else return false;
+    return true;
+  }
   const deviceControls = deviceMediaControls({
-    play: () => { if (enabled && ready()) { wantPlaying = true; void startPlayback(); } },
-    pause: pausePlayback,
-    seekbackward: () => skipBy(-10), seekforward: () => skipBy(10),
-    previoustrack: () => jumpChapter(-1), nexttrack: () => jumpChapter(1),
+    play: () => transport('play'), pause: () => transport('pause'), stop: () => transport('pause'),
+    seekbackward: () => transport('rewind'), seekforward: () => transport('forward'),
+    previoustrack: () => transport('rewind'), nexttrack: () => transport('forward'),
     seekto: (details) => { if (Number.isFinite(details?.seekTime)) seekTo(details.seekTime); },
   }, { toggle });
 
@@ -59,7 +66,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
     highlightedWindow?.CSS?.highlights?.delete('langy-narration');
     highlighted = highlightedWindow = undefined;
   }
-  function controls() {
+  function controls(force = false) {
     const loaded = ready() && audio.getAttribute('src') === recording.url && Number.isFinite(audio.duration);
     play.disabled = seek.disabled = chapters.disabled = !loaded;
     play.textContent = audio.paused ? 'Play' : 'Pause';
@@ -92,11 +99,13 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
       + (recording.approximateSections ? ' · Some page timing is approximate.' : '');
     const activeBook = book();
     $('#podcast-book-title').textContent = activeBook?.title || 'Book audio';
-    deviceControls.update({
-      active: enabled && loaded, title: activeBook?.title || 'Book audio', author: activeBook?.author, chapter: title,
+    const snapshot = {
+      bookId: activeBook?.id, active: enabled && loaded && hasDuration, title: activeBook?.title || 'Book audio', author: activeBook?.author, chapter: title,
       recording: loaded && !waitingForMetadata && activeBook ? `${activeBook.id}:${recording.id}` : '',
       duration: recording?.duration, position: time, rate: audio.playbackRate, paused: audio.paused,
-    });
+    };
+    deviceControls.update(snapshot);
+    remote?.update(snapshot, force === true);
   }
   // Timings point into the indexed source, including when the printed page
   // has no selectable text. Keep subtitle sync independent of word coloring.
@@ -469,6 +478,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
   });
   seek.addEventListener('input', () => seekTo(Number(seek.value)));
   chapters.addEventListener('change', () => seekTo(recording?.markers[Number(chapters.value)]?.time || 0));
+  if (remote) audio.addEventListener('seeked', () => controls(true));
   audio.addEventListener('seeking', () => { drawHighlight(true); void follow(); });
   audio.addEventListener('timeupdate', () => { controls(); drawHighlight(); void follow(); });
   function tick() { drawHighlight(); void follow(); if (!audio.paused) animation = requestAnimationFrame(tick); }
@@ -478,7 +488,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
   audio.addEventListener('ended', () => { wantPlaying = false; controls(); clearHighlight(); });
   audio.addEventListener('error', () => { if (audio.getAttribute('src')) status.textContent = 'This book recording could not be played. Try generating it again.'; });
   return {
-    refresh, apply, stop, toggle, skipBy, pause: pausePlayback,
+    refresh, apply, stop, toggle, skipBy, transport, pause: pausePlayback,
     get ready() { return ready(); },
     get absConnected() { return absConnected; },
     waitForAudiobookshelf() {
