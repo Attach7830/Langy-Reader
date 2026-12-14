@@ -7,7 +7,7 @@ export async function readerModule(load, signal) {
     if (!/failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|failed to load module script|unable to preload CSS/i.test(error?.message)) throw error;
     const url = new URL(location.href);
     if (navigator.onLine && !url.searchParams.has('reader-retry') && !document.querySelector('dialog[open]')) {
-      url.pathname = '/open-reader';
+      url.pathname = '/';
       url.searchParams.set('reader-retry', '1');
       location.replace(url.href);
       throw new Error('Refreshing the reader…');

@@ -56,6 +56,8 @@ try {
     tab.setDefaultTimeout(8000);
     let broken = permanent, accounts = 0;
     const attempts = [];
+    // A proxy or an older reader may only serve the normal library URL.
+    await tab.route(url => url.pathname === '/open-reader', route => route.fulfill({ status: 404, body: 'Cannot GET /open-reader' }));
     tab.on('request', req => { if (new URL(req.url()).pathname === '/api/account') accounts++; });
     await tab.route(url => url.pathname === entry, route => {
       const url = new URL(route.request().url());
@@ -79,6 +81,7 @@ try {
     assert.equal(attempts[0], '');
     assert.match(attempts[1], /^\?langy-retry=\d+$/u);
     assert.equal(accounts, 1);
+    assert.equal(new URL(tab.url()).pathname, '/');
     assert.equal(new URL(tab.url()).hash, '#library');
     assert.equal(new URL(tab.url()).searchParams.get('view'), 'all');
     assert.equal(new URL(tab.url()).searchParams.has('reader-retry'), false);
@@ -117,6 +120,19 @@ try {
   assert.equal(live.status(), 200);
   assert.equal(live.headers()['cache-control'], 'no-store');
   assert.equal(await live.text(), await (await edge.request.get(base + '/')).text());
+  await edge.route(url => url.pathname === '/open-reader', route => {
+    const status = new URL(route.request().url()).searchParams.has('denied') ? 403 : 404;
+    return route.fulfill({ status, body: status === 403 ? 'Access denied' : 'Cannot GET /open-reader' });
+  });
+  assert.equal((await recovery.goto(base + '/open-reader?denied')).status(), 403);
+  await recovery.goto(base + '/open-reader?view=all#about');
+  await recovery.locator('#about-screen').waitFor();
+  assert.equal(new URL(recovery.url()).pathname, '/');
+  assert.equal(new URL(recovery.url()).hash, '#about');
+  assert.equal(new URL(recovery.url()).searchParams.get('view'), 'all');
+  await recovery.goto(base + '/#library');
+  await recovery.locator('#library-screen').waitFor();
+  results.push({ name: 'a missing /open-reader page reopens the normal library and retains the selected view', pass: true });
   await edge.route(url => url.pathname === '/', route => route.fulfill({
     contentType: 'text/html', body: '<span>Downloads</span><span id="mobile-download-count"></span>',
   }));
@@ -188,6 +204,7 @@ try {
       assert.equal(new URL(tab.url()).searchParams.has('reader-retry'), false);
     }
     assert.equal(navigations, 1);
+    assert.equal(new URL(tab.url()).pathname, '/');
     assert.equal(new URL(tab.url()).hash, '#read/' + book.id);
     await client.request.delete(base + '/api/books/' + book.id);
     await client.close();

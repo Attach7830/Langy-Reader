@@ -7,26 +7,32 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'ACCOUNT' && typeof event.data.id === 'string') event.waitUntil(caches.open(control).then((cache) => cache.put(accountURL, new Response(event.data.id))));
 });
 function readerPage(request, url) {
-  return request.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html');
+  return request.mode === 'navigate' && ['/', '/index.html', '/open-reader', '/open-reader/'].includes(url.pathname);
 }
-async function loadPage(request) {
-  // An older document can point to scripts removed by a reader update.
+async function loadPage(request, url) {
+  const legacy = url.pathname.startsWith('/open-reader');
+  const retry = new URL(request.url);
   try {
     const response = await fetch(request, { cache: 'no-store' });
+    // Old links can reach a server or proxy without the optional entry route.
+    // Only redirect missing reader pages. Preserve login responses and errors.
+    if (!response.redirected && legacy && [404, 410].includes(response.status)) {
+      retry.pathname = '/';
+      return Response.redirect(retry, 307);
+    }
     if (response.status !== 200 || response.headers.has('X-Langy-Reader') ||
         !response.headers.get('Content-Type')?.startsWith('text/html')) return response;
     // An old proxy response can still be HTTP 200 with a retired script URL.
     // Leave sign-in pages and unrelated HTML alone.
     if (!(await response.clone().text()).includes('id="mobile-download-count"')) return response;
-    return fetch('/open-reader', { mode: 'same-origin', cache: 'no-store', redirect: 'error', signal: request.signal });
-  }
-  catch (error) {
+    retry.pathname = url.pathname === '/' ? '/index.html' : '/';
+  } catch (error) {
     if (request.signal.aborted || self.navigator.onLine === false) throw error;
-    // Retry only the public page after a connection failure, never an API or a login.
-    const retry = new URL(request.url);
-    retry.searchParams.set('langy-retry', String(Date.now()));
-    return fetch(retry, { mode: 'same-origin', cache: 'no-store', redirect: 'error', signal: request.signal });
+    if (legacy) retry.pathname = '/';
   }
+  // Only the public reader page gets a second attempt.
+  retry.searchParams.set('langy-retry', String(Date.now()));
+  return fetch(retry, { mode: 'same-origin', cache: 'no-store', redirect: 'error', signal: request.signal });
 }
 function validCode(response, url) {
   const mime = response?.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
@@ -79,7 +85,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     try {
       const code = /^\/assets\/[^/]+\.(js|css)$/u.test(url.pathname) && !request.headers.has('Range');
-      const response = await (code ? loadCode(request, url) : readerPage(request, url) ? loadPage(request) : fetch(request));
+      const response = await (code ? loadCode(request, url) : readerPage(request, url) ? loadPage(request, url) : fetch(request));
       if (response.headers.get('X-Langy-Offline') === '1') return fallback(request);
       if (response.ok && (!code || validCode(response, url)) && !request.headers.has('Range') && (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/pdf-assets/'))) {
         const copy = response.clone(); event.waitUntil(caches.open(shell).then((cache) => cache.put(url.pathname === '/' ? '/' : url.href, copy)));

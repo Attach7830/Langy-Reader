@@ -87,9 +87,10 @@ def main():
         subprocess.run([*cmd, "up", "-d", "--no-build", "--no-deps", "--wait", service], check=True)
     subprocess.run([*plans["reader"], "exec", "-T", "reader", "node", "--input-type=module", "-e", r"""
 import { createHash } from 'node:crypto';
-const page = await fetch('http://127.0.0.1:8080/open-reader');
+const page = await fetch('http://127.0.0.1:8080/');
+if (!page.ok) throw new Error(`The reader returned HTTP ${page.status} at /.`);
 const html = await page.text();
-if (!page.ok || !html.includes('id="ocr-reflow"') || !html.includes('id="library-pdf-tools"'))
+if (!html.includes('id="ocr-reflow"') || !html.includes('id="library-pdf-tools"'))
   throw new Error('The current reader page is missing.');
 console.log('PDF tools update verified');
 const guard = html.match(/<script id="startup-guard">([\s\S]*?)<\/script>/u)?.[1];
@@ -101,6 +102,10 @@ const script = await fetch(new URL(entry, page.url));
 if (!script.ok || !/^(text|application)\/javascript\b/iu.test(script.headers.get('content-type')) || !(await script.text()).trim())
   throw new Error('Could not load the reader startup script.');
 console.log('Startup files verified');
+const recovery = await fetch(new URL('/?reader-retry=1', page.url));
+if (!recovery.ok || !(await recovery.text()).includes(`src="${entry}?langy-retry=`))
+  throw new Error('The running reader is missing the library recovery update.');
+console.log('Library recovery verified');
 """], check=True)
 
 

@@ -23,7 +23,8 @@ test('a delayed module offers recovery, hands off one clock and excludes time wa
   assert.equal(elapsed.textContent, '0:12');
   assert.equal(recovery.hidden, false);
   assert.equal(recovery.hash, '#read/book42');
-  assert.equal(recovery.pathname, '/open-reader');
+  assert.equal(recovery.pathname, '/');
+  assert.equal(new URL(recovery.href).searchParams.get('reader-retry'), '1');
   loading.start('Checking your sign-in…');
   assert.equal(tick, undefined);
   assert.equal(recovery.hidden, true);

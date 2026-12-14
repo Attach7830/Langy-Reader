@@ -914,12 +914,13 @@ for (const name of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
 app.use('/assets', express.static(join(root, 'dist/assets'), { immutable: true, maxAge: '1y' }), (_req, res) => {
   res.set('Cache-Control', 'no-store').status(404).type('text/plain').send('Reader asset not found.');
 });
-// A distinct, uncached entry URL for clients stuck on a previous home page.
-// This serves only the public shell. The same account gate still runs.
-app.get('/open-reader', (req, res) => {
+// Retry through the normal library URL. Keep /open-reader for old tabs and bookmarks.
+app.get(['/', '/index.html', '/open-reader'], (req, res, next) => {
+  const retry = req.query['reader-retry'] === '1';
+  if (!retry && !/^\/open-reader\/?$/iu.test(req.path)) return next();
   allowStartupGuard(res);
-  res.set('Cache-Control', 'no-store');
-  if (readerHtml && req.query['reader-retry'] === '1') {
+  res.set({ 'Cache-Control': 'no-store', 'X-Langy-Reader': '1' });
+  if (readerHtml && retry) {
     // A first visit has no service worker to bypass a cached entry-script failure.
     return res.type('html').send(readerHtml.replace(/src="(\/assets\/index-[\w-]+\.js)"/u, `src="$1?langy-retry=${Date.now()}"`));
   }

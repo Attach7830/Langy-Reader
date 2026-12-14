@@ -33,7 +33,7 @@
       <p id="startup-count" class="startup-note" data-user-content hidden></p>
       <p id="startup-detail" class="startup-note"></p>
       <p class="startup-note" hidden><span>Elapsed</span> · <span id="startup-elapsed" data-user-content></span></p>
-      <a id="startup-recover" class="button secondary" href="/open-reader?reader-retry=1#library">Reload reader</a>
+      <a id="startup-recover" class="button secondary" href="/?reader-retry=1#library">Reload reader</a>
       <p id="startup-slow" class="startup-note" hidden>Large libraries can take longer to open. Keep Langy open while loading finishes.</p>
       <p id="startup-error" class="startup-error" role="alert" hidden></p>
       <button id="startup-retry" class="button secondary" type="button" hidden>Try again</button>
@@ -48,7 +48,7 @@
       const recovery = find('startup-recover'), started = Date.now();
       const url = new URL(location.href);
       const retried = url.searchParams.has('reader-retry');
-      url.pathname = '/open-reader';
+      url.pathname = '/';
       url.searchParams.set('reader-retry', '1');
       url.searchParams.set('refresh', String(started));
       recovery.href = url.href;
