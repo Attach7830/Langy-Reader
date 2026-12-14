@@ -4,6 +4,14 @@ import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
 import JSZip from 'jszip';
 import { imageBook } from '../src/image-book.js';
+import { windowPixels } from '../shared/ocr-layout.js';
+
+test('the same OCR window scales to each source size without cutting off partial pixels', () => {
+  const bounds = [.29,.14,.55,.57];
+  assert.deepEqual(windowPixels(bounds,100,100),[29,14,26,43]);
+  assert.deepEqual(windowPixels(bounds,201,101),[58,14,53,44]);
+  assert.deepEqual(windowPixels(null,640,800),[0,0,640,800]);
+});
 
 async function setup(t, results, drafts) {
   const dom = new JSDOM(await readFile(new URL('../index.html', import.meta.url), 'utf8'));
@@ -17,7 +25,10 @@ async function setup(t, results, drafts) {
   }
   t.after(() => dom.window.close());
   t.mock.method(URL, 'createObjectURL', () => 'blob:preview');
-  t.mock.method(dom.window.HTMLCanvasElement.prototype, 'getContext', () => ({ fillRect() {}, drawImage() {} }));
+  const crops = [];
+  t.mock.method(dom.window.HTMLCanvasElement.prototype, 'getContext', () => ({
+    fillRect() {}, drawImage(bitmap, ...args) { crops.push(args.slice(0, 4)); },
+  }));
   t.mock.method(dom.window.HTMLCanvasElement.prototype, 'toBlob', (resolve) => resolve(new Blob(['page'], { type: 'image/jpeg' })));
   t.mock.method(globalThis, 'fetch', async (path, { body, method }) => {
     if (path === '/api/imports/image-drafts' && !method) return Response.json({ scans: drafts?.saved || [] });
@@ -55,10 +66,83 @@ async function setup(t, results, drafts) {
     input.dispatchEvent(new Event('change'));
     await new Promise(setImmediate);
   };
-  return { form, ui, add, click, editor, Event, upload, field, change,
+  return { form, ui, add, click, editor, Event, upload, field, change, crops,
     select: i => change('#image-pages', String(i), 'change'),
     zip: async () => JSZip.loadAsync(await (await ui.epub()).arrayBuffer()) };
 }
+
+test('OCR windows stage a selection before scanning, follow reordered pages and only rescan changed pages', async t => {
+  const { ui, field, click, upload, add, select, change, crops, zip } = await setup(t,
+    ['first', 'second', 'third', 'fourth', 'fifth', 'rescanned']);
+  const edge = (n, v) => change('#image-window-precise label:nth-child(' + n + ') input', String(v), 'change');
+  click('#image-windows');
+  await upload(['Book/3.png','Book/2.png','Book/1.png','Book/4.png']);
+  assert.deepEqual(crops, []);
+  assert.equal(field('#image-pause').textContent,'Start OCR');
+  edge(1,25); edge(2,10); edge(3,75); edge(4,90);
+  click('#image-window-all');
+  await add('5.png');
+  assert.equal(field('#image-window-size').textContent,'50% × 80%');
+  select(1); edge(2,20);
+  click('#image-window-pick');
+  change('#image-window-ranges','3,6');
+  assert.equal(field('#image-window-apply').disabled,true);
+  change('#image-window-ranges','3–4');
+  click('#image-window-pages label:nth-child(3) input');
+  assert.equal(field('#image-window-ranges').value,'4');
+  click('#image-window-apply');
+  click('#image-later'); // 1, 3, 2, 4, 5
+  click('#image-prev');
+  assert.equal(field('#image-window-size').textContent,'50% × 80%');
+  click('#image-window-reset');
+  await assert.rejects(ui.epub(), /Resume/);
+  click('#image-pause'); await new Promise(setImmediate);
+  const a = [256,120,512,960], b = [256,240,512,840];
+  assert.deepEqual(crops, [a,[0,0,1024,1200],b,b,a]);
+  click('#image-next'); edge(1,0);
+  await assert.rejects(ui.epub(), /Resume/);
+  const savedWindow = globalThis.window;
+  globalThis.window = { confirm: () => false };
+  try {
+    click('#image-pause'); await new Promise(setImmediate);
+    assert.equal(crops.length, 5);
+    globalThis.window.confirm = () => true;
+    click('#image-pause'); await new Promise(setImmediate);
+  } finally {
+    if (savedWindow) globalThis.window = savedWindow;
+    else delete globalThis.window;
+  }
+  assert.equal(crops.length,6);
+  assert.deepEqual(crops.at(-1),[0,240,768,840]);
+  assert.match(await (await zip()).file('EPUB/page-3.xhtml').async('string'), /rescanned/);
+  ui.reset(); await ui.show(true);
+  await add('another.png');
+  assert.deepEqual(crops.at(-1),[0,0,1024,1200]);
+});
+
+test('background scan transmits per-page windows and restores them for review', async t => {
+  let manifest;
+  const { ui, field, click, upload, change, crops } = await setup(t, [], async (path, method, body) => {
+    if (path === '') { manifest = JSON.parse(body); return Response.json({ id: 'job' }); }
+    if (path === '/job') return Response.json({ ...manifest, texts: ['First', 'Next'] });
+    return new Response(null, { status: 204 });
+  });
+  field('#book-dialog').close = () => {};
+  click('#image-background'); click('#image-review-first'); click('#image-windows');
+  await upload(['Story/Chapter/10.png','Story/Chapter/1.png']);
+  assert.equal(manifest, undefined);
+  change('#image-window-precise label:nth-child(2) input','25','change');
+  click('#image-later');
+  click('#image-pause'); await new Promise(setImmediate);
+  assert.deepEqual(manifest.windows, [null, [0,0.25,1,1]]);
+  assert.deepEqual(crops, [[0,0,1024,1200],[0,0,1024,1200]]);
+  ui.reset(); await ui.show(true,'job');
+  assert.equal(field('#image-window-box').hidden,true);
+  click('#image-next');
+  assert.equal(field('#image-window-box').hidden,false);
+  assert.equal(field('#image-window-size').textContent,'100% × 75%');
+  assert.equal(field('#image-batch').hidden,true);
+});
 
 test('image OCR offers Portuguese outside the reading list and passes the chosen code to background scans', async t => {
   let manifest;

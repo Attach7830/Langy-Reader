@@ -7,7 +7,8 @@ import { importNarrationOptions } from './import-narration.js';
 import { pdfEpub } from '../shared/pdf-epub.js';
 import { ocrLanguage } from '../shared/ocr-languages.js';
 import { pdfBoxImages } from './pdf-box-images.js';
-import { imageLayout } from '../shared/ocr-layout.js';
+import { imageLayout, windowPixels } from '../shared/ocr-layout.js';
+import { maxPdfBoxImageBytes, validPdfBoxes } from '../shared/pdf-regions.js';
 import { scanLayout } from './ocr-layout.js';
 import { PROCESS_YIELD } from './process-scheduler.js';
 
@@ -31,6 +32,12 @@ function manifest(input) {
     if (typeof value === 'string') fields[key] = value.slice(0, 1024);
   }
   const options = { layout: scanLayout(input.layout, total) };
+  if (input.windows !== undefined) {
+    if (!Array.isArray(input.windows) || input.windows.length !== total ||
+        input.windows.some(bounds => bounds !== null && !validPdfBoxes([bounds])))
+      throw new RequestError(422, 'Choose a valid OCR window for each page.');
+    options.windows = input.windows;
+  }
   if (input.chapterBreaks !== undefined && typeof input.chapterBreaks !== 'boolean') throw new RequestError(422, 'Choose whether to separate chapter headings.');
   if (input.chapterBreaks) options.chapterBreaks = true;
   if (input.autoImport === true) {
@@ -45,6 +52,22 @@ function manifest(input) {
     }
   }
   return { title: name(input.title), language: name(input.language), total, chapters, fields, numbered: input.numbered === true, ...options };
+}
+
+// Upload validates the full JPEG's dimensions and byte limit. Keep that page
+// available for review, sending only the selected area to the OCR provider.
+async function windowImage(image, bounds) {
+  if (!bounds) return image;
+  const { createCanvas, loadImage } = await import('@napi-rs/canvas');
+  const original = await loadImage(image);
+  const [x, y, width, height] = windowPixels(bounds, original.width, original.height);
+  const canvas = createCanvas(width, height);
+  canvas.getContext('2d').drawImage(original, x, y, width, height, 0, 0, width, height);
+  for (const quality of [94, 82, 70, 55]) {
+    const cropped = await canvas.encode('jpeg', quality);
+    if (cropped.length <= maxPdfBoxImageBytes) return cropped;
+  }
+  throw new RequestError(413, 'The page image is too large. Try a smaller image.');
 }
 
 // All page bytes, text and checkpoints live in the same database. The queue
@@ -160,7 +183,9 @@ export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage, l
           if (!access.active || access.safeMode) throw new RequestError(403, 'OCR is unavailable for this account.');
           if (row.connection !== ocr.fingerprint()) throw new RequestError(409, 'The OCR connection changed. Retry to use the new connection.');
           const { image } = db.prepare('SELECT image FROM pages WHERE id=? AND ordinal=?').get(id, index);
-          const text = await ocr.extractPage(Buffer.from(image), language, controller.signal, {
+          const input = await windowImage(Buffer.from(image), data.windows?.[index]);
+          controller.signal.throwIfAborted();
+          const text = await ocr.extractPage(input, language, controller.signal, {
             scheduled: true, layout: imageLayout(data.layout, index + 1), chapterBreaks: data.chapterBreaks,
           });
           controller.signal.throwIfAborted();

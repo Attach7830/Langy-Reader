@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createCanvas } from '@napi-rs/canvas';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { openLibrary } from '../server/books.js';
 import { extractBook } from '../server/book-text.js';
 import { openImageDrafts } from '../server/image-drafts.js';
@@ -44,6 +44,35 @@ async function setup(t, extractPage, options = {}) {
     },
   };
 }
+
+test('queued OCR crops by page before splitting and retains whole images and windows across a restart', async t => {
+  const windows = [[0.5,0,1,0.75], [0,0.25,0.5,1]];
+  const scanned = [];
+  const f = await setup(t, async (image, language, signal, settings) => {
+    const page = await loadImage(image);
+    const ctx = createCanvas(1,1).getContext('2d');
+    ctx.drawImage(page,0,0);
+    const [r,,b] = ctx.getImageData(0,0,1,1).data;
+    scanned.push([page.width,page.height,r > b ? 'red' : 'blue',settings.layout?.divider]);
+    return 'A page.';
+  }, { windows, layout: { divider: 45, single: [2] } });
+  for (const bad of [[], {}, [null], [null,[0,0,0,1]], [null,[0,-1,1,1]], [[0,0,1,2],null], [true,null]]) {
+    assert.throws(() => f.service.create(owner,{ ...input, windows: bad }), { status: 422 });
+  }
+  for (const [i, width] of [160, 96].entries()) {
+    const canvas = createCanvas(width,128), ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'red'; ctx.fillRect(0,0,width / 2,128);
+    ctx.fillStyle = 'blue'; ctx.fillRect(width / 2,0,width / 2,128);
+    await f.service.upload(f.id,owner,i,canvas.toBuffer('image/jpeg'));
+  }
+  f.service.start(f.id,owner);
+  const service = await f.restart();
+  f.scheduler.resume();
+  await until(() => service.list()[0].state === 'ready');
+  assert.deepEqual(scanned, [[80,96,'blue',45],[48,96,'red',undefined]]);
+  assert.deepEqual(service.review(f.id,owner).windows,windows);
+  assert.equal((await loadImage(service.page(f.id,owner,0))).width,160);
+});
 
 test('only the owner can upload, read, retry or discard a scan, and a partial upload cannot run', async t => {
   const { service, id, scheduler } = await setup(t, async () => 'private text');
