@@ -191,7 +191,8 @@ try {
     tab.on('framenavigated', frame => {
       if (frame === tab.mainFrame() && frame.url().includes('reader-retry=')) navigations++;
     });
-    await client.route(url => /^\/assets\/epub-[\w-]+\.js$/u.test(url.pathname) && !url.pathname.includes('epub-outline'), route => {
+    // Retire only the reader chunk. The library loads the headings helper on reload.
+    await client.route(url => /^\/assets\/epub-(?!(?:format|headings|outline)-)[\w-]+\.js$/u.test(url.pathname), route => {
       misses++;
       return permanent || misses <= 2 ? route.fulfill({ status: 404, body: 'Gone' }) : route.continue();
     });
