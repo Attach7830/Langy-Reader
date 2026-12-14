@@ -127,6 +127,9 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
             return PROCESS_YIELD;
           }
           const original = section.text.slice(part.from, part.to);
+          // Preserve checkpoint ordinals from older jobs without asking
+          // the model to translate a chapter number such as "1".
+          if (!/\p{L}/u.test(original)) { advance.run(ordinal,id); continue; }
           const output = [];
           if (baseLanguage(part.source) === baseLanguage(target)) output.push(original);
           else if (reuse?.has(part.from)) output.push(reuse.get(part.from));
@@ -165,7 +168,9 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
     if (!section) return { job, pairs: [] };
     const pairs = db.prepare('SELECT start AS "from",end AS "to",translation FROM sentence_parts WHERE job=? AND section=? AND digest=? ORDER BY start')
       .all(job.id,key,section.digest);
-    return { job, text: section.text, pairs };
+    // Ignore old model replies to number-only headings without dropping
+    // the reader's already translated prose or restarting the job.
+    return { job, text: section.text, pairs: pairs.filter(pair => /\p{L}/u.test(section.text.slice(pair.from,pair.to))) };
   }
   function cancel(book,id) {
     const job = db.prepare("SELECT id FROM sentence_jobs WHERE id=? AND book=? AND state IN ('running','queued')").get(id,book.id);

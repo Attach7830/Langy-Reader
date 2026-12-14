@@ -12,6 +12,13 @@ export function reviewPdfText({ saved }) {
   const dialog = $('#pdf-review-dialog'), form = $('#pdf-review-form');
   const { page: number, text, excluded, skip } = form.elements;
   const previous = $('#pdf-review-previous'), next = $('#pdf-review-next'), save = $('#pdf-review-save');
+  const queue = $('#pdf-review-processes');
+  $('#downloads-dialog').addEventListener('close', () => {
+    if (!dialog.open || queue.hidden || $('#process-empty').hidden || !$('#process-error').hidden) return;
+    message('#pdf-review-error');
+    queue.hidden = true;
+    save.focus();
+  });
   const preview = $('#pdf-review-preview'), original = $('#pdf-review-original'), copy = $('#pdf-review-copy');
   const extract = $('#pdf-review-extract-boxes'), forceOCR = $('#pdf-review-box-ocr');
   const undo = $('#pdf-review-undo'), redo = $('#pdf-review-redo');
@@ -123,7 +130,7 @@ export function reviewPdfText({ saved }) {
   async function load(page) {
     const session = editor;
     if (!session || session.loading || session.extraction || cleanup.locked) return;
-    clearTimeout(poll); session.loading = true; controls(); message('#pdf-review-error');
+    clearTimeout(poll); session.loading = true; queue.hidden = true; controls(); message('#pdf-review-error');
     message('#pdf-review-status', 'Loading extracted PDF text…');
     try {
       const data = await api(`/api/books/${encodeURIComponent(session.book.id)}/pdf-review?page=${page}`, { signal: session.controller.signal });
@@ -184,7 +191,7 @@ export function reviewPdfText({ saved }) {
   undo.addEventListener('click', () => history.move('undo'));
   redo.addEventListener('click', () => history.move('redo'));
   document.addEventListener('keydown', (event) => {
-    if (!dialog.open || cleanup.locked || event.defaultPrevented || event.isComposing || history.composing || event.altKey) return;
+    if (!dialog.open || $('#downloads-dialog').open || cleanup.locked || event.defaultPrevented || event.isComposing || history.composing || event.altKey) return;
     const field = event.target.closest?.('input, textarea, select, [contenteditable]');
     const command = event.ctrlKey || event.metaKey;
     if (command && event.key.toLowerCase() === 'z' && (!field || field === text)) {
@@ -271,13 +278,21 @@ export function reviewPdfText({ saved }) {
     event.preventDefault();
     const session = editor;
     if (save.disabled) return;
-    session.saving = true; controls(); message('#pdf-review-error');
+    session.saving = true; queue.hidden = true; controls(); message('#pdf-review-error');
     try {
       await api(`/api/books/${encodeURIComponent(session.book.id)}/pdf-review`, {
         method: 'PUT', body: { ...draft(), cleanupId: session.cleanupId },
       });
       if (editor === session && dialog.open) { dialog.close(); saved(session.book); }
-    } catch (error) { if (editor === session) message('#pdf-review-error', error.message); }
+    } catch (error) {
+      if (editor !== session) return;
+      message('#pdf-review-error', error.message);
+      if (error.details?.code === 'BOOK_AUDIO_BUSY') {
+        queue.dataset.audioBook = session.book.id;
+        queue.hidden = false;
+        queue.focus();
+      }
+    }
     finally { if (editor === session) { session.saving = false; controls(); } }
   });
   dialog.addEventListener('close', () => {

@@ -39,7 +39,10 @@ export function accountPolicyFields(value = {}, { current = false } = {}) {
   }
   setReader(value.role !== 'admin');
   field('storageLimit', 'Saved library limit (GiB, blank for unlimited)', 'number', value.storageLimit == null ? '' : value.storageLimit / 1024 ** 3, { min: '0', max: '1048576', step: 'any' });
-  root.append(element('p', 'field-note', `${value.storage ? (value.storage.usedBytes / 1024 ** 3).toFixed(2) + ' GiB currently saved. ' : ''}Counts owned books, covers, audio, transcripts and imported fonts. Shared service models and temporary processing space are separate. Lowering a limit keeps existing files.`));
+  const storage = element('p','field-note');
+  if (value.storage) storage.append((value.storage.usedBytes / 1024 ** 3).toFixed(2) + ' ', 'GiB currently saved. ');
+  storage.append('Counts owned books, covers, audio, transcripts and imported fonts. Shared service models and temporary processing space are separate. Lowering a limit keeps existing files.');
+  root.append(storage);
   const date = value.expiresAt == null ? '' : new Date(value.expiresAt - new Date(value.expiresAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   field('expiresAt', 'Account expires (local time, blank for no expiry)', 'datetime-local', date, { disabled: current });
   field('allowRemember', 'Allow Remember me', 'checkbox', value.allowRemember !== false);

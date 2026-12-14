@@ -17,7 +17,7 @@ function atTime(items, time, field = 'start') {
   }
   return found;
 }
-export function narration({ preferences, renderer, book, navigate, changePreferences, safeMode = false,
+export function narration({ preferences, renderer, book, navigate, changePreferences, safeMode = false, onSpokenWord,
   textEdition = () => false, highlight = () => true, readingPosition = () => null,
   editableTiming = () => false, showAudioTiming, canFollow = () => true }) {
   const player = $('#narration-player'), audio = $('#narration-audio');
@@ -37,6 +37,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
   let waitingForMetadata = true;
   let manualNavigation = false, navigationVersion = 0, manualPage;
   let pendingWordTime, wordPlayback = 0, switchingView = false;
+  let spoken, boundSegment;
   const cache = new Map();
   const ready = () => recording?.state === 'ready';
   const playbackSpeed = () => Number.isFinite(audio.playbackRate) && audio.playbackRate > 0 ? audio.playbackRate : 1;
@@ -97,8 +98,34 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
       duration: recording?.duration, position: time, rate: audio.playbackRate, paused: audio.paused,
     });
   }
-  function drawHighlight() {
+  // Timings point into the indexed source, including when the printed page
+  // has no selectable text. Keep subtitle sync independent of word coloring.
+  function reportWord(stamp, force) {
+    if (!onSpokenWord) return;
+    const segment = boundSegment, time = audio.currentTime;
+    const active = enabled && ready() && !initialSeek && !waitingForMetadata && !switchingView &&
+      segment && time >= segment.start - .01 && time <= segment.end + .01;
+    let from, approximate;
+    if (active && stamp) {
+      from = unit.audio.timings[stamp.index].from ?? timingMap.get(stamp.index)?.from;
+      approximate = Boolean(segment.pageOnly || stamp.estimated);
+    } else if (active && !timed.length && unit.text && segment.end > segment.start) {
+      // Page-only recordings have no word anchors. Use the page clock and
+      // explicitly mark the resulting cue as approximate.
+      const fraction = (time - segment.start) / (segment.end - segment.start);
+      from = Math.max(0, Math.min(unit.text.length - 1, Math.floor(fraction * unit.text.length)));
+      approximate = true;
+    }
+    if (from == null) {
+      if (spoken) { spoken = null; onSpokenWord(null); }
+    } else if (force || !spoken || spoken.key !== unit.key || spoken.from !== from || spoken.approximate !== approximate) {
+      spoken = { key: unit.key, from, approximate };
+      onSpokenWord(spoken);
+    }
+  }
+  function drawHighlight(force = false) {
     const stamp = timed[atTime(timed, audio.currentTime)];
+    reportWord(stamp, force);
     const word = stamp && !stamp.estimated && audio.currentTime <= stamp.end ? timingMap.get(stamp.index) : null;
     if (!enabled || !highlight() || !preferences().audioHighlight || !word) { clearHighlight(); return; }
     if (word === highlighted) return;
@@ -113,6 +140,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
     descriptor = current; unit = next; local = current.track();
     local.annotate(next.tokens || []);
     const segment = segmentFor(next.key);
+    boundSegment = segment;
     timingMap = segment?.pageOnly ? new Map() : local.match(next.audio.timings || []);
     timed = segment ? (next.audio.timings || []).flatMap((stamp, index) => stamp.start == null ? [] : [{
       index, start: segment.start + stamp.start * segment.scale, end: segment.start + stamp.end * segment.scale, estimated: stamp.estimated,
@@ -199,7 +227,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
     if (!page) { manualPage = undefined; pendingWordTime = undefined; }
     initialSeek = false;
     audio.currentTime = Math.max(0, Math.min(recording.duration, time));
-    controls(); drawHighlight(); void follow(!page);
+    controls(); drawHighlight(true); void follow(!page);
   }
   function skipBy(seconds) { seekTo(audio.currentTime + seconds); }
   function jumpChapter(direction) {
@@ -342,6 +370,8 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
     audio.onloadedmetadata = null; clearHighlight();
     unit = descriptor = local = recordingBook = bookRequest = recordingMetadata = undefined;
     timed = []; timingMap.clear(); cache.clear();
+    boundSegment = spoken = undefined;
+    onSpokenWord?.(null);
     following = followAgain = forceFollow = false;
     manualNavigation = false; manualPage = pendingWordTime = undefined; navigationVersion++; wordPlayback++;
     // The two PDF views have different timing maps but share a media source.
@@ -383,7 +413,7 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
       const custom = new Option(`${value}×`, value); custom.dataset.customRate = ''; rate.add(custom);
     }
     rate.value = value;
-    if (!enabled) { audio.pause(); wantPlaying = false; clearHighlight(); }
+    if (!enabled) { audio.pause(); wantPlaying = false; clearHighlight(); reportWord(null); }
     else if (recording && !switchingView) void updateRecording({ connected: connection, previewAudio, audio: recording }).catch((error) => { status.textContent = error.message; });
     if (!preferences().audioHighlight) clearHighlight();
     controls();
@@ -439,10 +469,10 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
   });
   seek.addEventListener('input', () => seekTo(Number(seek.value)));
   chapters.addEventListener('change', () => seekTo(recording?.markers[Number(chapters.value)]?.time || 0));
-  audio.addEventListener('seeking', () => { void follow(); });
+  audio.addEventListener('seeking', () => { drawHighlight(true); void follow(); });
   audio.addEventListener('timeupdate', () => { controls(); drawHighlight(); void follow(); });
   function tick() { drawHighlight(); void follow(); if (!audio.paused) animation = requestAnimationFrame(tick); }
-  audio.addEventListener('play', () => { controls(); cancelAnimationFrame(animation); tick(); });
+  audio.addEventListener('play', () => { controls(); drawHighlight(true); cancelAnimationFrame(animation); tick(); });
   audio.addEventListener('pause', () => { controls(); cancelAnimationFrame(animation); });
   audio.addEventListener('ratechange', controls);
   audio.addEventListener('ended', () => { wantPlaying = false; controls(); clearHighlight(); });

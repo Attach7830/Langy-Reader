@@ -7,22 +7,25 @@ function accessName(user) {
   if (user.role==='admin') return 'Administrator';
   return ({guest:'Guest',priority:'Priority'})[user.accessLevel] || 'Reader';
 }
-function accountState({ role, disabled, safeMode, accessLevel }) {
-  return [accessName({role,accessLevel}), disabled ? 'Disabled' : 'Active', safeMode ? 'Safe mode' : '']
-    .filter(Boolean).join(' · ');
+function accountState(label, user) {
+  // Separate text nodes let the interface translate each status independently.
+  label.replaceChildren(accessName(user), ' · ', user.disabled ? 'Disabled' : 'Active');
+  if (user.safeMode) label.append(' · ', 'Safe mode');
 }
 
 export function accountPanel(session) {
   const user = session.user;
   if (!user) return;
   $('#account-name').textContent = user.username;
-  $('#account-role').textContent = accessName(user) + (user.safeMode ? ' · Safe mode' : '');
+  $('#account-role').textContent = accessName(user);
+  if (user.safeMode) $('#account-role').append(' · ', 'Safe mode');
   if (user.accessLevel==='guest' || user.accessLevel==='priority') {
     const note = user.accessLevel==='guest' ? 'Shared downloads and audiobook generation go to the administrator for approval. Check the process queue for updates.'
       : 'Daily limits · '+user.dailyDownloads+' shared downloads · '+(user.dailyAudioMs/3600000)+' hours of audio. Resets at midnight UTC.';
     $('#account-role').parentElement.after(element('p','field-note',note));
   }
-  $('#account-admin').hidden = user.role !== 'admin';
+  const usersTab = $('[data-settings-tab="users"]');
+  usersTab.hidden = user.role !== 'admin' || Boolean(session.offline);
   $('#account-offline-note').hidden = !session.offline;
   for (const label of document.querySelectorAll('[data-account-name]')) label.textContent = user.username;
   let loading, resetting;
@@ -31,16 +34,17 @@ export function accountPanel(session) {
   $('#account-create').before(newPolicy.root);
   newPolicy.setReader(newRole.value === 'user');
   newRole.addEventListener('change', () => newPolicy.setReader(newRole.value === 'user'));
-  function error(text = '') { message('#account-message', text); }
+  function error(text = '') { message('#account-admin-message', text); }
   async function loadUsers() {
-    if (user.role !== 'admin' || loading) return loading;
+    if (usersTab.hidden || loading) return loading;
     loading = (async () => {
       try {
         const { users } = await api('/api/admin/users');
         $('#account-users').replaceChildren(...users.map((item) => {
           const row = element('article', 'account-user');
           const name = element('strong', '', item.username); name.setAttribute('data-user-content', '');
-          const state = element('span', 'field-note', accountState(item));
+          const state = element('span', 'field-note');
+          accountState(state,item);
           const role = document.createElement('select'); role.setAttribute('aria-label', `Role for ${item.username}`);
           role.append(new Option('Reader', 'user', item.role === 'user', item.role === 'user'), new Option('Administrator', 'admin', item.role === 'admin', item.role === 'admin')); role.value = item.role; role.disabled = item.id === user.id;
           role.addEventListener('change', async () => {
@@ -79,7 +83,7 @@ export function accountPanel(session) {
             try {
               const saved = await api(`/api/admin/users/${item.id}`, { method: 'PATCH', body: { safeMode: safeMode.checked } });
               safeMode.defaultChecked = safeMode.checked = saved.safeMode;
-              state.textContent = accountState(saved);
+              accountState(state,saved);
               safeModeStatus.textContent = saved.safeMode ? 'Safe mode enabled.' : 'Safe mode disabled.';
             } catch (failure) {
               safeMode.checked = safeMode.defaultChecked;
@@ -122,7 +126,12 @@ export function accountPanel(session) {
     event.target.disabled = true; error();
     try {
       await api('/api/admin/users', { method: 'POST', body: { username: name.value.trim(), password: password.value, role: newRole.value, ...newPolicy.read() } });
-      name.value = password.value = ''; newPolicy.reset(); error('Account created. The new user can sign in with these credentials.'); await loadUsers();
+      name.value = password.value = '';
+      newRole.value = 'user';
+      newPolicy.reset(); newPolicy.setReader(true);
+      $('#account-create-options').open = false;
+      error('Account created. The new user can sign in with these credentials.');
+      await loadUsersAfter();
     } catch (failure) { error(failure.message); }
     finally { event.target.disabled = false; }
   });
@@ -131,9 +140,9 @@ export function accountPanel(session) {
   $('#account-change-password').addEventListener('click', async (event) => {
     const old = $('#account-old-password'), next = $('#account-new-own-password');
     if (!old.reportValidity() || !next.reportValidity()) return;
-    event.target.disabled = true; error();
-    try { await api('/api/account/password', { method: 'POST', body: { currentPassword: old.value, newPassword: next.value } }); old.value = next.value = ''; error('Password changed. Other sessions have been signed out.'); }
-    catch (failure) { error(failure.message); }
+    event.target.disabled = true; message('#account-message');
+    try { await api('/api/account/password', { method: 'POST', body: { currentPassword: old.value, newPassword: next.value } }); old.value = next.value = ''; message('#account-message', 'Password changed. Other sessions have been signed out.'); }
+    catch (failure) { message('#account-message', failure.message); }
     finally { event.target.disabled = false; }
   });
   $('#account-reset-form').addEventListener('submit', async (event) => {
@@ -175,7 +184,7 @@ export function accountPanel(session) {
   $('#sign-out-form').addEventListener('submit', (event) => {
     event.preventDefault(); void change((options) => signOut({ ...options, all: event.submitter === $('#sign-out-all') }));
   });
-  function route() { if (location.hash === '#settings/account') void loadUsers(); }
+  function route() { if (location.hash === '#settings/users') void loadUsers(); }
   window.addEventListener('hashchange', route);
-  $('[data-settings-tab="account"]').addEventListener('click', () => void loadUsers()); route();
+  usersTab.addEventListener('click', () => void loadUsers()); route();
 }

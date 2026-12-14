@@ -154,6 +154,13 @@ test('repair retains meaningful fragments or a clear correction and removes resi
   const clean = value=>worker.cleanPage(source,{revision:'v1',page:1,text:value});
   services.ai.cleanOCR = async ({text})=>text.replace('fagmention','fgmention');
   assert.equal((await clean(text)).text,head);
+  const tail='inmerso en alguna de las alternativas.';
+  assert.equal((await clean(text+' '+tail)).text,head+' '+tail);
+  assert.equal((await clean(text+'\n'+tail)).text,head+' '+tail);
+  assert.equal((await clean(text+'\n\n'+tail)).text,head+' '+tail);
+  assert.equal((await clean(text+'\n\nOtra oración.')).text,head+'\n\nOtra oración.');
+  const note=head+'\n\ncomo dice el autor en la página41 '+tail;
+  assert.equal((await clean(note)).text,note);
   const meaningful=head+'\n\nDosis facit venenum.\n\nVéase María de la Cruz41';
   assert.equal((await clean(meaningful)).text,meaningful);
   const corrected=head+' en el primer caso.';

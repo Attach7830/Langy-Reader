@@ -14,14 +14,19 @@ test('cover caching reuses images, refreshes revisions, bounds storage, and isol
   const book = { id: 'book', updatedAt: 1 };
   const first = await cache.source(book); assert.ok(first.startsWith('data:image/png;base64,')); assert.equal(requests, 1);
   assert.equal(await cache.source(book), first); assert.equal(requests, 1);
-  owner = 'two'; await cache.source(book); assert.equal(requests, 2);
-  await cache.source({ ...book, updatedAt: 2 }); assert.equal(requests, 3); assert.equal(stored.get('langy-covers-two').size, 1, 'superseded covers are removed');
+  await cache.source(book,true);
+  assert.equal(requests,2);
+  assert.equal(await cache.source(book),first);
+  assert.equal(requests,2,'switching between original and generated artwork keeps both variants cached');
+  owner = 'two'; await cache.source(book); assert.equal(requests, 3);
+  await cache.source({ ...book, updatedAt: 2 }); assert.equal(requests, 4); assert.equal(stored.get('langy-covers-two').size, 1, 'superseded covers are removed');
   await cache.source({ id: 'second' }); await cache.source({ id: 'third' }); assert.equal(stored.get('langy-covers-two').size, 2);
-  enabled = false; assert.ok((await cache.source(book)).startsWith('/api/books/book/cover?')); assert.equal(requests, 5);
+  enabled = false; assert.ok((await cache.source(book)).startsWith('/api/books/book/cover?')); assert.equal(requests, 6);
   await cache.clear(); assert.equal(stored.size, 0);
 });
 
 test('disabled or unavailable cover storage falls back to normal image loading', async () => {
   const cache = createCoverCache({ owner: () => '', storage: () => undefined });
   assert.equal(await cache.source({ id: 'book', addedAt: 10 }), '/api/books/book/cover?revision=10');
+  assert.equal(await cache.source({ id:'book', addedAt:10 },true), '/api/books/book/cover?revision=10&display=1');
 });

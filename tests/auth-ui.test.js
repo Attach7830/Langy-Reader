@@ -63,6 +63,21 @@ test('Switch user offers download removal as an unchecked choice on every openin
   document.querySelector('[data-switch-user]').click(); assert.equal(document.querySelector('#sign-out-remove-downloads').checked, false);
 });
 
+test('Users stays hidden and never requests account data for a non-administrator, including direct links',async t => {
+  await fixture(t);
+  const requests = [];
+  globalThis.fetch = async path => { requests.push(path); return Response.json({users:[]}); };
+  location.hash='#settings/users';
+  accountPanel({user:{id:'reader', username:'member', role:'user'}});
+  const tab = document.querySelector('[data-settings-tab="users"]');
+  assert.equal(tab.hidden,true);
+  tab.click();
+  await delay(0);
+  assert.deepEqual(requests,[]);
+  assert.ok(document.querySelector('#account-panel #account-password-fields'));
+  assert.equal(document.querySelector('#account-panel #account-users'),null);
+});
+
 test('Safe mode saves independently of other account limits and reloads from the server', async (t) => {
   await fixture(t);
   const admin = { id: 'admin', username: 'administrator', role: 'admin' };
@@ -80,10 +95,14 @@ test('Safe mode saves independently of other account limits and reloads from the
   };
 
   accountPanel({ user: admin });
-  const accountTab = document.querySelector('[data-settings-tab="account"]');
+  const usersTab = document.querySelector('[data-settings-tab="users"]');
+  assert.equal(usersTab.hidden,false);
+  document.querySelector('[data-settings-tab="account"]').click();
+  await delay(0);
+  assert.equal(document.querySelector('#account-users').children.length,0);
   const row = () => document.querySelector('#account-users').lastElementChild;
   const checkbox = () => row().querySelector('[data-account-policy="safeMode"]');
-  accountTab.click();
+  usersTab.click();
   await delay(0);
   assert.equal(checkbox().checked, false);
   const rememberDays = row().querySelector('[data-account-policy="rememberDays"]');
@@ -96,7 +115,7 @@ test('Safe mode saves independently of other account limits and reloads from the
   document.querySelector('#settings-form').reset();
   assert.equal(checkbox().checked, true);
 
-  accountTab.click();
+  usersTab.click();
   await delay(0);
   assert.equal(checkbox().checked, true);
   rejectSave = true;
@@ -111,7 +130,7 @@ test('Safe mode saves independently of other account limits and reloads from the
   await delay(0);
   assert.equal(checkbox().checked, false);
   assert.match(row().textContent, /Safe mode disabled\./u);
-  accountTab.click();
+  usersTab.click();
   await delay(0);
   assert.equal(checkbox().checked, false);
   assert.deepEqual(patches, [{ safeMode: true }, { safeMode: false }, { safeMode: false }]);

@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { DatabaseSync } from 'node:sqlite';
 import { createServer } from 'node:http';
 import { openLibrary } from '../server/books.js';
 import { sampleBook } from '../server/sample.js';
@@ -52,7 +53,7 @@ async function fixture(t, respond) {
       translationSections:() => sections, scheduleAudiobook:(book, options) => scheduled.push({book, options}) } };
   const connection = { enabled:true, members:true, model:'translategemma:4b', baseUrl:'http://127.0.0.1:' + server.address().port };
   const app = openTranslations(dir, services);
-  return { app, book, library, visitor, connection, sections, scheduled, scheduler, restart:() => openTranslations(dir, services) };
+  return { dir, app, book, library, visitor, connection, sections, scheduled, scheduler, restart:() => openTranslations(dir, services) };
 }
 
 test('translation keeps sentences together and never splits a surrogate pair', () => {
@@ -195,4 +196,20 @@ test('a PDF paragraph with a different sentence count does not shift later trans
   const copy = {text:'One and two. Three. Four.', speechBlocks:[{from:0},{from:13}]};
   const matches = alignedTranslations(page, sentences(page,'es'), copy, 'en');
   assert.deepEqual([...matches],[[page.text.indexOf('Tres'),'Three.'],[page.text.indexOf('Cuatro'),'Four.']]);
+});
+
+test('sentence translations skip numeric headings and suppress their previously saved replies', async t => {
+  const calls = [];
+  const {dir,app,book,connection,sections} = await fixture(t, text => { calls.push(text); return 'Primeiro.'; });
+  sections.splice(0,2,'1\n\nPrimero.');
+  app.save(connection);
+  const job = app.queueSentences(book,'pt','');
+  await until(()=>app.status(book).sentences?.state==='ready');
+  assert.deepEqual(calls,['Primero.']);
+  const db = new DatabaseSync(join(dir,'translations.sqlite'));
+  try {
+    db.prepare('INSERT INTO sentence_parts(job,section,digest,start,end,translation) VALUES(?,?,?,?,?,?)')
+      .run(job.id,'epub:0',sections[0],0,1,'Okay, please provide the text to translate.');
+  } finally { db.close(); }
+  assert.deepEqual(app.sentences.read(book,'pt','epub:0').pairs.map(p=>p.translation),['Primeiro.']);
 });

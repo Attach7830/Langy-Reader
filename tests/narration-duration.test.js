@@ -8,7 +8,7 @@ import { narration } from '../src/narration.js';
 async function until(check) { for (let n = 0; n < 100; n++) { if (check()) return; await delay(10); } throw new Error('Narration UI timed out'); }
 
 async function fixture(t, { words = [], timings = [], visible = () => true, roundSeek = (time) => time, initialKey = 'epub:0',
-  rendered = true, delayMetadata = false, source = { id: 'book', title: 'Test audiobook' }, showAudioTiming } = {}) {
+  rendered = true, delayMetadata = false, source = { id: 'book', title: 'Test audiobook' }, showAudioTiming, onSpokenWord } = {}) {
   const dom = new JSDOM(await readFile(new URL('../index.html', import.meta.url), 'utf8'), { url: 'https://langy.test', runScripts: 'outside-only' });
   const values = { window: dom.window, document: dom.window.document, Option: dom.window.Option, CustomEvent: dom.window.CustomEvent, navigator: dom.window.navigator,
     requestAnimationFrame: () => 0, cancelAnimationFrame() {} };
@@ -44,7 +44,7 @@ async function fixture(t, { words = [], timings = [], visible = () => true, roun
     player?.stop(); globalThis.fetch = previousFetch; dom.window.close();
     for (const [name, descriptor] of originals) { if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name]; }
   });
-  player = narration({ preferences: () => prefs, renderer: () => rendered ? view : undefined, book: () => source,
+  player = narration({ onSpokenWord, preferences: () => prefs, renderer: () => rendered ? view : undefined, book: () => source,
     editableTiming: (book) => ['pdf', 'epub'].includes(book.format) && book.canEdit !== false, showAudioTiming,
     async navigate(target) { navigations.push(target); key = target.key; return true; },
     changePreferences(values) { Object.assign(prefs, values); player.apply(); } });
@@ -272,4 +272,25 @@ test('audio seek shortcuts share the toolbar seek path while hidden and scrollin
   f.prefs.audioRate = 2; f.player.apply(); wheel(-100); assert.equal(f.prefs.audioRate, 2);
   f.prefs.audioRate = .5; f.player.apply(); wheel(100); assert.equal(f.prefs.audioRate, .5);
   f.player.skipBy(-99999); assert.equal(f.audio.currentTime, 0); f.player.skipBy(99999); assert.equal(f.audio.currentTime, 3600);
+});
+
+test('sentence cues follow audio timestamps, speed, seeks and chapter changes with word coloring off', async (t) => {
+  const cues = [];
+  const f = await fixture(t, { onSpokenWord: cue => cues.push(cue), timings: [
+    {from:0,to:4,start:0,end:1},{from:6,to:11,start:2,end:3,estimated:true}
+  ] });
+  f.tick(.8);
+  assert.deepEqual(cues.at(-1),{key:'epub:0',from:0,approximate:false});
+  f.tick(1.9);
+  assert.equal(cues.at(-1).from,0);
+  f.speed(1.5);
+  f.tick(2.2);
+  assert.deepEqual(cues.at(-1),{key:'epub:0',from:6,approximate:true});
+  await f.player.resumeAt(.1);
+  assert.equal(cues.at(-1).from,0);
+  await f.player.resumeAt(1802.3);
+  await until(()=>cues.at(-1)?.key==='epub:1');
+  assert.equal(cues.at(-1).from,6);
+  f.player.stop();
+  assert.equal(cues.at(-1),null);
 });

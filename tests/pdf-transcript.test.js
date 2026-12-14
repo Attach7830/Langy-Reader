@@ -120,6 +120,9 @@ test('PDF review drives vocabulary and generated audio on the original pages, wi
   assert.throws(() => learning.savePdfReview(book, { revision: initial.revision, excluded: [], edits: [] }), { status: 409 });
 
   learning.queueBook(book);
+  assert.throws(() => learning.savePdfReview(book, { revision, excluded: [], edits: [] }),
+    { status: 409, publicCode: 'BOOK_AUDIO_BUSY' });
+  assert.equal(learning.pdfReview(book, 2).revision, revision);
   const recording = await waitFor(() => {
     const audio = learning.narration(book).audio;
     assert.notEqual(audio.state, 'error', audio.error);

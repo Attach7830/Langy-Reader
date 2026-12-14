@@ -39,6 +39,34 @@ async function fixture(t,{demo=false,ollamaURL='http://127.0.0.1:1',languageURL=
   throw new Error('Reader startup timed out: ' + output);
 }
 
+test('cover uploads validate the image, preserve the book and replace just the displayed artwork', async t => {
+  const { base } = await fixture(t), data = new FormData(), epub = await sampleBook();
+  data.set('language','es');
+  data.set('coverStyle','forest');
+  data.set('file',new Blob([epub],{type:'application/epub+zip'}),'cover.epub');
+  const create = await fetch(base+'/api/books',{method:'POST',body:data});
+  assert.equal(create.status,201);
+  const book = await create.json(), endpoint = base+'/api/books/'+book.id;
+  const display = async () => Buffer.from(await (await fetch(endpoint+'/cover?display=1')).arrayBuffer());
+  assert.equal((await display()).readUInt32BE(16),760);
+  const upload = bytes => {
+    const body = new FormData();
+    body.set('file',new Blob([bytes],{type:'image/png'}),'candidate.png');
+    return fetch(endpoint+'/cover',{method:'POST',body});
+  };
+  const response = await upload(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZsAAAAASUVORK5CYII=','base64'));
+  assert.equal(response.status,200);
+  const updated = await response.json();
+  assert.equal(updated.coverStyle,'auto');
+  assert.equal(updated.thumbnailType,'image/png');
+  const saved = await display();
+  assert.equal(saved.readUInt32BE(16),1);
+  assert.equal((await upload('<svg/>')).status,422);
+  assert.equal((await upload(Buffer.alloc(4 * 1024 ** 2 + 1))).status,413);
+  assert.deepEqual(await display(),saved);
+  assert.deepEqual(Buffer.from(await (await fetch(endpoint+'/file')).arrayBuffer()),epub);
+});
+
 test('the actual book form uploads one EPUB/PDF with its language field, while invalid multipart requests get accurate errors', async (t) => {
   const { base, folder } = await fixture(t);
   const dom = new JSDOM(await readFile(join(root, 'index.html'), 'utf8')); t.after(() => dom.window.close());

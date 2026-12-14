@@ -145,7 +145,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const editableTiming = (book) => !safeMode && !snapshot.demo && ['pdf', 'epub'].includes(book?.format) && book.canEdit !== false;
   const editablePdf = (book) => book?.format === 'pdf' && editableTiming(book);
   const pdfPicker = $('#pdf-picker'), pdfSearch = $('#pdf-picker-search');
-  const pdfTools = $('#library-pdf-tools');
+  const pdfTools = $('#library-pdf-tools'), mobilePdfTools = $('#mobile-pdf-tools');
   function listPdfs() {
     const candidates = snapshot.books.filter(editablePdf);
     const query = pdfSearch.value.trim().toLocaleLowerCase();
@@ -169,8 +169,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     }));
   }
   pdfSearch.addEventListener('input', listPdfs);
-  pdfTools.addEventListener('click', () => {
-    if (pdfTools.hidden) return;
+  for (const control of [pdfTools, mobilePdfTools]) control.addEventListener('click', () => {
+    if (control.hidden) return;
     pdfSearch.value = '';
     listPdfs();
     pdfPicker.showModal();
@@ -337,6 +337,11 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     // Keep one set of per-book actions for the shared mobile and desktop menu.
     const detail = element('div', 'book-learning');
     detail.hidden = true;
+    // Defer the icons until the menu opens, even for a large library.
+    function addAction(button, symbol) {
+      button.dataset.menuIcon = symbol;
+      detail.append(button);
+    }
     const readingDetails = element('div', 'book-reading-details'); readingDetails.hidden = preferences().quietLibrary !== false;
     const wordCount = element('span', 'book-meta book-word-count', wordCountLabel(analysis));
     wordCount.title = analysis?.counting?.error || '';
@@ -354,20 +359,21 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       tools.type = 'button';
       tools.setAttribute('aria-label', `Analysis and audio for ${book.title}`);
       tools.addEventListener('click', () => void showLearning(book));
-      detail.append(tools);
+      addAction(tools, 'headphones');
     }
     const epubDownload = element('a', 'button quiet small');
     setEpubDownload(epubDownload, book, snapshot.offline);
     if (!epubDownload.hidden) detail.append(epubDownload);
     if (!safeMode && androidApp()) {
       const download = element('button', 'button quiet small', 'Save offline'); download.type = 'button';
-      download.addEventListener('click', () => void offline.open(book)); detail.append(download);
+      download.addEventListener('click', () => void offline.open(book));
+      addAction(download, 'hard-drive-download');
     }
     if (editablePdf(book)) {
       const tools = element('button', 'button secondary small book-pdf-tools', 'PDF tools');
       tools.type = 'button';
       tools.addEventListener('click', () => ocr.show(book));
-      detail.append(tools);
+      addAction(tools, 'file-scan');
     }
     const readToggle = element('button', 'button quiet small book-read-toggle', book.readAt ? 'Mark as unread' : 'Mark as read');
     readToggle.type = 'button';
@@ -386,7 +392,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       } catch (error) { message('#library-error', error.message); }
       finally { pendingReadStatus.delete(book.id); render(); }
     });
-    detail.append(readToggle);
+    addAction(readToggle, book.readAt ? 'book' : 'book-check');
     const aside = element('button', 'button quiet small', book.setAsideAt ? 'Return to shelf' : 'Set aside'); aside.type = 'button'; aside.disabled = pendingAside.has(book.id);
     aside.addEventListener('click', async () => {
       if (pendingAside.has(book.id) || pendingStars.has(book.id)) return; pendingAside.add(book.id); aside.disabled = true;
@@ -395,10 +401,11 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
         Object.assign(book, result); toast(result.setAsideAt ? 'Book set aside. You can find it with the Set aside filter.' : 'Book returned to shelf');
       } catch (error) { message('#library-error', error.message); }
       finally { pendingAside.delete(book.id); render(); }
-    }); detail.append(aside);
+    });
+    addAction(aside, book.setAsideAt ? 'archive-restore' : 'archive');
     card.append(detail);
     const edit = book.canEdit !== false && (!snapshot.demo || book.id !== 'sample') ? editButton(`Edit ${book.title}`, () => showBook(book), 'book-edit') : null;
-    if (edit) detail.append(edit);
+    if (edit) addAction(edit, 'pencil');
     const mobileActions = element('button', 'icon-button book-mobile-menu', '•••'); mobileActions.type = 'button'; mobileActions.setAttribute('aria-haspopup', 'dialog'); mobileActions.setAttribute('aria-label', `Book options for ${book.title}`);
     mobileActions.addEventListener('click', () => {
       const dialog = $('#book-actions-dialog'), content = $('#book-actions-body'); $('#book-actions-title').textContent = book.title;
@@ -406,14 +413,17 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       if (!epubDownload.hidden) {
         const download = epubDownload.cloneNode(true);
         download.className = 'button secondary';
+        download.prepend(icon('download'));
         download.addEventListener('click', () => dialog.close());
         content.append(download);
       }
       for (const source of detail.querySelectorAll('button')) {
         const button = element('button', 'button secondary', source === edit ? 'Edit book details' : source.textContent); button.type = 'button'; button.disabled = source.disabled;
+        button.prepend(icon(source.dataset.menuIcon));
         button.addEventListener('click', () => { dialog.close(); source.click(); });
         content.append(button);
       }
+      drawIcons(content);
       dialog.showModal();
     });
     controls.append(mobileActions, star);
@@ -421,7 +431,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   }
 
   function render() {
-    pdfTools.hidden = Boolean(safeMode || snapshot.demo || snapshot.offline);
+    mobilePdfTools.hidden = pdfTools.hidden = Boolean(safeMode || snapshot.demo || snapshot.offline);
     if (pdfPicker.open && pdfTools.hidden) pdfPicker.close();
     const libraryBooks = snapshot.books.filter((book) => preferences().showSharedBooks !== false || !book.sharedWithMe);
     const seriesNames = new Map();

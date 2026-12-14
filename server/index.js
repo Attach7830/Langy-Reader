@@ -17,6 +17,7 @@ import { fontDownloads } from './font-downloads.js';
 import { openBookImports } from './book-imports.js';
 import { openKavita } from './kavita.js';
 import { conversionLimit } from '../shared/import-formats.js';
+import { coverLimit } from './cover-images.js';
 import { openCoverSearch } from './cover-search.js';
 import { openFonts, fontUploadLimit } from './fonts.js';
 import { openAIProfiles } from './ai-profiles.js';
@@ -267,7 +268,7 @@ app.use('/api/books/:id', (req, _res, next) => {
   if (book.owner && /^\/audiobookshelf(?:\/|$)/u.test(req.path) && req.path !== '/audiobookshelf')
     throw new RequestError(403, 'Member audiobooks stay in Langy.');
   const modifiesBook = !['GET', 'HEAD'].includes(req.method) && (req.path === '/' && ['PATCH','DELETE'].includes(req.method)
-    || /^\/(?:learning|reading-estimate|narration|recordings|ivoox|audio|ocr|audiobookshelf)(?:\/|$)/u.test(req.path));
+    || /^\/(?:cover|learning|reading-estimate|narration|recordings|ivoox|audio|ocr|audiobookshelf)(?:\/|$)/u.test(req.path));
   if (modifiesBook && book.canEdit === false) throw new RequestError(403, 'Only the book owner can change this shared book.');
   next();
 });
@@ -769,7 +770,10 @@ app.post('/api/books', ...demoUploads, (req, _res, next) => {
   afterImport(imported, { ...narrationOptions, sentenceTarget: req.body.sentenceTarget }, req.visitor);
   res.status(201).json(imported);
 });
-app.post('/api/books/:id/cover', ...demoUploads, async (req, res) => res.json(await library.importCover(req.params.id, req.body?.url, req.visitor)));
+const uploadCover = multer({ limits: { fileSize: coverLimit, files: 1, fields: 0 } }).single('file');
+app.post('/api/books/:id/cover', ...demoUploads, uploadCover, async (req,res) => {
+  res.json(await library.importCover(req.params.id, req.file?.buffer ?? req.body?.url, req.visitor));
+});
 app.patch('/api/books/:id', async (req, res) => {
   const details = await library.resolveBookDetails(req.params.id, req.body ?? {}, req.visitor);
   const book = library.editBook(req.params.id, details, req.visitor);
@@ -890,9 +894,11 @@ app.get('/api/books/:id/file', (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
   res.type(book.format === 'pdf' ? 'application/pdf' : 'application/epub+zip').sendFile(library.filePath(book), { dotfiles: 'allow' });
 });
-app.get('/api/books/:id/cover', (req, res) => {
+app.get('/api/books/:id/cover', async (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
-  if (!book.thumbnailType) throw new RequestError(404, 'Cover not found.');
+  if (!book.thumbnailType || req.query.display === '1' && book.coverStyle !== 'auto') {
+    return res.type('image/png').send(await library.defaultCover(book));
+  }
   res.type(book.thumbnailType).sendFile(library.coverPath(book), { dotfiles: 'allow' });
 });
 
@@ -950,6 +956,8 @@ app.use((err, _req, res, next) => {
   if (res.headersSent) return next(err);
   if (res.destroyed) return;
   if (err instanceof multer.MulterError) {
+    if (_req.route?.path === '/api/books/:id/cover') return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400)
+      .json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Cover images must be at most 4 MiB.' : 'Choose one cover image.' });
     if (_req.imagePageUpload) return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
       error: err.code === 'LIMIT_FILE_SIZE' ? 'The page image is too large. Try a smaller image.' : 'Upload one page image at a time.',
     });
@@ -974,7 +982,7 @@ app.use((err, _req, res, next) => {
   if (status === 500) console.error(err);
   const error = err instanceof RequestError ? err.message
     : ({ 400: 'Invalid request.', 404: 'File not found.', 413: 'The request is too large.' }[status] ?? 'The server could not complete the request.');
-  res.status(status).json({ error });
+  res.status(status).json({ error, code: err instanceof RequestError ? err.publicCode : undefined });
 });
 
 const port = Number(process.env.PORT) || 8080;

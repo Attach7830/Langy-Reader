@@ -1,6 +1,9 @@
 import {
-  createIcons, ChartNoAxesCombined, ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Coffee, Folder, Info, Languages,
-  LibraryBig, PanelLeftClose, PanelLeftOpen, List, Maximize, Minus, Pencil, Plus, RotateCcw, Search, Settings2, SkipBack, SkipForward, Sparkles, Star, Upload, X, Headphones, Bookmark, Download,
+  createIcons,
+  Archive, ArchiveRestore, ArrowLeft, Book, BookCheck, BookOpen, Bookmark, ChartNoAxesCombined, ChevronLeft, ChevronRight,
+  CircleQuestionMark, Coffee, Download, FileScan, Focus, Folder, FolderPlus, HardDriveDownload, Headphones, History,
+  Info, Languages, LibraryBig, List, LogOut, Maximize, Minus, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RefreshCw,
+  RotateCcw, Search, Settings2, SkipBack, SkipForward, Sparkles, Star, Upload, UserRound, UsersRound, X,
 } from 'lucide';
 import { accountHeaders } from './auth.js';
 import { offlineRequest } from './offline.js';
@@ -24,9 +27,15 @@ export function icon(name) {
   return node;
 }
 
-export function drawIcons() {
-  createIcons({ icons: { ChartNoAxesCombined, ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Coffee, Folder, Info, Languages,
-    LibraryBig, PanelLeftClose, PanelLeftOpen, List, Maximize, Minus, Pencil, Plus, RotateCcw, Search, Settings2, SkipBack, SkipForward, Sparkles, Star, Upload, X, Headphones, Bookmark, Download } });
+const icons = {
+  Archive, ArchiveRestore, ArrowLeft, Book, BookCheck, BookOpen, Bookmark, ChartNoAxesCombined, ChevronLeft, ChevronRight,
+  CircleQuestionMark, Coffee, Download, FileScan, Focus, Folder, FolderPlus, HardDriveDownload, Headphones, History,
+  Info, Languages, LibraryBig, List, LogOut, Maximize, Minus, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RefreshCw,
+  RotateCcw, Search, Settings2, SkipBack, SkipForward, Sparkles, Star, Upload, UserRound, UsersRound, X,
+};
+
+export function drawIcons(root = document) {
+  createIcons({ icons, root });
 }
 
 export async function api(path, options = {}) {

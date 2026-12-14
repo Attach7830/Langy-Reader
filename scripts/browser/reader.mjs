@@ -116,6 +116,9 @@ try {
     assert.equal(await page.locator('.book-reading-details').first().isVisible(), false);
     assert.equal(await page.locator('#library-filters').isVisible(), false);
     assert.equal(await page.locator('#library-pdf-tools').isVisible(), false);
+    assert.equal(await page.locator('.library-view-options [aria-controls="pdf-picker"]').count(), 0);
+    assert.deepEqual(await page.locator('.book-card').first().locator('.book-card-controls button')
+      .evaluateAll(buttons => buttons.map(button => getComputedStyle(button).opacity)), ['0.5','0.5']);
     assert.equal(await page.locator('.book-edit').first().isVisible(), false);
     await page.locator('.book-mobile-menu').first().click();
     await page.locator('#book-actions-dialog').waitFor({ state: 'visible' });
@@ -246,6 +249,67 @@ try {
       assert.deepEqual(await page.locator('#books .book-card').evaluateAll(cards => cards.map(card => card.dataset.book)), ids);
     } finally { for (const id of ids) await context.request.delete(base + '/api/books/' + id); await page.reload(); await page.locator(`[data-book="${book.id}"]`).waitFor(); }
   });
+  await check('saved PNGs fit mobile covers and bulk cover edits follow selection order, skipping and saving once', async () => {
+    const ids = [], titles = ['The Peach Colony — demo','La basura y el pensamiento'];
+    const file = { name:'book.epub', mimeType:'application/epub+zip', buffer:await zip.generateAsync({type:'nodebuffer'}) };
+    const image = { name:'cover.png', mimeType:'image/png', buffer:await zip.file('OEBPS/cover.png').async('nodebuffer') };
+    const title = page.locator('#bulk-cover-title'), link = page.locator('#bulk-cover-url');
+    const requests = [];
+    let endpoint;
+    try {
+      for (const [i,name] of titles.entries()) {
+        const response = await context.request.post(base+'/api/books',{multipart:{title:name, language:'es', coverStyle:i ? 'parchment':'terracotta', file}});
+        assert.equal(response.status(),201); ids.push((await response.json()).id);
+      }
+      await page.reload();
+      await page.waitForFunction(ids => ids.every(id => document.querySelector('[data-book="'+id+'"] .generated-cover img')?.naturalWidth === 760), ids);
+      await page.screenshot({path:output+'/default-covers.png'});
+      await page.locator('.library-view-options summary').click();
+      await page.locator('#select-books').click();
+      for (const id of ids) await page.locator('[data-book="'+id+'"] .book-check').check();
+      await page.locator('#bulk-actions').click();
+      await page.locator('#bulk-action').selectOption('covers');
+      await page.locator('#bulk-apply').click();
+      await title.waitFor();
+      assert.equal(await title.textContent(),titles[0]);
+      await page.screenshot({path:output+'/fill-covers.png'});
+      assert.ok(await page.locator('#bulk-cover-dialog').evaluate(el => el.scrollWidth <= el.clientWidth));
+      await link.fill('https://images.example.org/skipped.png');
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await title.textContent(),titles[1]);
+      assert.equal(await link.inputValue(),'');
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await title.textContent(),titles[0]);
+      await page.locator('#bulk-cover-file').setInputFiles(image);
+      await page.keyboard.press('Enter');
+      await title.filter({hasText:titles[1]}).waitFor();
+      assert.equal(await page.locator('#bulk-cover-count').textContent(),'1');
+      assert.equal(await page.locator('#bulk-cover-file').inputValue(),'');
+      endpoint = base+'/api/books/'+ids[1]+'/cover';
+      await page.route(endpoint,async route => {
+        if (route.request().method() !== 'POST') return route.continue();
+        requests.push(route.request().postDataJSON().url);
+        if (requests.length === 1) return route.fulfill({status:422,json:{error:'Invalid cover image'}});
+        return route.fulfill({response:await context.request.post(endpoint,{multipart:{file:image}})});
+      });
+      await link.fill('https://images.example.org/failed.png');
+      await page.keyboard.press('Enter');
+      await page.locator('#bulk-cover-error').waitFor();
+      assert.equal(await title.textContent(),titles[1]);
+      assert.equal(await page.locator('#bulk-cover-count').textContent(),'1');
+      await link.fill('https://images.example.org/cover.png');
+      await page.keyboard.press('Enter');
+      await page.locator('#bulk-cover-dialog').waitFor({state:'hidden'});
+      await page.locator('#bulk-toolbar').waitFor({state:'hidden'});
+      assert.deepEqual(requests,['https://images.example.org/failed.png','https://images.example.org/cover.png']);
+      await page.waitForFunction(ids => ids.every(id => document.querySelector('[data-book="'+id+'"] .book-cover img')?.naturalWidth === 1),ids);
+    } finally {
+      if (endpoint) await page.unroute(endpoint);
+      for (const id of ids) await context.request.delete(base+'/api/books/'+id);
+      await page.reload();
+      await page.locator('[data-book="'+book.id+'"]').waitFor();
+    }
+  });
   await check('PDF tools keeps wrapped titles and authors inside their own selectable rows', async () => {
     const size = page.viewportSize();
     const library = await (await context.request.get(base + '/api/library')).json();
@@ -357,8 +421,8 @@ try {
       await page.locator('#ocr-tab-scan').click();
       assert.equal(await page.locator('#ocr-reuse-note').isVisible(), true);
       await page.getByRole('button', { name: 'Close OCR', exact: true }).click();
-      await page.locator('.library-view-options > summary').click();
-      await page.locator('#library-pdf-tools').click();
+      await page.locator('.mobile-library-menu > summary').click();
+      await page.locator('#mobile-pdf-tools').click();
       await page.locator('#pdf-picker [data-close]').click();
       await page.locator(`[data-book="${pdf.id}"] .book-mobile-menu`).click(); await page.locator('#book-actions-body button').filter({ hasText: /^PDF tools$/ }).click();
       await page.locator('#ocr-submit').click(); await page.locator('#ocr-dialog').waitFor({ state: 'hidden' });
@@ -1081,6 +1145,41 @@ try {
   });
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 900 }, extraHTTPHeaders: adminHeaders, serviceWorkers: 'block' }), desktopPage = await desktop.newPage();
   desktopPage.on('pageerror', (error) => errors.push(error.message));
+  await check('compact sidebar fits Spanish labels, counts and edit buttons, wrapping long folder names', async () => {
+    const railPage = await desktop.newPage();
+    try {
+      const library = await (await desktop.request.get(base+'/api/library')).json();
+      const categories = ['English','Mandarin','Portuguese','Spanish','Una categoría con un nombre muy largo','A'.repeat(55)]
+        .map((name,i) => ({id:'category-'+i,name}));
+      await railPage.route('**/api/library',route => route.fulfill({json:{...library,categories}}));
+      await railPage.goto(base+'/#library');
+      await railPage.locator('#categories .category-row').last().waitFor();
+      await railPage.evaluate(async () => {
+        await document.fonts.ready;
+        document.querySelector('#all-books span').textContent='Todos los libros';
+        document.querySelector('#all-count').textContent='145';
+        document.querySelectorAll('#categories .count').forEach(count => { count.textContent = '30'; });
+        document.querySelectorAll('#categories .rail-item')[1].setAttribute('aria-current','true');
+      });
+      for (const width of [1280,800,670]) {
+        await railPage.setViewportSize({width,height:900});
+        const labels = await railPage.locator('#all-books, #categories .category-row .rail-item').evaluateAll(rows => rows.map(row => {
+          const label=row.querySelector('span'), count=row.querySelector('.count');
+          return {
+            text:label.textContent, size:getComputedStyle(label).fontSize,
+            fits:label.scrollWidth <= label.clientWidth+1 && label.getBoundingClientRect().right <= count.getBoundingClientRect().left &&
+              row.scrollWidth <= row.clientWidth+1 && row.parentElement.scrollWidth <= row.parentElement.clientWidth+1,
+            lines:Math.round(label.getBoundingClientRect().height / parseFloat(getComputedStyle(label).lineHeight)),
+          };
+        }));
+        assert.equal(labels.length,7);
+        assert.ok(labels.every(label => label.fits && label.size==='13px'),JSON.stringify(labels));
+        assert.ok(labels.slice(0,5).every(label => label.lines===1),JSON.stringify(labels));
+        assert.ok(labels.slice(5).every(label => label.lines>1),JSON.stringify(labels));
+        if (width===1280) await railPage.locator('#library-rail').screenshot({path:output+'/library-labels.png'});
+      }
+    } finally { await railPage.close(); }
+  });
   await check('desktop library and project pages retain their full layout', async () => {
     await desktopPage.goto(base + '/#library'); await desktopPage.locator('#books a').first().waitFor();
     assert.equal(await desktopPage.locator('.library-rail').isVisible(), true); assert.equal(await desktopPage.locator('#mobile-navigation').isVisible(), false);
@@ -1358,8 +1457,17 @@ try {
     if (await desktopPage.locator('#downloads-dialog').isVisible()) await desktopPage.locator('#downloads-dialog [data-close]').click();
     await desktopPage.goto(base + '/#settings/account'); await desktopPage.locator('#account-panel').waitFor({ state: 'visible' });
     assert.equal(await desktopPage.locator('#account-name').textContent(), 'reader');
+    assert.equal(await desktopPage.locator('#account-admin').isVisible(),false);
+    await desktopPage.locator('[data-settings-tab="users"]').click();
+    await desktopPage.locator('#account-users strong').filter({hasText:/^reader$/}).waitFor();
+    assert.equal(new URL(desktopPage.url()).hash,'#settings/users');
+    assert.equal(await desktopPage.locator('#account-panel').isVisible(),false);
+    assert.equal(await desktopPage.locator('.settings-actions').isVisible(),false);
+    await desktopPage.locator('#account-create-options summary').click();
     await desktopPage.locator('#account-new-name').fill('member'); await desktopPage.locator('#account-new-password').fill(memberPassword);
     await desktopPage.locator('#account-create').click(); await desktopPage.locator('#account-users strong').filter({ hasText: /^member$/ }).waitFor();
+    await desktopPage.reload();
+    await desktopPage.locator('#account-users strong').filter({hasText:/^member$/}).waitFor();
     await desktopPage.screenshot({ path: output + '/administrator-accounts.png' });
     memberContext = await browser.newContext({ viewport: { width: 393, height: 851 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     memberPage = await memberContext.newPage(); memberPage.on('pageerror', (error) => errors.push(error.message));
@@ -1372,7 +1480,12 @@ try {
     assert.equal((await memberContext.request.get(base + '/api/books/' + book.id + '/file')).status(), 404);
   });
   await check('Remember me persists a secure session across browser reopening without saving the password locally', async () => {
-    await memberPage.goto(base + '/#settings/account'); await memberPage.locator('#account-panel').waitFor({ state: 'visible' });
+    await memberPage.goto(base + '/#settings/users');
+    await memberPage.locator('[data-settings-panel="reading"]').waitFor();
+    assert.equal(await memberPage.locator('[data-settings-tab="users"]').isVisible(),false);
+    assert.equal(await memberPage.locator('#account-admin').isVisible(),false);
+    await memberPage.locator('[data-settings-tab="account"]').click();
+    await memberPage.locator('#account-panel').waitFor({ state: 'visible' });
     await memberPage.locator('#account-panel [data-switch-user]').click(); await memberPage.locator('#sign-out-dialog').waitFor({ state: 'visible' }); assert.equal(await memberPage.locator('#sign-out-remove-downloads').isChecked(), false); await memberPage.locator('#sign-out-confirm').click();
     await memberPage.locator('#login-form').waitFor({ state: 'visible' }); await memberPage.locator('#login-form [name=rememberMe]').check();
     await memberPage.locator('#login-form [name=username]').fill('member'); await memberPage.locator('#login-form [name=password]').fill(memberPassword);

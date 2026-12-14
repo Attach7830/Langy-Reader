@@ -9,10 +9,11 @@ import { archiveTitleActions } from './archive-title-controls.js';
 import { processDrag } from './process-drag.js';
 
 const active = (job) => ['queued', 'running', 'waiting', 'downloading'].includes(job.state);
+const audioJobs = new Set(['narration', 'audio-section', 'recording', 'repair']);
 export function processQueue({ now = Date.now, changePreferences = saveSettings } = {}) {
   const dialog = $('#downloads-dialog'), list = $('#process-list'), empty = $('#process-empty'), button = $('#open-process-queue');
   let disposed = false, account, libraryRevision, jobs = [], local = processTasks.snapshot(), timer, pending, redraw, expiry, signature = '', dismissed = new Set(), history = processHistory({ now });
-  let moving = false;
+  let moving = false, audioBook, audioStatusReady = false;
   const drag = processDrag(list, dialog, { move: moveTask, refresh: render });
   const version = (job) => JSON.stringify([job.id, job.state, job.created || 0, job.detail, job.phase]);
   function render() {
@@ -21,28 +22,31 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
     // Polling must not replace a number while the reader is editing it.
     if (document.activeElement !== $('#process-dismiss-minutes')) $('#process-dismiss-minutes').value = minutes;
     history.update([...jobs, ...local.tasks]);
-    const entries = history.visible(minutes).filter((job) => !dismissed.has(version(job)));
+    const all = history.visible(minutes).filter((job) => !dismissed.has(version(job)));
     clearTimeout(expiry); const remaining = history.expiresIn(minutes);
     if (remaining != null) { expiry = setTimeout(render, remaining); expiry?.unref?.(); }
-    const count = entries.filter(active).length + local.downloads.filter(active).length;
-    const failed = entries.some((job) => job.state === 'failed' || job.retryAnalysis) || local.downloads.some((job) => job.state === 'failed');
+    const count = all.filter(active).length + local.downloads.filter(active).length;
+    const failed = all.some((job) => job.state === 'failed' || job.retryAnalysis) || local.downloads.some((job) => job.state === 'failed');
     for (const selector of ['#process-queue-count', '#mobile-process-count']) {
       const badge = $(selector); if (badge) { badge.textContent = String(count || (failed ? '!' : '')); badge.hidden = !count && !failed; }
     }
     button.dataset.active = String(count > 0); button.dataset.failed = String(failed);
-    $('#clear-finished-processes').hidden = !entries.some((job) => !active(job)) && !local.downloads.some((job) => !active(job));
-    const next = JSON.stringify(entries);
+    // A blocked PDF save opens a second dialog above the live draft. Only
+    // offer jobs that can block this book, leaving global badges untouched.
+    const entries = audioBook ? all.filter(job => job.bookId === audioBook && audioJobs.has(job.kind) && active(job)) : all;
+    $('#clear-finished-processes').hidden = Boolean(audioBook) || !entries.some((job) => !active(job)) && !local.downloads.some((job) => !active(job));
+    const next = JSON.stringify([audioBook, entries]);
     if (next !== signature) {
       signature = next; entries.sort((a, b) => Number(!active(a)) - Number(!active(b))
         || (a.queuePosition ?? Infinity) - (b.queuePosition ?? Infinity) || Number(b.state === 'running') - Number(a.state === 'running') || b.created - a.created);
-      const draggable = (job) => active(job) && job.canPrioritize;
+      const draggable = (job) => !audioBook && active(job) && job.canPrioritize;
       const eligible = entries.filter(draggable).length, canDrag = eligible > 1;
       const help = $('#process-reorder-help');
       const guidance = canDrag ? 'Drag a task to change its priority. On touchscreens, drag the grip.'
         : eligible ? 'Reordering needs two eligible tasks'
         : entries.some(job => active(job) && job.queuePosition && !job.decision) ? 'Only administrators can change the order of this queue.'
         : '';
-      help.hidden = !guidance;
+      help.hidden = Boolean(audioBook) || !guidance;
       help.textContent = guidance ? translateUI(guidance) : '';
       list.replaceChildren(...entries.map((job) => {
         const card = element('article', 'download-card process-card'); card.dataset.process = job.id;
@@ -61,14 +65,25 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           const user = element('strong','process-requester',translateUI('Requested by') + ' ' + job.requester);
           user.setAttribute('data-user-content',''); card.append(user);
         }
+        const actions = element('div', 'download-actions');
         if (active(job) && job.cancellable) {
-          const cancel=element('button','icon-button small process-cancel','×');cancel.type='button';cancel.setAttribute('aria-label','Cancel '+job.label);cancel.title='Cancel process';
+          const cancel = audioBook ? element('button', 'button secondary small', 'Cancel process')
+            : element('button', 'icon-button small process-cancel', '×');
+          cancel.type = 'button';
+          cancel.setAttribute('aria-label', translateUI('Cancel') + ' ' + translateUI(job.label));
+          cancel.title = 'Cancel process';
           cancel.addEventListener('click',async () => {
             if (job.kind === 'image-ocr' && !window.confirm(translateUI('Delete the scanned pages and text?'))) return;
             cancel.disabled=true;
-            try { if (job.id.startsWith('request:')) processTasks.cancel(job.id); else await api('/api/processes/'+encodeURIComponent(job.id),{method:'DELETE'}); await refresh(); }
+            try {
+              if (job.id.startsWith('request:')) processTasks.cancel(job.id);
+              else await api('/api/processes/'+encodeURIComponent(job.id),{method:'DELETE'});
+              await pending;
+              await refresh();
+            }
             catch(error){message('#process-error',error.message);cancel.disabled=false;}
-          });card.append(cancel);
+          });
+          (audioBook ? actions : card).append(cancel);
         }
         if (job.title || job.kind === 'archive') {
           const title = element('p', 'process-book-title', job.title || (job.titlePending ? 'Retrieving book title…' : 'Book download'));
@@ -99,7 +114,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           if (progress.detail || progress.unknown) card.append(element('p', 'field-note', progress.detail || progress.unknown));
           if (job.startedAt) { const clock = element('p', 'field-note process-elapsed', processElapsed(job, now())); clock.dataset.started = job.startedAt; card.append(clock); }
         }
-        const actions = element('div', 'download-actions');
+        if (audioBook) { card.append(actions); return card; }
         if (job.approval && active(job)) for (const approve of [true,false]) {
           const choice = element('button','button small ' + (approve ? 'primary' : 'quiet'),approve ? 'Approve' : 'Deny');
           choice.type='button';
@@ -169,8 +184,8 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
         card.append(actions); return card;
       }));
     }
-    empty.hidden = Boolean(entries.length || local.downloads.length);
-    $('#process-downloads').hidden = !androidApp() || !local.downloads.length;
+    empty.hidden = Boolean(entries.length || (audioBook ? !audioStatusReady : local.downloads.length));
+    $('#process-downloads').hidden = Boolean(audioBook) || !androidApp() || !local.downloads.length;
     for (const clock of list.querySelectorAll('.process-elapsed')) clock.textContent = processElapsed({ startedAt: Number(clock.dataset.started) }, now());
   }
   function scheduleRender() { if (redraw) return; redraw = requestAnimationFrame(() => { redraw = null; render(); }); }
@@ -188,6 +203,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
         if (!result.unavailable) for (const job of jobs) if ((['narration', 'recording'].includes(job.kind) && active(job) || job.kind === 'audiobookshelf' && job.phase === 'syncing') && !result.jobs.some((next) => next.id === job.id)) window.dispatchEvent(new CustomEvent('langy-audio-updated', { detail: { book: job.bookId } }));
         if (result.unavailable) jobs = [...result.jobs, ...jobs.filter((job) => !result.jobs.some((next) => next.id === job.id))];
         else jobs = result.jobs;
+        audioStatusReady = !result.unavailable;
         message('#process-error', result.unavailable ? 'Some process statuses are temporarily unavailable.' : '');
         const checked = $('#process-checked-at'); if (checked) { checked.hidden = false; checked.textContent = `${translateUI('Server status checked')} · ${new Date(now()).toLocaleTimeString()}`; }
         render();
@@ -205,8 +221,19 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
     } catch (error) { message('#process-error', error.message); }
     finally { moving = false; render(); }
   }
-  function open() { if (!dialog.open) { dialog.showModal(); dialog.scrollTop = 0; } render(); void refresh(); }
+  function open(event) {
+    audioBook = event.currentTarget.dataset.audioBook;
+    audioStatusReady = false;
+    for (const item of dialog.querySelectorAll('[data-queue-general]')) item.hidden = Boolean(audioBook);
+    $('#process-back').hidden = !audioBook;
+    $('#downloads-title').textContent = audioBook ? 'Audio for this book' : 'Process queue';
+    empty.textContent = audioBook ? 'No active audio jobs for this book. Return to the PDF editor and try saving again.' : 'No processes in the queue.';
+    render();
+    if (!dialog.open) { dialog.showModal(); dialog.scrollTop = 0; }
+    void refresh();
+  }
   button.addEventListener('click', open);
+  $('#process-back button').addEventListener('click', () => dialog.close());
   for (const control of document.querySelectorAll('[data-open-processes]')) control.addEventListener('click', open);
   $('#process-dismiss-minutes').addEventListener('change', (event) => {
     if (!event.target.reportValidity()) return;

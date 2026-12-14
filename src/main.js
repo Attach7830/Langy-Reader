@@ -134,7 +134,8 @@ const bookTools = readingBookTools({ book: () => activeBook, renderer: () => ren
 const questions = pageQuestions({ book: () => activeBook, renderer: () => renderer, preferences: outputPreferences, request: api });
 const readingTime = readingTimeTracker({ book: () => activeBook, renderer: () => renderer, request: api,
   eligible: () => !document.hidden && document.hasFocus() && !readerScreen.hidden && !document.querySelector('dialog[open]') });
-const sentences = sentenceReader({ book: () => activeBook, renderer: () => renderer, closeSummary: () => showSummary(false) });
+const sentences = sentenceReader({ book: () => activeBook, renderer: () => renderer,
+  closeSummary: () => showSummary(false), dockWord: slot => words.dockAt(slot) });
 const vocabulary = readingVocabulary({ book: () => activeBook, renderer: () => renderer, request: api, onDisplay: readingTime.evidence });
 viewer.addEventListener('scroll', () => vocabulary.refresh(), { passive: true });
 
@@ -143,6 +144,7 @@ const words = wordHelp({
   languages: () => bookLanguages(activeBook),
   lemmaAt: (node, offset) => audio.lemmaAt(node, offset),
   seekWord: (node, offset) => audio.seekWord(node, offset),
+  onPoint: sentences.point,
   onWord: readingTime.activity,
 });
 const phrases = phraseHelp({ book: () => activeBook, preferences: () => settings, request: api, explanations: !safeMode,
@@ -150,6 +152,7 @@ const phrases = phraseHelp({ book: () => activeBook, preferences: () => settings
   onBookmark: (range, text) => bookmarks.openSelection(renderer?.bookmarkTarget?.(range) ?? activePosition?.target, text),
 });
 const audio = narration({
+  onSpokenWord: sentences.sync,
   safeMode, textEdition: () => readingPdfEpub, highlight: () => readingFormat() === 'epub',
   canFollow: () => !phrases.touchSelected,
   editableTiming: (book) => library.editableTiming(book),

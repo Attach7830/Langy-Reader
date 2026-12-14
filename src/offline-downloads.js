@@ -53,7 +53,9 @@ export async function saveReadingPack(book, { recording, audio, progress = () =>
   }
   try {
     await file(`/api/books/${book.id}/file`, 'book', 'Downloading book', 5, 30);
-    if (book.thumbnailType) { const response = await fetch(`/api/books/${book.id}/cover`, { signal }); if (response.ok) await cache.put(`/api/books/${book.id}/cover`, response); }
+    const cover = '/api/books/' + book.id + '/cover';
+    const image = await fetch(cover + '?display=1', { signal });
+    if (image.ok) await cache.put(cover, image);
     const narration = { ...pack.narration, recordings: (pack.narration.recordings || []).filter((item) => item.id === pack.narration.audio.id) };
     if (!audio) narration.audio = { state: 'missing' };
     await json(`/api/books/${book.id}/offline-data`, pack);

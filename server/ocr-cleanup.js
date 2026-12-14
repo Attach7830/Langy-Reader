@@ -19,7 +19,22 @@ export function withoutScanDebris(text, language) {
   const blocks = text.split(/(\r?\n[ \t]*\r?\n(?:[ \t]*\r?\n)*)/u);
   if (blocks.length < 3) return text;
   for (let i = blocks.length - 1; i >= 0; i -= 2) {
-    if (damagedLine(blocks[i].trim(), language)) blocks.splice(i ? i - 1 : 0, 2);
+    const line = blocks[i].trim();
+    if (damagedLine(line, language)) {
+      if (i >= 2 && i + 2 < blocks.length && /\p{Ll}$/u.test(blocks[i-2].trimEnd()) && /^\p{Ll}/u.test(blocks[i+2].trimStart())) {
+        blocks[i+1] = ' ';
+      }
+      blocks.splice(i ? i - 1 : 0, 2);
+      continue;
+    }
+    // A scan or model can fuse the noisy footer and page number with
+    // the next line. Only propose a join inside an unfinished sentence.
+    if (i < 2 || !/\p{Ll}$/u.test(blocks[i-2].trimEnd())) continue;
+    const prefix = line.match(/^([^\d\r\n]{1,135}\p{Ll}\d{1,4})\s+(?=\p{Ll})/u);
+    if (prefix && damagedLine(prefix[1], language)) {
+      blocks[i-1] = ' ';
+      blocks[i] = line.slice(prefix[0].length);
+    }
   }
   const kept = blocks.join('');
   return /[\p{L}\p{N}]/u.test(kept) ? kept : text;

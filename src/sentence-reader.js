@@ -1,92 +1,157 @@
-import { $, api, element } from './ui.js';
+import { $, api } from './ui.js';
 import { translateUI } from './i18n.js';
-import { displayedRanges } from './reading-vocabulary.js';
+import { textWords } from '../shared/reading-text.js';
 
-// Read the same section keys and offsets as vocabulary tracking. Keep translated
-// text out of the book DOM so page anchors, narration and word counts stay intact.
-export function sentenceReader({ book, renderer, closeSummary, request = api }) {
+// The media clock, the dictionary and saved translations all refer to the
+// indexed source. Never insert words or translations into the book DOM.
+function sentenceAt(pairs, from) {
+  let lo = 0, hi = pairs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (pairs[mid].to <= from) lo = mid + 1;
+    else hi = mid;
+  }
+  return pairs[lo];
+}
+
+function mapPage(page, data, language) {
+  const track = page.track?.(), entries = [], offsets = new Map();
+  if (track && data.text) {
+    const words = textWords(data.text, language);
+    for (const [index, local] of track.match(words)) {
+      const from = words[index].from;
+      entries.push({ local, from });
+      offsets.set(local, from);
+    }
+  }
+  return { key:page.key, root:page.root, data, pairs:data.pairs || [], track, entries, offsets };
+}
+
+export function sentenceReader({ book, renderer, closeSummary, dockWord = () => {}, request = api }) {
   const panel = $('#sentence-panel'), toggle = $('#sentence-toggle'), all = $('#sentence-visibility');
-  const list = $('#sentence-pairs'), status = $('#sentence-progress'), stage = $('#stage');
+  const display = $('#sentence-display'), meaning = $('#sentence-meaning'), stage = $('#stage');
+  const status = $('#sentence-progress'), estimated = $('#sentence-estimated'), audio = $('#narration-audio');
   const cache = new Map();
-  let visible = true, timer, controller, signature;
+  let pages = [], timer, controller, cue, choice, selected, highlightWindow;
+  function clearHighlight() {
+    highlightWindow?.CSS?.highlights?.delete('langy-sentence');
+    highlightWindow = null;
+  }
+  function mark(page, pair) {
+    clearHighlight();
+    const win = page?.root?.ownerDocument?.defaultView;
+    if (!pair || !win?.CSS?.highlights || !win.Highlight) return;
+    const first = page.entries.find(entry => entry.from >= pair.from);
+    const last = page.entries.findLast(entry => entry.from < pair.to);
+    if (!first || !last || first.from > last.from) return;
+    const range = page.track.rangeFor(first.local), end = page.track.rangeFor(last.local);
+    if (!range || !end) return;
+    range.setEnd(end.endContainer, end.endOffset);
+    const highlight = new win.Highlight(range);
+    highlight.priority = -1;
+    win.CSS.highlights.set('langy-sentence', highlight);
+    highlightWindow = win;
+  }
   function visibility(value) {
-    visible = value;
-    all.textContent = translateUI(visible ? 'Hide translations' : 'Show translations');
-    for (const item of list.children) item.open = visible;
+    display.hidden = !value;
+    all.setAttribute('aria-expanded', String(value));
+    all.textContent = translateUI(value ? 'Hide' : 'Show');
   }
   function close() {
     if (panel.hidden) return;
     clearTimeout(timer);
     controller?.abort();
+    clearHighlight();
     panel.hidden = true;
     toggle.setAttribute('aria-expanded', 'false');
-    stage.classList.remove('summary-open');
+    stage.classList.remove('sentence-open');
+    dockWord(null);
     cache.clear();
-    signature = undefined;
-    list.replaceChildren();
-    status.textContent = '';
+    pages = [];
+    selected = choice = null;
+    status.textContent = meaning.textContent = '';
+    estimated.hidden = true;
   }
   function refresh() {
     if (panel.hidden) return;
     clearTimeout(timer);
     controller?.abort();
-    timer = setTimeout(load, 100);
+    timer = setTimeout(load, 80);
+  }
+  function show(page, pair, approximate = false) {
+    const job = page?.data.job;
+    estimated.hidden = !approximate || !pair;
+    if (selected && selected.page === page && selected.pair === pair) return;
+    selected = { page, pair };
+    mark(page, pair);
+    meaning.textContent = pair?.translation || '';
+    meaning.lang = job?.target || '';
+    display.scrollTop = 0;
+    const pending = ['queued','running'].includes(job?.state);
+    status.hidden = Boolean(pair);
+    status.textContent = pair ? '' : job?.error || (pending ? [translateUI('In progress'), job.complete + ' / ' + job.total].join(' · ')
+      : translateUI('No saved translations on this page.'));
+  }
+  function choose() {
+    if (!pages.length) return;
+    const position = choice || cue;
+    const page = position && pages.find(p => p.key === position.key);
+    if (page) return show(page, sentenceAt(page.pairs, position.from), position.approximate);
+    for (const p of pages) {
+      const first = p.entries.find(entry => p.track.visible(entry.local));
+      if (first) return show(p, sentenceAt(p.pairs, first.from));
+    }
+    // Scanned pages can have a saved transcript but no selectable text layer.
+    const current = pages.find(p => p.key === renderer()?.audioUnit?.()?.key) || pages[0];
+    show(current, current.pairs[0]);
+  }
+  function sync(position) {
+    cue = position;
+    if (panel.hidden) return;
+    choice = null;
+    choose();
+  }
+  function point(node, offset) {
+    if (panel.hidden || (cue && !audio.paused)) return;
+    for (const page of pages) {
+      if (!page.root?.contains(node)) continue;
+      const local = page.track?.at(node,offset)?.word;
+      const from = page.offsets.get(local);
+      if (from == null) return;
+      choice = { key:page.key, from };
+      choose();
+      return;
+    }
   }
   async function load() {
     const current = book(), view = renderer();
     if (!current || !view || panel.hidden) return;
+    const units = view.vocabularyPages?.() || [view.audioUnit?.() || (view.pageNumber && {key:'pdf:' + view.pageNumber})].filter(Boolean);
+    if (!units.length) { timer = setTimeout(load, 300); return; }
     controller = new AbortController();
     const { signal } = controller;
-    const pdf = !view.vocabularyPages && current.format === 'pdf';
-    const pages = pdf ? [{key:'pdf:' + view.pageNumber}] : view.vocabularyPages?.() || [view.audioUnit?.()].filter(Boolean);
-    if (!pages.length) { timer = setTimeout(load, 500); return; }
-    const items = [];
-    let job;
+    const next = [];
     try {
-      for (const page of pages) {
-        const data = cache.get(page.key) || await request('/api/books/' + encodeURIComponent(current.id)
-          + '/sentence-translations?key=' + encodeURIComponent(page.key), { signal });
+      for (const unit of units) {
+        const data = cache.get(unit.key) || await request('/api/books/' + encodeURIComponent(current.id)
+          + '/sentence-translations?key=' + encodeURIComponent(unit.key), { signal });
         if (signal.aborted) return;
-        job = data.job;
-        if (!job || job.target !== current.sentenceTranslation.target) { close(); toggle.hidden = true; return; }
-        if (job.state === 'ready' && data.text) {
-          cache.set(page.key, data);
+        if (!data.job || data.job.target !== current.sentenceTranslation.target) { close(); toggle.hidden = true; return; }
+        if (data.job.state === 'ready' && data.text) {
+          cache.set(unit.key, data);
           if (cache.size > 4) cache.delete(cache.keys().next().value);
         }
-        if (!data.pairs?.length) continue;
-        const ranges = pdf ? null : displayedRanges(page.track(), data.text, current.language);
-        for (const pair of data.pairs) {
-          if (ranges && !ranges.some(r => r.from < pair.to && r.to > pair.from)) continue;
-          items.push({ id: page.key + '/' + pair.from, text: data.text.slice(pair.from, pair.to), translation: pair.translation });
-        }
+        next.push(mapPage(unit, data, current.language));
       }
-      const pending = ['queued','running'].includes(job.state);
-      status.textContent = job.error || (pending ? [translateUI(job.state === 'queued' ? 'Queued' : 'In progress'),
-        job.complete + ' / ' + job.total].join(' · ') : items.length ? '' : translateUI('No saved translations on this page.'));
-      status.hidden = !status.textContent;
-      all.disabled = !items.length;
-      const next = JSON.stringify(items);
-      if (signature !== next) {
-        signature = next;
-        const previous = new Map(Array.from(list.children, el => [el.dataset.id, el.open]));
-        if (!items.some(item => previous.has(item.id))) panel.scrollTop = 0;
-        list.replaceChildren(...items.map(({ id, text, translation }) => {
-          const item = element('details'), source = element('summary', '', text), target = element('p', '', translation);
-          item.dataset.id = id;
-          item.open = previous.get(id) ?? visible;
-          source.dir = target.dir = 'auto';
-          source.lang = current.language;
-          target.lang = job.target;
-          item.append(source, target);
-          return item;
-        }));
-      }
-      if (pending) timer = setTimeout(load, 3000);
+      pages = next;
+      if (choice && !pages.some(p => p.key === choice.key && p.entries.some(e => e.from === choice.from && p.track.visible(e.local)))) choice = null;
+      choose();
+      if (pages.some(p => ['queued','running'].includes(p.data.job.state))) timer = setTimeout(load, 3000);
     } catch (error) {
-      if (!signal.aborted) {
-        list.replaceChildren(); signature = undefined;
-        status.hidden = false; status.textContent = error.message;
-      }
+      if (signal.aborted) return;
+      pages = []; selected = null;
+      clearHighlight(); meaning.textContent = '';
+      status.hidden = false; status.textContent = error.message;
     }
   }
   function open() {
@@ -94,15 +159,15 @@ export function sentenceReader({ book, renderer, closeSummary, request = api }) 
     closeSummary();
     panel.hidden = false;
     toggle.setAttribute('aria-expanded', 'true');
-    stage.classList.add('summary-open');
+    stage.classList.add('sentence-open');
+    dockWord($('#sentence-word'));
     status.hidden = false;
     status.textContent = translateUI('Loading…');
-    all.disabled = true;
     visibility(true);
     refresh();
   }
   toggle.addEventListener('click', () => panel.hidden ? open() : close());
-  all.addEventListener('click', () => visibility(!visible));
+  all.addEventListener('click', () => visibility(display.hidden));
   $('#sentence-close').addEventListener('click', () => { close(); toggle.focus(); });
-  return { open, close, refresh, available(value) { toggle.hidden = !value; if (!value) close(); } };
+  return { open, close, refresh, point, sync, available(value) { toggle.hidden = !value; if (!value) close(); } };
 }

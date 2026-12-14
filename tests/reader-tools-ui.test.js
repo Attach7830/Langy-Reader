@@ -647,6 +647,8 @@ test('library PDF tools find editable PDFs in covers-only view, independent of f
   t.after(() => ui.dispose());
   await ui.refresh();
   const picker = document.querySelector('#pdf-picker'), trigger = document.querySelector('#library-pdf-tools');
+  assert.ok(trigger.closest('#library-rail'));
+  assert.equal(document.querySelector('.view-menu [aria-controls="pdf-picker"]'), null);
   assert.equal(trigger.hidden, false);
   trigger.click();
   assert.equal(picker.open, true);
@@ -662,6 +664,7 @@ test('library PDF tools find editable PDFs in covers-only view, independent of f
   document.querySelector('#ocr-dialog').close();
   demo = true; await ui.refresh();
   assert.equal(trigger.hidden, true);
+  assert.equal(document.querySelector('#mobile-pdf-tools').hidden, true);
 });
 
 test('format and shared-book filters combine, persist in preferences and expose completed OCR labels', async (t) => {
@@ -692,6 +695,9 @@ test('format and shared-book filters combine, persist in preferences and expose 
   const simplified = document.querySelector('#book-actions-body a[download]');
   assert.equal(simplified.textContent, 'Download simplified EPUB');
   assert.equal(simplified.pathname, '/api/books/own/download.epub');
+  const icons = [...document.querySelectorAll('#book-actions-body > .button')].map(button =>
+    button.querySelector('svg[aria-hidden="true"]')?.dataset.lucide);
+  assert.deepEqual(icons, ['download','headphones','file-scan','book-check','archive','pencil']);
   assert.equal(document.querySelector('[data-book="theirs"] .book-learning a[download]').pathname, '/api/books/theirs/download.epub');
   document.querySelector('#book-actions-dialog').close();
   progress.own.readingFormat = 'epub';
@@ -1318,36 +1324,50 @@ test('audio requests use ready library counts, ignore stale details and prevent 
   dialog.close(); await delay(10);
 });
 
-test('sentence reading follows visible words and toggles a single meaning or all without a new request', async t => {
+test('one sentence meaning follows visible words, taps and the media clock even while hidden', async t => {
   await browser(t);
   const $ = selector => document.querySelector(selector);
   let first = true, calls = 0;
   const book = { id:'test', language:'es', format:'epub', sentenceTranslation:{target:'en'} };
-  const track = () => ({ match: () => [[0,0],[1,1]], visible: n => first || n === 1 });
-  const view = { vocabularyPages: () => [{key:'epub:0',track}] };
+  const root = $('#viewer'), words = [{from:0,to:4},{from:6,to:11}];
+  root.textContent = 'Hola. Adiós.';
+  const track = () => ({ match: () => new Map(words.entries()), visible: word => first || word === words[1],
+    at: (_node,offset) => ({word:words[offset < 6 ? 0 : 1]}) });
+  const view = { vocabularyPages: () => [{key:'epub:0',root,track}] };
   const reader = sentenceReader({book:()=>book, renderer:()=>view, closeSummary(){}, request:async path=>{
     calls++;
     assert.equal(path,'/api/books/test/sentence-translations?key=epub%3A0');
-    return {job:{state:'ready',target:'en'}, text:'Hola. Adiós.',pairs:[
+    return {job:{state:'ready',target:'en'}, text:root.textContent,pairs:[
       {from:0,to:5,translation:'<b>Hello.</b>'},{from:6,to:12,translation:'Goodbye.'}]};
   }});
   t.after(reader.close);
   reader.available(true);
   $('#sentence-toggle').click();
-  await until(()=>$('#sentence-pairs').children.length === 2);
-  const [one,two] = $('#sentence-pairs').children;
-  assert.equal(one.querySelector('p').textContent,'<b>Hello.</b>');
-  assert.equal(one.querySelector('b'),null);
+  const meaning = () => $('#sentence-meaning').textContent;
+  await until(() => meaning() === '<b>Hello.</b>');
+  assert.equal($('#sentence-meaning b'),null);
+  assert.equal($('#sentence-meaning').lang,'en');
+  assert.ok($('#stage').classList.contains('sentence-open'));
+  assert.ok(!$('#stage').classList.contains('summary-open'));
   $('#sentence-visibility').click();
-  assert.ok(!one.open && !two.open);
-  two.querySelector('summary').click();
-  assert.ok(!one.open && two.open);
+  assert.ok($('#sentence-display').hidden);
+  reader.sync({key:'epub:0',from:6,approximate:true});
+  $('#sentence-visibility').click();
+  assert.ok(!$('#sentence-display').hidden && !$('#sentence-estimated').hidden);
+  assert.equal(meaning(),'Goodbye.');
+  reader.sync({key:'epub:0',from:0,approximate:false});
+  assert.equal(meaning(),'<b>Hello.</b>');
+  assert.ok($('#sentence-estimated').hidden);
+  reader.point(root.firstChild,7);
+  assert.equal(meaning(),'Goodbye.');
+  reader.sync(null);
+  assert.equal(meaning(),'<b>Hello.</b>');
   first = false; reader.refresh();
-  await until(()=>$('#sentence-pairs').children.length === 1);
-  assert.equal($('#sentence-pairs p').textContent,'Goodbye.');
+  await until(()=>meaning()==='Goodbye.');
   assert.equal(calls,1);
   reader.available(false);
   assert.ok($('#sentence-panel').hidden && $('#sentence-toggle').hidden);
+  assert.ok(!$('#stage').classList.contains('sentence-open'));
 });
 
 test('reopening analysis restores the chapter list instantly while audio status refreshes', async t => {
@@ -1606,4 +1626,64 @@ test('the default translation action links to the original and only an explicit 
   $('#translation-source').click();
   assert.equal(source,'uno');
   dialog.close();
+});
+
+test('blocked PDF save opens only this book’s active audio jobs and keeps the draft through a cancellation', async t => {
+  let panel; t.after(()=>panel?.dispose());
+  const dom = await browser(t), $ = selector => document.querySelector(selector);
+  const jobs = [
+    { id:'narration:one', label:'Generate audiobook', bookId:'pdf', kind:'narration', state:'running', cancellable:true },
+    { id:'recording:two', label:'Sync audiobook with text', bookId:'other', kind:'recording', state:'queued', cancellable:true },
+    { id:'analysis:one', label:'Analyze book', bookId:'pdf', kind:'analysis', state:'queued', cancellable:true },
+  ];
+  const attempts = [];
+  let saved = false;
+  globalThis.fetch = async (path, options) => {
+    if (path === '/api/processes') return Response.json({accountId:'editor', jobs});
+    if (options.method === 'DELETE') {
+      assert.equal(path,'/api/processes/narration%3Aone');
+      jobs.shift();
+      return new Response(null,{status:204});
+    }
+    if (options.method === 'PUT') {
+      attempts.push(JSON.parse(options.body));
+      if (jobs[0].kind === 'narration') return Response.json({code:'BOOK_AUDIO_BUSY',error:'Audio is busy.'},{status:409});
+      return Response.json({revision:'new'});
+    }
+    return Response.json({state:'ready',revision:'original',total:3,excluded:[2],page:{number:1,original:'Texto.',text:'Texto.',boxes:[]}});
+  };
+  panel = processQueue();
+  panel.setAccount('editor');
+  reviewPdfText({saved(){saved = true;}}).open({id:'pdf',language:'es'});
+  const field = $('#pdf-review-form').elements.text;
+  await until(() => field.value === 'Texto.' && !field.disabled);
+  const open = $('#pdf-review-processes');
+  assert.ok(open.hidden);
+  field.value = 'Texto corregido.';
+  field.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  $('#pdf-review-save').click();
+  await until(()=>!open.hidden);
+  assert.equal(jobs.length,3);
+  open.click();
+  const queue = $('#downloads-dialog');
+  assert.ok(queue.open && $('#pdf-review-dialog').open);
+  assert.equal($('#process-list').children.length,1);
+  assert.equal($('#process-list article').dataset.process,'narration:one');
+  assert.equal($('#process-queue-count').textContent,'3');
+  queue.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'r',bubbles:true}));
+  $('#process-list button').click();
+  await until(()=>!$('#process-empty').hidden);
+  assert.equal(jobs.length,2);
+  $('#process-back button').click();
+  assert.ok(!queue.open && $('#pdf-review-dialog').open);
+  assert.equal(field.value,'Texto corregido.');
+  assert.equal($('#pdf-review-undo').disabled,false);
+  $('#pdf-review-save').click();
+  await until(()=>saved);
+  assert.deepEqual(attempts[0].edits,[{page:1,text:'Texto corregido.'}]);
+  assert.deepEqual(attempts[0].excluded,[2]);
+  assert.deepEqual(attempts[1],attempts[0]);
+  $('#open-process-queue').click();
+  assert.ok($('#process-back').hidden);
+  assert.ok($('[data-process="recording:two"]') && $('[data-process="analysis:one"]'));
 });

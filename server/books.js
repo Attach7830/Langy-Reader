@@ -1,11 +1,11 @@
-import { mkdir, open, rename, rm, stat, statfs, writeFile, copyFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { readFile, mkdir, open, rename, rm, stat, statfs, writeFile, copyFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
 import { join, extname, basename } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import yauzl from 'yauzl';
 import { sampleBook } from './sample.js';
 import { demoSamples } from './demo-samples.js';
-import { downloadCover } from './cover-images.js';
+import { decodeCover, downloadCover } from './cover-images.js';
 import { baseLanguage } from '../shared/language.js';
 import { archivePath, bookText, epubMetadataValues, filenameTitle, inferBookLanguage, parseEpubContainer, parseEpubPackage } from '../shared/book-metadata.js';
 import { validCoverStyle } from '../shared/book-covers.js';
@@ -14,9 +14,10 @@ import { bookmarkTargetKey, isPdfTextBookmark, maxBookmarkExcerpt } from '../sha
 export const maxUpload = 120 * 1024 * 1024;
 
 export class RequestError extends Error {
-  constructor(status, message) {
+  constructor(status, message, publicCode) {
     super(message);
     this.status = status;
+    if (publicCode) this.publicCode = publicCode;
   }
 }
 
@@ -357,14 +358,50 @@ export async function openLibrary(dir, limits = null, {
   function filePath(book) { return join(folder, `${book.id}${book.contentRevision ? '.' + book.contentRevision : ''}.${book.format}`); }
   function coverPath(book) { return join(folder, `${book.id}${book.coverRevision ? '.' + book.coverRevision : ''}.cover`); }
 
+  // Keep generated art separate so switching back to an embedded or uploaded
+  // cover never loses the original. A shelf change doesn't invalidate the PNG.
+  const generating = new Map();
+  function defaultPath(book) {
+    const key = createHash('sha256').update(JSON.stringify([book.title, book.author, book.coverStyle])).digest('hex').slice(0,20);
+    return join(folder, book.id + '.' + key + '.png');
+  }
+  function artwork(book) { return !book.thumbnailType || book.coverStyle !== 'auto'; }
+  async function defaultCover(book) {
+    const path = defaultPath(book);
+    try { return await readFile(path); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (generating.has(path)) return generating.get(path);
+    const task = (async () => {
+      const { renderDefaultCover } = await import('./default-cover.js');
+      const png = await renderDefaultCover(book);
+      const temp = path + '.' + randomUUID();
+      let release;
+      try {
+        release = await reserveStorage(book.owner, png.length);
+        await writeFile(temp, png, { flag:'wx', mode:0o600 });
+        await rename(temp, path);
+        // An edit or deletion while the encoder was running wins.
+        const current = db.prepare('SELECT id,title,author,coverStyle,thumbnailType FROM books WHERE id=?').get(book.id);
+        if (!current || !artwork(current) || defaultPath(current) !== path) await rm(path, {force:true});
+      } catch (error) {
+        await rm(temp, {force:true}).catch(() => {});
+        // A full drive or a storage quota must not prevent reading a book.
+        if (!(error instanceof RequestError) && error.code !== 'ENOSPC') throw error;
+      } finally { release?.(); }
+      return png;
+    })();
+    generating.set(path,task);
+    try { return await task; } finally { generating.delete(path); }
+  }
+
   return {
-    uploads, getBook, filePath, coverPath, instanceId,
+    uploads, getBook, filePath, coverPath, instanceId, defaultCover,
     markOCRComplete(id) {
       if (db.prepare("UPDATE books SET ocrComplete=1 WHERE id=? AND format='pdf' AND ocrComplete=0").run(id).changes) touch();
     },
     processBooks: () => db.prepare('SELECT id,title,owner FROM books').all(),
     ownedBooks: (owner) => db.prepare('SELECT * FROM books WHERE owner=?').all(owner),
-    storageFiles(owner) { return db.prepare('SELECT * FROM books WHERE owner=?').all(owner).flatMap((book) => [filePath(book), filePath({ ...book, contentRevision: '' }), coverPath(book), coverPath({ ...book, coverRevision: '' })]); },
+    storageFiles(owner) { return db.prepare('SELECT * FROM books WHERE owner=?').all(owner).flatMap((book) => [filePath(book), filePath({ ...book, contentRevision: '' }), coverPath(book), coverPath({ ...book, coverRevision: '' }), defaultPath(book)]); },
     bookmarks(id, visitor, { includeExcerpts = false } = {}) {
       getBook(id, visitor);
       return db.prepare(`SELECT id,target,label,note,created${includeExcerpts ? ',excerpt' : ''} FROM bookmarks WHERE book=? AND owner=? AND (expires IS NULL OR expires>?) ORDER BY created DESC,id`)
@@ -617,10 +654,11 @@ export async function openLibrary(dir, limits = null, {
         language: blank('language') ? metadata.language || book.language || 'es' : body.language,
       };
     },
-    async importCover(id, url, visitor) {
+    async importCover(id, source, visitor) {
       const original = getBook(id, visitor);
       if (original.owner !== editable(visitor)) throw new RequestError(403, 'Only the book owner can replace its cover.');
-      const cover = await coverDownload(url), revision = randomUUID(), target = coverPath({ id, coverRevision: revision }); let saved = false, release = () => {};
+      const cover = Buffer.isBuffer(source) ? await decodeCover(source) : await coverDownload(source);
+      const revision = randomUUID(), target = coverPath({ id, coverRevision: revision }); let saved = false, release = () => {};
       try {
         release = await reserveStorage(original.owner, cover.thumbnail.length);
         await writeFile(target, cover.thumbnail, { flag: 'wx', mode: 0o600 });
@@ -629,6 +667,7 @@ export async function openLibrary(dir, limits = null, {
         db.prepare('UPDATE books SET thumbnailType=?,coverRevision=?,coverStyle=\'auto\',updatedAt=? WHERE id=?')
           .run(cover.thumbnailType, revision, Math.max(Date.now(), current.updatedAt + 1), id);
         touch(); saved = true;
+        if (artwork(current)) await rm(defaultPath(current), { force:true }).catch(() => {});
         if (current.coverRevision) await rm(coverPath(current), { force: true }).catch(() => {});
         return publicBook(getBook(id, visitor), visitor);
       } finally { if (!saved) await rm(target, { force: true }); release(); }
@@ -655,7 +694,11 @@ export async function openLibrary(dir, limits = null, {
         touch();
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }
-      return publicBook(getBook(id, visitor), visitor);
+      const updated = getBook(id, visitor);
+      if (artwork(book) && defaultPath(book) !== defaultPath(updated)) {
+        void rm(defaultPath(book), {force:true}).catch(() => {});
+      }
+      return publicBook(updated, visitor);
     },
     bulkBooks({ action, bookIds, shareWith, categoryId, series, seriesIndex = 1 }, visitor) {
       if (!Array.isArray(bookIds) || !bookIds.length || bookIds.some(id => typeof id !== 'string' || !id))
@@ -740,12 +783,12 @@ export async function openLibrary(dir, limits = null, {
       if (book.owner !== editable(visitor)) throw new RequestError(403, 'Only the book owner can edit or remove this book.');
       db.prepare('DELETE FROM books WHERE id = ?').run(id);
       touch();
-      const cleanup = await Promise.allSettled([...new Set([filePath(book), filePath({ ...book, contentRevision: '' }), coverPath(book), coverPath({ ...book, coverRevision: '' })])].map((path) => rm(path, { force: true })));
+      const cleanup = await Promise.allSettled([...new Set([filePath(book), filePath({ ...book, contentRevision: '' }), coverPath(book), coverPath({ ...book, coverRevision: '' }), defaultPath(book)])].map((path) => rm(path, { force: true })));
       if (cleanup.some((result) => result.status === 'rejected')) console.error('Could not remove every file for book', id);
     },
     async pruneDemoBooks() {
       const now = Date.now();
-      const expired = db.prepare('SELECT id, format FROM books WHERE expires <= ?').all(now);
+      const expired = db.prepare('SELECT * FROM books WHERE expires <= ?').all(now);
       db.prepare('DELETE FROM books WHERE expires <= ?').run(now);
       db.prepare('DELETE FROM categories WHERE expires <= ?').run(now);
       db.prepare('DELETE FROM book_read_status WHERE expires <= ?').run(now);
@@ -753,7 +796,7 @@ export async function openLibrary(dir, limits = null, {
       db.prepare('DELETE FROM books_set_aside WHERE expires <= ?').run(now);
       db.prepare('DELETE FROM bookmarks WHERE expires <= ?').run(now);
       if (expired.length) touch();
-      const paths = expired.flatMap((book) => [filePath(book), coverPath(book)]);
+      const paths = expired.flatMap(book => [filePath(book), coverPath(book), defaultPath(book)]);
       const removed = await Promise.allSettled(paths.map((path) => rm(path, { force: true })));
       if (removed.some((item) => item.status === 'rejected')) console.error('Could not remove all expired demo files.');
     },

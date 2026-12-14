@@ -4,8 +4,8 @@ import { coverCache } from './cover-cache.js';
 
 let visibleCovers;
 const coverRequests = new WeakMap();
-function loadCover(image, book) {
-  const load = () => { void coverCache.source(book).then((url) => { if (url) image.src = url; }); };
+function loadCover(image, book, generated) {
+  const load = () => { void coverCache.source(book, generated).then((url) => { if (url) image.src = url; }); };
   if (typeof IntersectionObserver === 'undefined') { load(); return; }
   visibleCovers ||= new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) {
@@ -23,14 +23,22 @@ export function bookCover(book, { preview = false } = {}) {
   const cover = element('div', `book-cover${book.id === 'sample' && style === 'auto' ? ' cover-sample' : ''}`);
   cover.setAttribute('aria-hidden', 'true'); cover.dataset.cover = style;
   cover.dataset.palette = book.id === 'sample' ? '0' : String(title.codePointAt(0) % 4);
-  cover.append(element('span', 'cover-format', (book.format || 'EPUB').toUpperCase()),
-    element('span', 'cover-title', title.length > 50 ? `${title.slice(0, 48)}…` : title));
-  if (book.id === 'sample' && style === 'auto') cover.append(icon('coffee'));
-  else cover.append(element('span', 'cover-author', book.author || (preview ? 'Author' : '')), element('span', 'cover-decoration'));
-  if (book.thumbnailType && style === 'auto') {
+  function placeholder() {
+    cover.append(element('span', 'cover-format', (book.format || 'EPUB').toUpperCase()),
+      element('span', 'cover-title', title.length > 50 ? title.slice(0, 48) + '…' : title));
+    if (book.id === 'sample' && style === 'auto') cover.append(icon('coffee'));
+    else cover.append(element('span', 'cover-author', book.author || (preview ? 'Author' : '')), element('span', 'cover-decoration'));
+  }
+  // Unsaved style choices can change on every keystroke. Only a saved
+  // book should request a permanent title image.
+  const generated = !book.thumbnailType || style !== 'auto';
+  if (!book.id || preview && generated) placeholder();
+  else {
     const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy';
-    loadCover(image, book);
-    image.addEventListener('error', () => image.remove(), { once: true }); cover.append(image);
+    if (generated) cover.classList.add('generated-cover');
+    image.addEventListener('error', () => { image.remove(); placeholder(); }, { once:true });
+    cover.append(image);
+    loadCover(image,book,generated);
   }
   return cover;
 }

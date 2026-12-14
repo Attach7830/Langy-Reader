@@ -101,8 +101,14 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
   }
 
   function section(name) {
-    $('.settings-actions', form).hidden = name === 'account';
-    for (const tab of $$('[data-settings-tab]')) tab.setAttribute('aria-current', String(tab.dataset.settingsTab === name));
+    $('.settings-actions', form).hidden = name === 'account' || name === 'users';
+    for (const tab of $$('[data-settings-tab]')) {
+      const selected = tab.dataset.settingsTab === name;
+      tab.setAttribute('aria-current', String(selected));
+      if (selected && tab.parentElement.scrollWidth > tab.parentElement.clientWidth) {
+        tab.scrollIntoView({inline:'nearest',block:'nearest'});
+      }
+    }
     for (const panel of $$('[data-settings-panel]')) panel.hidden = panel.dataset.settingsPanel !== name;
     recording = undefined;
     renderKeys();
@@ -271,7 +277,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
   form.noValidate = true;
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || $('.settings-actions', form).hidden) return;
     if (connection.open) {
       if (!aiConfig || renderingAI) return;
       pending = true; form.inert = true; saveButton.disabled = true;

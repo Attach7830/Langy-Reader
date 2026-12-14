@@ -415,7 +415,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         UNION ALL SELECT 1 FROM audio WHERE book=? AND state IN ('queued','generating','aligning')
         UNION ALL SELECT 1 FROM recordings WHERE book=? AND state IN ('queued','syncing','assembling')
         UNION ALL SELECT 1 FROM audio_rescans WHERE book=? AND state IN ('queued','running') LIMIT 1`).get(book.id, book.id, book.id, book.id);
-      if (busy) throw new RequestError(409, 'Wait for this book’s audio work to finish or cancel it before applying text changes.');
+      if (busy) throw new RequestError(409, 'Wait for this book’s audio work to finish or cancel it before applying text changes.', 'BOOK_AUDIO_BUSY');
       resetAnalysis(book);
     })) ensure(book);
     return { revision: transcripts.revision(book) };

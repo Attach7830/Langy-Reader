@@ -1,11 +1,12 @@
 import { $, $$, api, element, message, toast } from './ui.js';
+import { bulkCovers } from './bulk-covers.js';
 
 const personal = [
   ['read', 'Mark as read'], ['unread', 'Mark as unread'],
   ['star', 'Mark as Currently reading'], ['unstar', 'Remove from Currently reading'],
   ['aside', 'Set aside'], ['return', 'Return to shelf'],
 ];
-const ownerActions = [['share', 'Share books with users'], ['move', 'Move to category'], ['series', 'Set series'], ['analyze', 'Analyze again']];
+const ownerActions = [['share', 'Share books with users'], ['move', 'Move to category'], ['series', 'Set series'], ['covers', 'Fill book covers'], ['analyze', 'Analyze again']];
 
 export function librarySelection({ render, refresh, safeMode }) {
   const start = $('#select-books'), toolbar = $('#bulk-toolbar'), all = $('#bulk-all'), actions = $('#bulk-actions');
@@ -13,6 +14,20 @@ export function librarySelection({ render, refresh, safeMode }) {
   const seriesFields = $('#bulk-series-fields'), series = $('#bulk-series'), firstNumber = $('#bulk-start'), titles = $('#bulk-titles');
   const selected = new Set();
   let active = false, busy = false, snapshot, visible = [], anchor, batch, targets, request, disposed = false;
+
+  const covers = bulkCovers({
+    updated(book) {
+      const current = snapshot.books.find(item => item.id === book.id);
+      if (current) Object.assign(current, { thumbnailType:book.thumbnailType, coverStyle:book.coverStyle,
+        updatedAt:book.updatedAt, coverRevision:book.coverRevision });
+    },
+    finished(complete) {
+      if (disposed) return;
+      if (complete) toggle(false);
+      else render();
+      void refresh().catch(error => message('#library-error', error.message));
+    },
+  });
 
   function updateToolbar() {
     const count = visible.filter(book => selected.has(book.id)).length;
@@ -104,7 +119,7 @@ export function librarySelection({ render, refresh, safeMode }) {
     $('#bulk-sharing').hidden = action.value !== 'share';
     $('#bulk-destination').hidden = action.value !== 'move';
     $('#bulk-analysis').hidden = action.value !== 'analyze';
-    apply.textContent = action.value === 'share' ? 'Share' : 'Apply';
+    apply.textContent = action.value === 'share' ? 'Share' : action.value === 'covers' ? 'Fill book covers' : 'Apply';
     message('#bulk-error');
     if (action.value === 'share' && targets.length) void loadUsers();
     validate();
@@ -141,6 +156,11 @@ export function librarySelection({ render, refresh, safeMode }) {
   $('#bulk-form').addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || apply.disabled || !dialog.open) return;
+    if (action.value === 'covers') {
+      dialog.close();
+      covers.open(targets);
+      return;
+    }
     const body = { action: action.value, bookIds: targets.map(book => book.id) };
     if (body.action === 'share') body.shareWith = $$('#bulk-users input:checked').map(input => input.value);
     if (body.action === 'series') {
@@ -217,6 +237,7 @@ export function librarySelection({ render, refresh, safeMode }) {
     },
     dispose() {
       disposed = true;
+      covers.dispose();
       shelf.removeEventListener('mousedown', startRange);
       shelf.removeEventListener('click', startRange);
       cancelUsers();
