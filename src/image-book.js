@@ -3,7 +3,8 @@ import { accountHeaders } from './auth.js';
 import { translateUI } from './i18n.js';
 import { parseLanguage } from './languages.js';
 import { ocrLayout } from './ocr-layout.js';
-import { imageLayout } from '../shared/ocr-layout.js';
+import { imageWindows } from './image-windows.js';
+import { imageLayout, windowPixels } from '../shared/ocr-layout.js';
 import { ocrLanguageName, ocrLanguageOptions } from './pdf-ocr.js';
 import { ocrLanguage, preferredOCRLanguages } from '../shared/ocr-languages.js';
 import { maxPdfBoxImageBytes, maxPdfBoxPixels, maxPdfBoxSide } from '../shared/pdf-regions.js';
@@ -13,20 +14,20 @@ const supportedImage = file => ['image/jpeg', 'image/png', 'image/webp'].include
 
 // Normalize orientation, remove camera metadata and keep the OCR upload within
 // the same limits as an image selected in the PDF editor.
-async function preparePage(file) {
+async function preparePage(file, bounds) {
   if (!supportedImage(file)) throw new Error('Choose a JPEG, PNG or WebP image.');
   const bitmap = await createImageBitmap(file).catch(() => null);
   if (!bitmap) throw new Error('Could not open this image. Try another file.');
   const canvas = document.createElement('canvas');
   try {
-    const { width, height } = bitmap;
+    const [x, y, width, height] = windowPixels(bounds, bitmap.width, bitmap.height);
     const scale = Math.min(1, maxPdfBoxSide / Math.max(width, height), Math.sqrt(maxPdfBoxPixels / (width * height)));
     canvas.width = Math.max(1, Math.floor(width * scale));
     canvas.height = Math.max(1, Math.floor(height * scale));
     const context = canvas.getContext('2d');
     context.fillStyle = 'white';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, x, y, width, height, 0, 0, canvas.width, canvas.height);
     for (const quality of [.93, .82, .7, .55]) {
       const image = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
       if (image && image.size < maxPdfBoxImageBytes) return image;
@@ -67,11 +68,13 @@ export function imageBook(form, readingLanguages, metadata = {}) {
   const preview = $('#image-preview'), editor = $('#image-text'), download = $('#image-download');
   const heading = $('#image-chapter-title'), pause = $('#image-pause'), progress = $('#image-progress');
   const layout = ocrLayout($('#image-layout'));
+  const windows = imageWindows(render);
+  const prev = $('#image-prev'), next = $('#image-next');
   const chapters = [];
   const numbered = $('#image-numbered'), background = $('#image-background');
   const drafts = '/api/imports/image-drafts';
   const saved = $('#image-saved-list'), importAll = $('#image-import-all'), reviewFirst = $('#image-review-first');
-  let draftId, uploading = false, savedIds = [], savedRequest, savedTimer;
+  let draftId, uploading = false, savedIds = [], savedRequest, savedTimer, started = false;
   background.addEventListener('change', () => { $('#image-background-help').hidden = !background.checked; });
   const chapterTitle = (chapter, i) => numbered.checked ? String(i + 1) : chapter.title;
   let chapterIndex = 0, pageIndex = 0, controller, previewUrl, previewFile;
@@ -107,7 +110,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     const grouped = chapters.some(item => item.pages.length > 1);
     picker.disabled = folder.disabled = busy || !language.value;
     $('#image-layout').disabled = language.disabled = busy;
-    $('#image-background-options').hidden = Boolean(page || draftId);
+    $('#image-background-options').hidden = Boolean(started || draftId);
     $('#image-saved').hidden = Boolean(page || draftId || uploading || !savedIds.length);
     background.disabled = reviewFirst.disabled = busy;
     importAll.disabled = busy;
@@ -115,6 +118,9 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     numbered.disabled = uploading;
     $('#image-review').hidden = !page;
     order.disabled = busy;
+    prev.disabled = busy || pages.indexOf(page) <= 0;
+    next.disabled = busy || pages.indexOf(page) >= pages.length - 1;
+    windows.update(page, pages, busy);
     $('#image-chapter-actions').hidden = !grouped || chapters.length < 2;
     $('#image-chapter-earlier').disabled = busy || !chapterIndex;
     $('#image-chapter-later').disabled = busy || chapterIndex >= chapters.length - 1;
@@ -122,6 +128,8 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     $('#image-later').disabled = busy || (grouped ? pageIndex >= chapter.pages.length - 1 : chapterIndex >= chapters.length - 1);
     $('#image-remove').disabled = busy;
     $('#image-rescan').disabled = busy || !language.value;
+    $('#image-rescan').hidden = !started && !draftId;
+    editor.closest('label').hidden = !started && !draftId;
     download.disabled = busy || !page || Boolean(pending);
     editor.readOnly = busy;
     if (editor.value !== (page?.text || '')) editor.value = page?.text || '';
@@ -136,16 +144,18 @@ export function imageBook(form, readingLanguages, metadata = {}) {
       if (previewUrl || page?.url) preview.src = previewUrl || page.url;
       else preview.removeAttribute('src');
     }
-    layout.showImage(pages.indexOf(page) + 1, preview.getAttribute('src'));
+    layout.showImage(pages.indexOf(page) + 1, preview.getAttribute('src'), page?.ocrWindow);
     message('#image-error', page?.error);
     $('#image-batch').hidden = !pending && !uploading;
     pause.hidden = uploading;
-    pause.textContent = busy ? 'Pause' : 'Resume';
+    const configuring = pending && !started && !draftId;
+    pause.textContent = busy ? 'Pause' : configuring ? 'Start OCR' :
+      pages.some(item => item.pending && item.scannedWindow !== undefined) ? 'Scan changed pages' : 'Resume';
     progress.max = pages.length || 1;
     progress.value = pages.length - pending;
     const errors = pages.filter(item => !item.pending && (!item.text.trim() || item.error)).length;
     const summary = [translateUI('Chapters') + ' ' + chapters.length, translateUI('Pages') + ' ' + pages.length];
-    if (pending) summary.unshift(translateUI('Paused') + ' ' + progress.value + ' / ' + progress.max);
+    if (pending && !configuring) summary.unshift(translateUI('Paused') + ' ' + progress.value + ' / ' + progress.max);
     if (errors) summary.push(translateUI('Needs review') + ' ' + errors);
     message('#image-status', busy ? (language.options.length ? 'Scanning page…' : 'Loading OCR languages…') :
       page ? summary.join(' · ') : '');
@@ -237,7 +247,8 @@ export function imageBook(form, readingLanguages, metadata = {}) {
         let index = 0;
         for (const chapter of data.chapters) {
           chapters.push({ title: chapter.title, pages: chapter.names.map(name => ({
-            name, language: ocrLanguage(data.language), url: path + '/pages/' + index, text: data.texts[index++],
+            name, language: ocrLanguage(data.language), url: path + '/pages/' + index,
+            ocrWindow: data.windows?.[index] || null, scannedWindow: data.windows?.[index] || null, text: data.texts[index++],
           })) });
         }
         // Reviewing a saved result should also work when the provider is down.
@@ -280,6 +291,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     message('#image-status', 'Uploading pages…');
     try {
       body.layout = layout.value(pages.length);
+      if (pages.some(page => page.ocrWindow)) body.windows = pages.map(page => page.ocrWindow || null);
       if (layout.chapterBreaks()) body.chapterBreaks = true;
       body.autoImport = !reviewFirst.checked;
       if (body.autoImport) {
@@ -315,6 +327,8 @@ export function imageBook(form, readingLanguages, metadata = {}) {
 
   async function scan(batch) {
     if (controller || !batch.length || !language.value) return;
+    if (batch.some(page => page.text.trim()) &&
+        !window.confirm(translateUI(batch.length > 1 ? 'Replace text on the pages being rescanned?' : 'Replace this page’s text with a new scan?'))) return;
     let settings;
     try { settings = layout.value(); }
     catch (error) { render(); message('#image-error', error.message); return; }
@@ -322,6 +336,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     const job = controller = new AbortController(), code = language.value;
     const first = current();
     let failed;
+    started = true;
     render();
     for (const page of batch) {
       if (job.signal.aborted) break;
@@ -335,7 +350,8 @@ export function imageBook(form, readingLanguages, metadata = {}) {
           const response = await fetch(page.url, { headers: accountHeaders(), signal: job.signal });
           if (!response.ok) throw new Error('Could not load the scanned page.');
           image = await response.blob();
-        } else image = await preparePage(page.file);
+          if (page.ocrWindow) image = await preparePage(image, page.ocrWindow);
+        } else image = await preparePage(page.file, page.ocrWindow);
         job.signal.throwIfAborted();
         const body = new FormData();
         body.set('language', code);
@@ -348,10 +364,13 @@ export function imageBook(form, readingLanguages, metadata = {}) {
         if (!text?.trim()) throw new Error('No text found. Try a clearer image or enter the text below.');
         page.text = text;
         page.error = '';
+        page.scannedWindow = page.ocrWindow || null;
       } catch (error) {
         if (job.signal.aborted) break;
         page.error = error.message;
         failed ??= page;
+        // An unsuccessful crop must not silently export the old page text.
+        if (page.pending && page.text.trim()) break;
         // A busy or unreachable service affects the entire batch. Keep this
         // page pending so that Resume retries it before sending any more.
         if (page.pending && (error.offline || [401, 403, 409, 429, 502, 503, 504].includes(error.status))) {
@@ -375,14 +394,19 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     input.value = '';
     if (!selection.chapters.length) return message('#image-error', 'No supported images found. Choose JPEG, PNG or WebP files.');
     if (!form.elements.title.value.trim()) form.elements.title.value = selection.title.slice(0, 250);
-    if (background.checked && !chapters.length && !draftId) return void queue(selection);
+    const configure = windows.configuring || (!started && !draftId && chapters.length > 0);
+    if (!configure && background.checked && !chapters.length && !draftId) return void queue(selection);
+    const added = selection.chapters.flatMap(chapter => chapter.pages);
+    windows.add(added);
     chapterIndex = chapters.length;
     pageIndex = 0;
     chapters.push(...selection.chapters);
-    void scan(selection.chapters.flatMap(chapter => chapter.pages));
+    if (configure) render();
+    else void scan(added);
   });
   pause.addEventListener('click', () => {
     if (controller) controller.abort();
+    else if (background.checked && !draftId && !started) void queue({ chapters });
     else void scan(allPages().filter(page => page.pending));
   });
   editor.addEventListener('input', () => {
@@ -392,12 +416,15 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     page.error = '';
     if (page.text.trim() && page.pending) {
       page.pending = false;
+      page.scannedWindow = page.ocrWindow || null;
       page.language = ocrLanguage(language.value);
     }
     message('#image-error');
     if (changed) render();
   });
   order.addEventListener('change', () => { selectPage(allPages()[order.selectedIndex]); render(); });
+  prev.addEventListener('click', () => { selectPage(allPages()[order.selectedIndex - 1]); render(); });
+  next.addEventListener('click', () => { selectPage(allPages()[order.selectedIndex + 1]); render(); });
   heading.addEventListener('input', () => {
     const chapter = currentChapter(), start = order.selectedIndex - pageIndex;
     chapter.title = heading.value;
@@ -406,9 +433,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     });
   });
   numbered.addEventListener('change', render);
-  $('#image-rescan').addEventListener('click', () => {
-    if (!current().text.trim() || window.confirm('Replace this page’s text with a new scan?')) void scan([current()]);
-  });
+  $('#image-rescan').addEventListener('click', () => void scan([current()]));
   $('#image-remove').addEventListener('click', () => {
     const { pages } = currentChapter();
     pages.splice(pageIndex, 1);
@@ -417,6 +442,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
       chapterIndex = Math.max(0, Math.min(chapterIndex, chapters.length - 1));
     }
     pageIndex = Math.max(0, Math.min(pageIndex, pages.length - 1));
+    if (!chapters.length) { windows.reset(); started = false; }
     render();
   });
   function moveChapter(offset) {
@@ -476,6 +502,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
   });
   function dispose() {
     stopListing();
+    windows.dispose(); started = false;
     draftId = null; uploading = false;
     controller?.abort(); controller = null; chapters.length = 0; chapterIndex = pageIndex = 0;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -484,7 +511,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
   }
   function reset() {
     dispose();
-    listSaved([]); layout.reset();
+    listSaved([]); layout.reset(); windows.reset();
     background.checked = reviewFirst.checked = false; $('#image-background-help').hidden = true;
     language.replaceChildren(); picker.value = folder.value = ''; numbered.checked = false; void show(false); render();
   }

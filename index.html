@@ -1233,6 +1233,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           </section>
           <label class="field">OCR language<select id="image-language"></select></label>
           <fieldset id="image-layout" class="ocr-layout"></fieldset>
+          <label id="image-window-choice" class="checkbox-row"><input id="image-windows" type="checkbox"> Set OCR windows before scanning</label>
           <div id="image-background-options">
             <label class="checkbox-row"><input id="image-background" type="checkbox"> Run OCR in background</label>
             <div id="image-background-help" hidden>
@@ -1259,7 +1260,48 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <p id="image-status" role="status" class="field-note" hidden></p>
           <p id="image-error" role="alert" class="form-error" hidden></p>
           <div id="image-review" class="form-stack" hidden>
-            <label class="field">Page order<select id="image-pages" data-user-content></select></label>
+            <div class="image-page-nav">
+              <label class="field">Page order<select id="image-pages" data-user-content></select></label>
+              <button class="button secondary small" type="button" id="image-prev" aria-label="Previous page" title="Previous page">‹</button>
+              <button class="button secondary small" type="button" id="image-next" aria-label="Next page" title="Next page">›</button>
+            </div>
+            <div class="image-window-panel">
+              <div class="image-window-row">
+                <button id="image-window-edit" type="button" class="button quiet small" aria-expanded="false" aria-controls="image-window-tools"><i data-lucide="focus" aria-hidden="true"></i> OCR window</button>
+                <span id="image-window-size" class="field-note" dir="auto"></span>
+                <button type="button" class="icon-button" id="image-window-reset" title="Full page" aria-label="Full page"><i data-lucide="rotate-ccw" aria-hidden="true"></i></button>
+              </div>
+              <div id="image-window-stage">
+                <div id="image-window-frame">
+                  <img id="image-preview" alt="" draggable="false">
+                  <div id="image-window-box" aria-hidden="true" hidden>
+                    <i data-corner="nw"></i><i data-corner="ne"></i><i data-corner="sw"></i><i data-corner="se"></i>
+                  </div>
+                </div>
+              </div>
+              <div id="image-window-tools" hidden>
+                <p class="field-note">Drag a box around the text. Move it or drag a corner to resize.</p>
+                <div class="image-window-row">
+                  <button type="button" class="button secondary small" id="image-window-all">Apply to all pages</button>
+                  <button type="button" class="button secondary small" id="image-window-pick" aria-expanded="false" aria-controls="image-window-targets">Select pages…</button>
+                </div>
+                <div id="image-window-targets" hidden>
+                  <label class="field">Page numbers or ranges<input id="image-window-ranges" type="text" autocomplete="off" placeholder="1, 3–6, 9" data-user-content></label>
+                  <div id="image-window-pages"></div>
+                  <button id="image-window-apply" class="button primary small" type="button" disabled>Apply to selection</button>
+                </div>
+                <details id="image-window-precise">
+                  <summary>Window edges (%)</summary>
+                  <div class="image-window-coordinates">
+                    <label class="field">Left<input type="number" min="0" max="100" step="any" inputmode="decimal"></label>
+                    <label class="field">Top<input type="number" min="0" max="100" step="any" inputmode="decimal"></label>
+                    <label class="field">Right<input type="number" min="0" max="100" step="any" inputmode="decimal"></label>
+                    <label class="field">Bottom<input type="number" min="0" max="100" step="any" inputmode="decimal"></label>
+                  </div>
+                </details>
+                <p class="field-note" id="image-window-notice" role="status" hidden></p>
+              </div>
+            </div>
             <label class="field">Chapter title<input id="image-chapter-title" type="text" maxlength="250" autocomplete="off" data-user-content></label>
             <div class="pdf-text-actions" id="image-chapter-actions" hidden>
               <button type="button" id="image-chapter-earlier" class="button secondary small">Move chapter earlier</button>
@@ -1271,7 +1313,6 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
               <button type="button" id="image-rescan" class="button secondary small">Scan again</button>
               <button type="button" id="image-remove" class="button quiet small">Remove page</button>
             </div>
-            <img id="image-preview" alt="">
             <label class="field">Recognized text<textarea id="image-text" rows="6" dir="auto" data-user-content></textarea></label>
           </div>
         </section>

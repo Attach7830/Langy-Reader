@@ -19,6 +19,12 @@ On a self-hosted server, choose **Import book → Images to EPUB (OCR)**. Set th
 - **Chapter folders** group all the images in each subfolder into a single chapter named after that subfolder. For example, `Story/Chapter 2/1.png` and `Story/Chapter 2/2.png` become two pages in Chapter 2.
 - **Loose images** each become one chapter. For example, `Story/The Arrival.jpg` becomes a chapter named **The Arrival**.
 
+To leave out margins, headers or controls in screenshots, check **Set OCR windows before scanning** before adding images. Draw over the text on a page, then drag the box or its corners. Use **Window edges (%)** for precise placement. The arrows move between pages. Each selection follows its image when you change the order.
+
+**Apply to all pages** copies the current window to the batch and to images added later in this session. **Select pages…** lets you tick individual pages or enter ranges such as `1, 3–6`, then choose **Apply to selection**. Positions scale with each image. Use the reset arrow to return to **Full page**. Choose **Start OCR** once the windows are ready. The split-page divider is relative to the selected window.
+
+To adjust a completed scan, open **OCR window** on that page and choose **Scan changed pages**. Langy asks before replacing existing text. For background scans, the reader stores full page images with their windows in the draft so you can adjust them during review. Only the selected region is sent to the OCR provider.
+
 To scan while reading, check **Run OCR in background**. Set the book details, destination category and optional chapter numbering before choosing files. Keep the dialog open until the upload finishes. Once it closes automatically, you can close the browser. Langy saves each completed page on the server, resumes after restarts and imports the finished EPUB into your library.
 
 Choose **Review before importing** to edit the text and chapter titles first. Open **Process queue → Review scan** or **Import book → Images to EPUB (OCR) → Saved scans**. Choose **Import all saved scans** to turn existing scans into separate books without redoing OCR. If a page has no text or an import fails, the scan stays available with an explanation. Correct or remove blank pages in the editor before importing.

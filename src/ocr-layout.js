@@ -9,7 +9,7 @@ export function ocrLayout(root, { pdf = false } = {}) {
   const preview = field('preview'), page = field('page'), except = field('except'), note = field('note');
   const numbers = field('numbers'), rtl = field('rtl'), previous = field('prev'), next = field('next');
   const sample = field('sample'), host = field('pdf');
-  let book, renderer, controller, total, current = 1, touchStart;
+  let book, renderer, controller, total, current = 1, touchStart, imageWindow;
   const view = field('view'), headers = field('headers'), save = field('save');
   const offsets = new Map(), buttons = root.querySelectorAll('[data-turn]');
   let whole = 0, automatic;
@@ -54,7 +54,10 @@ export function ocrLayout(root, { pdf = false } = {}) {
       rotate.disabled = manual;
     }
     field('percent').textContent = divider.value + '%';
-    preview.style.setProperty('--divider', divider.value + '%');
+    // The OCR service splits the cropped page, so position its fold inside
+    // the current window, even when the original has asymmetric margins.
+    const [left, , right] = imageWindow || [0, 0, 1];
+    preview.style.setProperty('--divider', (left * 100 + Number(divider.value) * (right - left)) + '%');
     previous.disabled = !renderer || current <= 1;
     next.disabled = !renderer || current >= total;
     page.disabled = !renderer;
@@ -137,7 +140,8 @@ export function ocrLayout(root, { pdf = false } = {}) {
     const surface = pdf ? $('.pdf-sheet', host) : sample;
     if (!surface) return;
     const rect = surface.getBoundingClientRect();
-    if (rect.width) divider.value = Math.round(100 * (event.clientX - rect.left) / rect.width);
+    const [left, , right] = imageWindow || [0, 0, 1];
+    if (rect.width) divider.value = Math.round(100 * ((event.clientX - rect.left) / rect.width - left) / (right - left));
     update();
   }
   // A vertical swipe should only scroll the dialog. Tap or drag horizontally to set the fold.
@@ -164,7 +168,7 @@ export function ocrLayout(root, { pdf = false } = {}) {
     controller?.abort(); controller = undefined;
     renderer?.destroy(); renderer = undefined;
     host.replaceChildren(); field('loading').hidden = true;
-    book = undefined; total = undefined;
+    book = undefined; total = undefined; imageWindow = undefined;
     image.removeAttribute('src'); sample.replaceChildren();
   }
   function reset(layout, source, job) {
@@ -189,8 +193,11 @@ export function ocrLayout(root, { pdf = false } = {}) {
     update(); void showPdf();
   }
   reset();
-  function showImage(number, url) {
+  function showImage(number, url, bounds) {
     current = number;
+    imageWindow = bounds;
+    const [l, t, r, b] = bounds || [0, 0, 1, 1];
+    image.style.clipPath = bounds ? 'inset(' + [t, 1-r, 1-b, l].map(x => (100 * x) + '%').join(' ') + ')' : '';
     if (url && url !== image.getAttribute('src')) { image.src = url; sample.replaceChildren(image); }
     if (!url && image.parentNode) { image.removeAttribute('src'); sample.replaceChildren(); }
     update();
