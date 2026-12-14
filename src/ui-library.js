@@ -121,9 +121,11 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   }
   const pdfTiming = adjustPdfTiming({ saved: timingSaved });
   const epubTiming = adjustEpubTiming({ saved: timingSaved });
-  const epubNarration = epubNarrationEditor({ saved(book) {
+  const epubNarration = epubNarrationEditor({ saved(book, options) {
+    const current = snapshot.books.find(item => item.id === book.id) || book;
+    Object.assign(current, options);
     toast('Audiobook text selection saved.');
-    void showLearning(book, { textChanged: true, tab: 'audio' });
+    void showLearning(current, { textChanged: true, tab: 'audio' });
   } });
   let learningBook, learningTimer, libraryTimer, learningVisit = 0, libraryVisit = 0, learningParts = {}, learningPending = {};
   const chapterLists = new Map();
@@ -334,8 +336,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     const estimate = analysis?.reading?.band ? `Est. ${analysis.reading.band}` : '';
     readingDetails.append(element('span', 'book-meta', [vocabulary, estimate].filter(Boolean).join(' · ')));
     if (book.familiarity) {
-      const belowThreshold = $('#book-sort').value === 'known';
-      readingDetails.append(element('span', 'book-meta', (belowThreshold ? 'Below threshold: ' : 'Not yet seen: ') + unfamiliarLabel(book.familiarity, belowThreshold)));
+      readingDetails.append(element('span', 'book-meta', 'Not yet seen: ' + unfamiliarLabel(book.familiarity)));
     }
     card.append(readingDetails);
     if (!safeMode) {

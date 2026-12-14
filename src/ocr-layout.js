@@ -177,6 +177,7 @@ export function ocrLayout(root, { pdf = false } = {}) {
       [...job.turns].forEach((n, i) => { if (n !== '0') offsets.set(i + 1, Number(n)); });
     }
     field('sections').checked = Boolean(job?.sectionHeadings ?? source?.sectionHeadings);
+    field('chapters').checked = Boolean(job?.chapterBreaks ?? source?.chapterBreaks);
     headers.value = job?.headerMode ?? (source?.separateRunningHeaders ? 'separate'
       : (job?.detectHeaders ?? source?.removeRunningHeaders) ? 'remove' : 'off');
     book = source; current = pdf ? 1 : 0;
@@ -195,5 +196,5 @@ export function ocrLayout(root, { pdf = false } = {}) {
     update();
   }
   return { value, reset, close, showImage, showPdf, turns, save, update,
-    headerMode: () => headers.value, sectionHeadings: () => field('sections').checked };
+    headerMode: () => headers.value, sectionHeadings: () => field('sections').checked, chapterBreaks: () => field('chapters').checked };
 }

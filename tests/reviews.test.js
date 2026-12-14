@@ -37,7 +37,7 @@ test('annual PNG covers January through December and deduplicates dates and book
   assert.equal(preview.longest,2);
   const png=await yearPoster(stats);
   assert.equal(png.toString('hex',0,8),'89504e470d0a1a0a');
-  assert.equal(png.readUInt32BE(16),1080); assert.equal(png.readUInt32BE(20),1440);
+  assert.equal(png.readUInt32BE(16),1080); assert.equal(png.readUInt32BE(20),1728);
   assert.notDeepEqual(await yearPoster(preview),png);
 });
 
@@ -137,7 +137,7 @@ test('language rows combine regional variants, split tracked time and count mult
   stats.ranks[2].fresh++;
   assert.notDeepEqual(await yearPoster(stats),png,'non-leading language is printed');
   stats.ranks.push({language:'fr',days:1,books:1,milliseconds:2000,fresh:1});
-  assert.ok((await yearPoster(stats)).readUInt32BE(20)>1440,'extra languages get their own space');
+  assert.ok((await yearPoster(stats)).readUInt32BE(20)>1728,'extra languages get their own space');
   assert.equal(safeModeAllows('GET','/api/proficiency/reviews/2026/languages'),true);
   assert.equal(safeModeAllows('POST','/api/proficiency/reviews/2026/languages'),false);
 });
@@ -168,4 +168,24 @@ test('existing posters remain intact until an explicit preview update, including
   await store.archive('a',undefined,true);
   assert.equal(store.languages('a',2026)[1].milliseconds,90000);
   assert.equal(draws,2);
+});
+
+test('the daily heatmap combines minutes across languages, keeps leap days and outlines future dates', async () => {
+  const es = [{...row('2024-02-29'),ms:60000},{...row('2024-12-31'),ms:120000}];
+  const pt = [{...row('2024-02-29'),ms:90000}];
+  const input = [{language:'es',activity:es},{language:'pt',activity:pt}];
+  const {calendar}=reviewStats(2024,input,'2024-12-13');
+  assert.equal(calendar.days.length,366);
+  assert.equal(calendar.days[0].weekday,0);
+  assert.equal(calendar.days[59].minutes,2.5);
+  assert.equal(calendar.days.at(-1).future,true);
+  assert.equal(calendar.days.at(-1).minutes,0);
+  const final=reviewStats(2024,input);
+  assert.equal(final.calendar.days.at(-1).minutes,2);
+  assert.equal(new Set(calendar.days.map(d=>d.week*7+d.weekday)).size,366);
+  assert.equal(reviewStats(2012,[]).calendar.weeks,54);
+  assert.equal(reviewStats(2026,[]).calendar.days.length,365);
+  const png = await yearPoster(final);
+  es[0].ms=30000; es[1].ms+=30000;
+  assert.notDeepEqual(await yearPoster(reviewStats(2024,input)),png,'shifting minutes changes the poster even with identical annual totals');
 });

@@ -233,7 +233,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
         form.elements.seriesIndex.disabled = !form.elements.series.value.trim();
         form.elements.categoryId.dispatchEvent(new Event('change'));
         numbered.checked = data.numbered;
-        layout.reset(data.layout);
+        layout.reset(data.layout, data);
         let index = 0;
         for (const chapter of data.chapters) {
           chapters.push({ title: chapter.title, pages: chapter.names.map(name => ({
@@ -280,6 +280,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     message('#image-status', 'Uploading pages…');
     try {
       body.layout = layout.value(pages.length);
+      if (layout.chapterBreaks()) body.chapterBreaks = true;
       body.autoImport = !reviewFirst.checked;
       if (body.autoImport) {
         const code = parseLanguage(fields.language);
@@ -338,6 +339,7 @@ export function imageBook(form, readingLanguages, metadata = {}) {
         job.signal.throwIfAborted();
         const body = new FormData();
         body.set('language', code);
+        if (layout.chapterBreaks()) body.set('chapterBreaks', '1');
         const options = imageLayout(settings, pages.indexOf(page) + 1);
         if (options) body.set('layout', JSON.stringify(options));
         body.set('image', image, 'page.jpg');
@@ -450,7 +452,8 @@ export function imageBook(form, readingLanguages, metadata = {}) {
     if (!title) throw new Error('Enter a title for the EPUB.');
     const language = fields.language.value.trim() ? parseLanguage(fields.language.value) : pages[0].language;
     if (!language) throw new Error('Choose a language or enter a valid language code.');
-    const book = { id: crypto.getRandomValues(new Uint32Array(4)).join('-'), updatedAt: Date.now(), title, author, language };
+    const book = { id: crypto.getRandomValues(new Uint32Array(4)).join('-'), updatedAt: Date.now(), title, author, language,
+      chapterBreaks: layout.chapterBreaks() };
     const ordered = chapters.map((chapter, i) => {
       const title = chapterTitle(chapter, i).trim();
       if (!title) {

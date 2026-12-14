@@ -7,7 +7,7 @@ import { join } from 'node:path';
 // Increment when the generation instructions or output contract change.
 const version = 1;
 const methods = new Map(['word', 'summary', 'phrase', 'bookQuestion', 'characterGuide', 'readingLevel', 'discoveryPlan', 'discoveryRecommendations'].map((name) => [name, 1]));
-methods.set('cleanOCR', 2);
+methods.set('cleanOCR', 1);
 methods.set('phrase', 2);
 methods.set('vocabularyMeaning', 2);
 const canonical = (value) => JSON.stringify(value, (_, item) => item && typeof item === 'object' && !Array.isArray(item)
@@ -34,8 +34,9 @@ export function openAICache(dir, { policy, identity }) {
     const visitor = context.getStore(), scope = policy(visitor);
     if (!scope?.enabled || scope.expires != null && scope.expires <= Date.now()) return ai[name](...source, signal);
     const model = identity(), epoch = epochs.get(scope.owner) || 0;
-    // Refresh the old circular explanations without discarding translations or other saved work.
-    const revision = name === 'word' && ['definition', 'context'].includes(source[0]?.mode) ? 'word-gloss-2' : version;
+    // Refresh changed prompts without discarding translations or other saved work.
+    const revision = name === 'cleanOCR' ? 'ocr-context-2'
+      : name === 'word' && ['definition', 'context'].includes(source[0]?.mode) ? 'word-gloss-2' : version;
     const key = createHash('sha256').update(canonical([revision, model, name, source])).digest('hex');
     prune();
     const row = db.prepare('SELECT json FROM responses WHERE owner=? AND key=?').get(scope.owner, key);

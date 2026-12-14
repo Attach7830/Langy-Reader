@@ -219,7 +219,21 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   assert.ok(markers[1].time > markers[0].time + 2.5, 'the narrated heading has a pause');
   assert.equal(learning.queueBook(book).id, detected.id);
   assert.equal(analyzedText.length, analyzedBefore, 'chapter detection alone does not reanalyze the book');
-  whole.revision = learning.saveEpubAudioText(book, { ...whole, revision: withHeadings.revision }).revision;
+  const format = { ...whole, revision:withHeadings.revision, detectHeadings:true, spaceHeadings:true };
+  assert.throws(() => learning.saveEpubAudioText(book,{ ...format,spaceHeadings:1 }), { status:422 });
+  assert.throws(() => learning.saveEpubAudioText(book,{ ...format,removeLinks:'on' }), { status:422 });
+  const spaced=learning.saveEpubAudioText(book,format);
+  assert.equal(spaced.selection.spaceHeadings,true);
+  assert.deepEqual(learning.epubReaderOptions(book),{spaceHeadings:true});
+  assert.notEqual(spaced.revision, withHeadings.revision);
+  assert.equal(learning.info(book).state,'ready');
+  assert.equal(learning.queueBook(book).id,detected.id,'spacing does not invalidate the existing audio');
+  const noLinks = learning.saveEpubAudioText(book,{...format,revision:spaced.revision,removeLinks:true});
+  assert.deepEqual(learning.epubReaderOptions(book),{spaceHeadings:true,removeLinks:true});
+  await analyzed();
+  whole.revision = learning.saveEpubAudioText(book, { ...whole, revision: noLinks.revision }).revision;
+  assert.deepEqual(learning.epubReaderOptions(book),{});
+  await analyzed();
   spoken.length = 0;
   assert.throws(() => learning.saveEpubAudioText(book, { ...whole, cleanup: ['unknown'] }), { status: 422 });
   assert.throws(() => learning.saveEpubAudioText(book, {

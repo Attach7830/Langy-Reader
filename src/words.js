@@ -62,11 +62,33 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
       activate: () => { activeChooser = key; }, changed: () => { if (active && !bubble.hidden) place(active.rect); } });
     choosers.push({ key, ...control }); return control.root;
   }
+  function revealMandarin() {
+    if (!active || !bubble.classList.contains('mandarin-compact')) return false;
+    active.expanded = true;
+    bubble.classList.remove('mandarin-compact');
+    hint.hidden = false;
+    const card = answer.querySelector('.mandarin-card');
+    card.removeAttribute('role');
+    card.removeAttribute('tabindex');
+    card.removeAttribute('aria-keyshortcuts');
+    place(active.rect);
+    return true;
+  }
   function cycle(step) {
+    const revealed = revealMandarin();
     const current = choosers.find((item) => item.key === activeChooser && item.count > 1) || choosers.find((item) => item.count > 1);
-    if (!current) return false;
+    if (!current) return revealed;
     current.cycle(step); return true;
   }
+  bubble.addEventListener('click', revealMandarin);
+  bubble.addEventListener('keydown', event => {
+    if (bubble.classList.contains('mandarin-compact') && ['ArrowUp', 'ArrowDown'].includes(event.key)
+      && keydown(event)) event.stopPropagation();
+    if (['Enter', ' '].includes(event.key) && revealMandarin()) {
+      event.preventDefault();
+      answer.querySelector('.meaning-toggle')?.focus({ preventScroll: true });
+    }
+  }, true);
   const isControl = (target) => target?.closest?.('button,a,input,select,textarea,summary,[role="option"],[role="listbox"]');
   bubble.addEventListener('pointerdown', (event) => {
     touch = event.pointerType === 'touch' && !isControl(event.target) ? { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, moved: false } : null;
@@ -158,11 +180,20 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
     lemmaLabel.hidden = chinese || !detected?.lemma;
     function display(result) {
       choosers = [];
+      const compact = Boolean(result.mandarin && !item.expanded);
+      bubble.classList.toggle('mandarin-compact', compact);
+      hint.hidden = compact;
       if (result.mandarin) {
         heading.textContent = result.mandarin.word;
         hint.textContent = 'Mandarin dictionary';
         answer.replaceChildren(mandarinHelp(result.mandarin, choose, (word) => { heading.textContent = word; },
           result.text ? `${result.status === 'context' ? 'AI context explanation' : label}: ${result.text}` : ''));
+        if (compact) {
+          const card = answer.querySelector('.mandarin-card');
+          card.tabIndex = 0;
+          card.setAttribute('role', 'button');
+          card.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
+        }
         return;
       }
       answer.lang = result.language ?? target;

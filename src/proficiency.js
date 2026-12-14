@@ -4,11 +4,14 @@ import { baseLanguage } from '../shared/language.js';
 import { activityIn, periodBounds } from '../shared/profile-calendar.js';
 import { readingDuration } from './ui-reading-time.js';
 import { compactHistory, comprehensionLevels } from '../shared/proficiency.js';
+import { translateUI } from './i18n.js';
+import { profileCalendar } from './reading-calendar.js';
 import { proficiencyChart } from './proficiency-chart.js';
 
 const format = (value) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value);
 export function proficiencyPage({ preferences }) {
   const calendar = $('#period-date'), buttons = [...document.querySelectorAll('[data-period]')];
+  const showCalendar = profileCalendar();
   let period = 'all';
   const today = () => result?.today || new Date().toISOString().slice(0,10);
   function shift(step) {
@@ -39,7 +42,8 @@ export function proficiencyPage({ preferences }) {
     $('#proficiency-seen').textContent = format(data.seen); $('#proficiency-seen-unit').textContent = data.unit === 'characters' ? 'Han characters encountered' : 'lemmas encountered';
     $('#proficiency-known').textContent = format(data.likelyKnown); $('#proficiency-hours').textContent = format(data.totalHours);
     $('#proficiency-books').textContent = format(data.books); $('#proficiency-authors').textContent = `${format(data.authors)} identifiable authors in your current library`;
-    $('#proficiency-threshold').textContent = `“Likely familiar” uses your current threshold of ${format(result.threshold)} exposures. This is an exposure proxy, not a vocabulary test.`;
+    $('#proficiency-threshold').textContent = translateUI('A word counts as likely familiar after {limit} exposures. This is an estimate of exposure.')
+      .replace('{limit}',format(result.threshold));
     $('#proficiency-hours-detail').textContent = `${format(data.trackedHours)} active reading hours in Langy + ${format(data.outsideHours)} estimated hours outside Langy.`;
     for (const kind of ['reading','listening']) {
       const estimate = data[kind + 'Estimate']; $('#proficiency-' + kind + '-range').textContent = estimate.range || 'Not estimated yet';
@@ -48,7 +52,8 @@ export function proficiencyPage({ preferences }) {
     $('#proficiency-familiarity').hidden = data.familiarEncounterPercent == null;
     $('#proficiency-familiarity-meter').value = data.familiarEncounterPercent || 0;
     $('#proficiency-familiarity-caption').textContent = `${format(data.familiarEncounterPercent || 0)}% of logged encounters involve vocabulary above your exposure threshold. Frequent vocabulary contributes more to this measure. It estimates familiarity in your recorded reading, rather than comprehension.`;
-    $('#proficiency-exposure-note').textContent = `${format(data.exposures)} recorded encounters: ${format(data.trackedExposures)} from reading and ${format(data.completionExposures)} added by books marked read. Repetition and book completion do not prove retention.`;
+    $('#proficiency-exposure-note').textContent = translateUI('{count} recorded encounters · {read} while reading · {marked} from books marked as read')
+      .replace('{count}',format(data.exposures)).replace('{read}',format(data.trackedExposures)).replace('{marked}',format(data.completionExposures));
     $('#proficiency-input-hours').value = data.outsideHours; $('#proficiency-reading').value = data.readingCheck; $('#proficiency-listening').value = data.listeningCheck;
     renderChart();
   }
@@ -60,6 +65,7 @@ export function proficiencyPage({ preferences }) {
     calendar.max=today();
     if (!calendar.value || calendar.value>today()) calendar.value=today();
     const bounds = period==='all' ? {start:'',end:'9999-12-31'} : periodBounds(period,calendar.value);
+    showCalendar(data.activity || [],today(),period === 'all' ? null : calendar.value);
     const totals=activityIn(data.activity || [],bounds);
     if (period!=='all') {
       $('#period-prev').disabled=bounds.start<='0001-01-01';

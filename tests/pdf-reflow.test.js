@@ -97,9 +97,10 @@ test('rebuilding an EPUB uses no OCR request, keeps the original PDF and reviewe
   const ocr = await openPDFOCR(dir, { library, request() { assert.fail('Reflow must not call the OCR engine'); } });
   let learning;
   t.after(async () => { ocr.close(); await learning?.remove(book.id); await rm(dir, { recursive: true, force: true }); });
-  const options = { mode: 'reflow', layout: { divider: 47, single: [2], removePageNumbers: true }, sectionHeadings: true };
+  const options = { mode: 'reflow', layout: { divider: 47, single: [2], removePageNumbers: true }, sectionHeadings: true, chapterBreaks: true };
   assert.throws(() => ocr.queue({ ...book, canEdit: false }, options), { status: 403 });
   assert.throws(() => ocr.queue(book, { ...options, sectionHeadings: 'true' }), { status: 422 });
+  assert.throws(() => ocr.queue(book, { ...options, chapterBreaks: 'true' }), { status:422 });
   const apply = async () => {
     ocr.queue(book, options);
     await until(() => {
@@ -117,6 +118,8 @@ test('rebuilding an EPUB uses no OCR request, keeps the original PDF and reviewe
   assert.equal(library.bookmarks(book.id)[0].note, 'Saved');
   assert.deepEqual(await readFile(library.filePath(book)), source);
   const reopened = await openLibrary(dir);
+  assert.equal(reopened.getBook(book.id).chapterBreaks,1);
+  assert.equal(ocr.status(book).chapterBreaks,true);
   assert.deepEqual(reopened.pdfLayout(reopened.getBook(book.id)), library.pdfLayout(book));
   t.mock.method(globalThis, 'fetch', async url => {
     assert.equal(new URL(url).pathname, '/analyze');
@@ -140,4 +143,25 @@ test('rebuilding an EPUB uses no OCR request, keeps the original PDF and reviewe
   assert.ok(html.includes('margin: 1.4em 0 1em'));
   assert.ok(html.indexOf('Right begins.') < html.indexOf('Early voyages'));
   assert.deepEqual(await readFile(library.filePath(book)), source);
+});
+
+test('tight chapter lines get an optional paragraph break for embedded text and image scans', async t => {
+  const scan = document([[[60,700,'Chapter IV'],[60,684,'The river ran.'],[60,668,'Another line.']]]);
+  const signal = new AbortController().signal;
+  const [normal] = await reflowPDF(scan,{},signal);
+  assert.equal(normal.text,'Chapter IV The river ran. Another line.');
+  const [spaced] = await reflowPDF(scan,{chapterBreaks:true},signal);
+  assert.equal(spaced.text,'Chapter IV\n\nThe river ran. Another line.');
+  assert.deepEqual(spaced.headings,[0]);
+  const dir = await mkdtemp(join(tmpdir(),'langy-chapter-breaks-'));
+  const library = await openLibrary(dir);
+  const service = await openPDFOCR(dir,{ library, request: async url => {
+    if (url.pathname==='/ocr/languages') return Response.json({languages:['eng']});
+    assert.notEqual(url.pathname,'/pdf');
+    return new Response(scan);
+  } });
+  t.after(async()=>{await service.close(); library.close?.(); await rm(dir,{recursive:true,force:true});});
+  const {createCanvas} = await import('@napi-rs/canvas');
+  const result = await service.extractPage(createCanvas(64,64).toBuffer('image/jpeg'),'eng',signal,{chapterBreaks:true});
+  assert.equal(result,spaced.text);
 });

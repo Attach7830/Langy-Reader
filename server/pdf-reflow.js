@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { RequestError } from './books.js';
+import { isChapterHeading } from '../shared/epub-headings.js';
 
 const median = (values, fallback = 0) => values.length ? values.sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)] : fallback;
 const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
@@ -96,7 +97,7 @@ function sectionBlocks(lines) {
     const gap = previous ? line.y - previous.y : Infinity;
     const newStyle = previous && Math.max(previous.size, line.size) >= 1.18 * size &&
       Math.max(previous.size, line.size) > 1.23 * Math.min(previous.size, line.size);
-    if (gap > 1.43 * pitch || newStyle || line.repeated || previous?.repeated) blocks.push([]);
+    if (gap > 1.43 * pitch || newStyle || line.repeated || previous?.repeated || line.chapter || previous?.chapter) blocks.push([]);
     blocks.at(-1).push(line);
     previous = line;
   }
@@ -109,7 +110,7 @@ function sectionBlocks(lines) {
     const isolated = next && next.y - block.at(-1).y > 1.43 * pitch;
     // A gap on both sides can identify a wrapped subheading even in an
     // invisible OCR layer where boldface and the original font are lost.
-    const heading = !first.repeated && !first.vertical && block.length <= 3 && text.length <= 180 &&
+    const heading = first.chapter || !first.repeated && !first.vertical && block.length <= 3 && text.length <= 180 &&
       !block.some(line => line.wideGap) &&
       (numeral || (/\p{L}/u.test(text) && !/[.,;，。；、…-]$/u.test(text) &&
         (large || upper || (isolated && (first.centered || first.top < .85)))));
@@ -117,8 +118,8 @@ function sectionBlocks(lines) {
   });
 }
 
-export function formatPages(pages, { headerMode, sectionHeadings }) {
-  const running = sectionHeadings || headerMode === 'remove' || headerMode === 'separate' ? repeatedLines(pages) : new Set();
+export function formatPages(pages, { headerMode, sectionHeadings, chapterBreaks }) {
+  const running = sectionHeadings || chapterBreaks || headerMode === 'remove' || headerMode === 'separate' ? repeatedLines(pages) : new Set();
   return pages.map((sides, index) => {
     const parts = [], headings = [];
     const canRemove = headerMode === 'remove' && sides.some(lines => lines.some(line => !running.has(line)));
@@ -127,10 +128,16 @@ export function formatPages(pages, { headerMode, sectionHeadings }) {
       for (const line of lines) {
         line.repeated = running.has(line);
         line.running = line.repeated && headerMode === 'separate';
+        // Catch chapter labels before line joining erases their boundaries.
+        // Standalone counters near a margin are more likely to be folios.
+        line.chapter = chapterBreaks && !line.repeated && !line.vertical && !line.wideGap
+          && isChapterHeading(line.text, Boolean(line.centered && line.top > .1 && line.top < .8));
       }
       let paragraph = '';
       const flush = () => { if (paragraph) parts.push(paragraph); paragraph = ''; };
-      const blocks = sectionHeadings ? sectionBlocks(lines) : lines.map(line => ({ text: line.text, separate: line.running }));
+      const blocks = sectionHeadings ? sectionBlocks(lines) : lines.map(line => ({
+        text: line.text, heading: line.chapter, separate: line.running || line.chapter,
+      }));
       for (const block of blocks) {
         if (block.separate) {
           flush();

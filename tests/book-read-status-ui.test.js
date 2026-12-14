@@ -51,9 +51,8 @@ test('library read controls show saved status, filter books, prevent duplicate s
   assert.equal(document.querySelector('#reading-summary').textContent, 'Total words read: 2,000 · Mandarin characters read: 20');
   const sort = document.querySelector('#book-sort');
   const links = () => [...document.querySelectorAll('#books a[href^="#read/"]')].map((link) => link.getAttribute('href'));
-  sort.value = 'known'; sort.dispatchEvent(new dom.window.Event('change'));
-  assert.deepEqual(links(), ['#read/two', '#read/one']);
-  assert.match(card('two').textContent, /Below threshold: 60 Spanish lemmas \(30 per 1,000 words\)/);
+  assert.equal(sort.querySelector('option[value="known"]'), null);
+  assert.equal(sort.querySelector('option[value="familiar"]').textContent, 'Fewest new words');
   sort.value = 'familiar'; sort.dispatchEvent(new dom.window.Event('change'));
   assert.deepEqual(links(), ['#read/one', '#read/two'], 'the longer book ranks first despite having more unfamiliar lemmas and worse inventory coverage');
   assert.match(card('one').textContent, /Not yet seen: 30 Spanish lemmas \(10 per 1,000 words\)/);

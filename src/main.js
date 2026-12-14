@@ -37,7 +37,7 @@ import { readingPreferences, readingFontSize, fontSizeChange, noteTouchPinch } f
 import { temporaryControls } from './reader-peek.js';
 import { discoveryScreen } from './ui-discovery.js';
 import { locationHistory } from './location-history.js';
-import { findShortcut, readingShortcut } from './reader-shortcuts.js';
+import { coverSizeShortcut, findShortcut, readingShortcut } from './reader-shortcuts.js';
 import { accountSession, beforeSignOut } from './auth.js';
 import { accountPanel } from './ui-accounts.js';
 import { userFonts } from './user-fonts.js';
@@ -280,9 +280,9 @@ function applySettings(updated, aiChanged, notify = true) {
   const relayout = ['size', 'touchSize', 'font', 'line', 'width', 'summaryLanguage', 'showPinyin', 'languageDefaultsMode', 'languageDefaults'].some((key) => JSON.stringify(settings[key]) !== JSON.stringify(updated[key]));
   const syncChanged = settings.progressSyncEnabled !== updated.progressSyncEnabled;
   const libraryChanged = settings.nativeLanguage !== updated.nativeLanguage || settings.quietLibrary !== updated.quietLibrary || settings.showSharedBooks !== updated.showSharedBooks
-    || settings.libraryLayout !== updated.libraryLayout || settings.coversOnly !== updated.coversOnly || settings.cacheCovers !== updated.cacheCovers;
+    || settings.coversOnly !== updated.coversOnly || settings.cacheCovers !== updated.cacheCovers;
   const cacheChanged = settings.cacheAI !== updated.cacheAI;
-  const libraryFormatChanged = settings.libraryFormat !== updated.libraryFormat;
+  const libraryViewChanged = settings.libraryFormat !== updated.libraryFormat || settings.libraryLayout !== updated.libraryLayout;
   settings = saveSettings(updated, { notify });
   proficiency.preferencesChanged();
   if (settings.cacheCovers === false) void coverCache.clear().catch(() => {});
@@ -290,7 +290,7 @@ function applySettings(updated, aiChanged, notify = true) {
   $('#immersion-toggle').setAttribute('aria-pressed', String(settings.immersionMode));
   if (libraryChanged && activeBook) updateComprehension();
   if (libraryChanged) void library.refresh().catch((error) => message('#library-error', error.message));
-  else if (libraryFormatChanged) library.render();
+  else if (libraryViewChanged) library.render();
   words.clear(); phrases.clear();
   applyAppearance();
   syncFullscreen();
@@ -729,7 +729,7 @@ async function openBook(book, textEdition = readingPdfEpub && activeBook?.id ===
     readerModuleReady();
     const opened = await open({
       host: viewer, url: `/api/books/${book.id}/file${book.contentRevision ? '?revision=' + encodeURIComponent(book.contentRevision) : ''}`, position, archive, pdfSource,
-      language: book.language, settings: readingPreferences(comprehensionPreferences()), signal,
+      language: book.language, settings: readingPreferences(comprehensionPreferences()), signal, removeLinks: book.removeLinks, spaceHeadings: book.spaceHeadings,
       hooks: {
         keydown, bindWords: (...args) => { const wordCleanup = words.bind(...args), phraseCleanup = phrases.bind(args[0]); return () => { wordCleanup?.(); phraseCleanup(); }; }, bindPageNavigation: pageGestures.bind,
         followLink: (target) => signal.aborted ? false : returnHistory.follow(target),
@@ -907,6 +907,15 @@ function contents() { words.clear(); contentsUI.open(); }
 for (const id of ['jump-page', 'page-label']) $(`#${id}`).addEventListener('click', () => { words.clear(); pageJump.open(); });
 
 function keydown(event) {
+  if ((event.key === '[' || event.key === ']') && document.body.dataset.auth === 'ready'
+      && !$('#library-screen').hidden && !document.querySelector('dialog[open]')) {
+    const libraryLayout = coverSizeShortcut(event, settings.libraryLayout, $('#books'));
+    if (libraryLayout) {
+      event.preventDefault();
+      applySettings({ ...settings, libraryLayout });
+    }
+    return;
+  }
   if (findShortcut(event)) {
     if (document.body.dataset.auth !== 'ready' || document.querySelector('dialog[open]:not(#book-tools-dialog)')) return;
     const field = event.target?.closest?.('input, textarea, [contenteditable]');

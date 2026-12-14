@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { adjacentSection } from '../src/section-navigation.js';
-import { findShortcut, readingShortcut } from '../src/reader-shortcuts.js';
+import { coverSizeShortcut, findShortcut, readingShortcut } from '../src/reader-shortcuts.js';
 import { defaults } from '../src/settings.js';
 
 test('section navigation follows logical boundaries and stops at the ends', () => {
@@ -22,4 +22,13 @@ test('Ctrl arrows skip sections while plain arrows, editing and shift selection 
   assert.equal(readingShortcut(event(), defaults), 'nextSection'); assert.equal(readingShortcut(event({ key: 'ArrowLeft' }), defaults), 'previousSection');
   assert.equal(readingShortcut(event({ ctrlKey: false }), defaults), 'next');
   for (const values of [{ repeat: true }, { shiftKey: true }, { metaKey: true }, { target: { closest: () => true } }, { target: { ownerDocument: { getSelection: () => 'selected words' } } }]) assert.equal(readingShortcut(event(values), defaults), null);
+});
+
+test('brackets cycle one to six library columns and leave editing shortcuts alone', () => {
+  assert.equal(coverSizeShortcut({key:'['}, '3'), '4');
+  assert.equal(coverSizeShortcut({key:']'}, '3'), '2');
+  assert.equal(coverSizeShortcut({key:'['}, '6'), '1');
+  assert.equal(coverSizeShortcut({key:']'}, '1'), '6');
+  for (const event of [{repeat:true},{ctrlKey:true},{altKey:true},{target:{closest:()=>true}},{isComposing:true}])
+    assert.equal(coverSizeShortcut({key:'[',...event}, '3'), null);
 });

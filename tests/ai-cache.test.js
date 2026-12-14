@@ -72,7 +72,7 @@ test('failures, fully cancelled requests, expired demo scopes and missing scopes
 
 test('all text generation entry points, including vocabulary and background jobs, use their explicit account scope', async (t) => {
   const f = await fixture(t), service = f.open(); let calls = 0;
-  const names = ['word', 'summary', 'bookQuestion', 'characterGuide', 'readingLevel', 'discoveryPlan', 'discoveryRecommendations', 'vocabularyMeaning'];
+  const names = ['word', 'summary', 'bookQuestion', 'characterGuide', 'readingLevel', 'discoveryPlan', 'discoveryRecommendations', 'vocabularyMeaning', 'cleanOCR'];
   const ai = service.wrap(Object.fromEntries(names.map((name) => [name, async (...args) => { calls++; assert.ok(args.at(-1) instanceof AbortSignal); return { text: name }; }])));
   await Promise.all(['one', 'two'].map((id) => service.run({ id }, async () => {
     for (const name of names) {

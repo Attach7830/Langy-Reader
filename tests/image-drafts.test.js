@@ -110,9 +110,12 @@ test('background OCR yields between pages and cancelling aborts the current page
 });
 
 test('background OCR imports an owned, numbered EPUB with its metadata and releases draft storage', async t => {
-  const text = ['A first paragraph.', 'End of the story.'];
-  const { service, id, library, scheduler, start, imported } = await setup(t, async () => text.shift(), {
-    autoImport: true, language: 'spa', fields: { author: 'Author', categoryId: 'novels', series: 'Books', seriesIndex: '2' },
+  const text = ['Capítulo IV\nA first paragraph.', 'End of the story.'];
+  const { service, id, library, scheduler, start, imported } = await setup(t, async (_image,_language,_signal,options) => {
+    assert.equal(options.chapterBreaks,true);
+    return text.shift();
+  }, {
+    autoImport: true, chapterBreaks: true, language: 'spa', fields: { author: 'Author', categoryId: 'novels', series: 'Books', seriesIndex: '2' },
     importFields: { autoAudiobook: true, audiobookDelayMinutes: 7 },
     chapters: [{ title: 'A', names: ['1.png'] }, { title: 'B', names: ['2.png'] }],
   });
@@ -132,6 +135,8 @@ test('background OCR imports an owned, numbered EPUB with its metadata and relea
   const chapters = await extractBook(book, library.filePath(book));
   assert.deepEqual(chapters.map(c => c.title), ['1', '2']);
   assert.match(chapters[0].text, /first paragraph/);
+  const chapter = chapters[0];
+  assert.ok(chapter.speechBlocks.some(block=>block.kind==='heading' && chapter.text.slice(block.from,block.to)==='Capítulo IV'));
   assert.match(chapters[1].text, /End of the story/);
 });
 

@@ -31,6 +31,8 @@ function manifest(input) {
     if (typeof value === 'string') fields[key] = value.slice(0, 1024);
   }
   const options = { layout: scanLayout(input.layout, total) };
+  if (input.chapterBreaks !== undefined && typeof input.chapterBreaks !== 'boolean') throw new RequestError(422, 'Choose whether to separate chapter headings.');
+  if (input.chapterBreaks) options.chapterBreaks = true;
   if (input.autoImport === true) {
     options.autoImport = true;
     options.importFields = {
@@ -130,7 +132,7 @@ export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage, l
         number: i + 1, title: data.numbered ? String(i + 1) : title.trim(),
         text: names.map(() => results[offset++].trim()).join('\n\n'),
       }));
-      const bytes = Buffer.from(await pdfEpub({ ...fields, id, updatedAt: Date.now() }, { pages, chapterHeadings: true }));
+      const bytes = Buffer.from(await pdfEpub({ ...fields, id, updatedAt: Date.now(), chapterBreaks: data.chapterBreaks }, { pages, chapterHeadings: true }));
       if (bytes.length > maxUpload) throw new RequestError(413, 'The scanned EPUB exceeds the book size limit.');
       const path = join(library.uploads, 'scan-' + id + '.epub');
       try {
@@ -158,7 +160,9 @@ export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage, l
           if (!access.active || access.safeMode) throw new RequestError(403, 'OCR is unavailable for this account.');
           if (row.connection !== ocr.fingerprint()) throw new RequestError(409, 'The OCR connection changed. Retry to use the new connection.');
           const { image } = db.prepare('SELECT image FROM pages WHERE id=? AND ordinal=?').get(id, index);
-          const text = await ocr.extractPage(Buffer.from(image), language, controller.signal, { scheduled: true, layout: imageLayout(data.layout, index + 1) });
+          const text = await ocr.extractPage(Buffer.from(image), language, controller.signal, {
+            scheduled: true, layout: imageLayout(data.layout, index + 1), chapterBreaks: data.chapterBreaks,
+          });
           controller.signal.throwIfAborted();
           // Commit the text and progress together, before yielding the worker.
           db.exec('BEGIN');

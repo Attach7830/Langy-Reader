@@ -131,6 +131,7 @@ export function pdfOCR({ changed, review, readingLanguages = () => defaults.read
       const body = { turns, sourceRevision: book.contentRevision, mode: rotationOnly ? 'rotate' : form.elements.mode.value };
       if (!rotationOnly) {
         Object.assign(body, { layout: layout.value(), headerMode: layout.headerMode(), sectionHeadings: layout.sectionHeadings() });
+        if (layout.chapterBreaks()) body.chapterBreaks = true;
         if (!reuse()) Object.assign(body, { languages: [...languages.selectedOptions].map(option => option.value),
           rotate: !turns && form.elements.rotate.checked });
       }

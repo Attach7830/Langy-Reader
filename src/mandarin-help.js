@@ -4,10 +4,18 @@ import { meaningChoices } from './meaning-choices.js';
 export function mandarinHelp(entry, choose = (values, label, key, render) => meaningChoices(values, { label, render }).root, select = () => {}, extra = '') {
   const box = element('div', 'mandarin-help');
   box.lang = 'en';
-  const cards = [{ word: entry.word, pinyin: entry.pinyin, whole: true,
-    meanings: entry.senses.flatMap((sense) => sense.meanings) },
-  ...(entry.characters || []).filter(() => [...entry.word].length > 1).map((item) => ({ ...item, word: item.character }))];
-  box.append(choose(cards.map((card) => `${card.word} · ${card.pinyin || ''}`), 'word or character', 'mandarin-stack', (index) => {
+  const single = [...entry.word].length === 1;
+  const meanings = entry.senses.flatMap(sense => sense.meanings);
+  // A one-character word has no character cards to cycle through. Give
+  // each gloss its own card, paired with that sense's pronunciation.
+  const cards = single && meanings.length
+    ? entry.senses.flatMap(sense => sense.meanings.map(meaning => ({
+      word: entry.word, pinyin: sense.pinyin || entry.pinyin, whole: true, meanings: [meaning],
+    })))
+    : [{ word: entry.word, pinyin: entry.pinyin, whole: true, meanings: single ? entry.characters?.[0]?.meanings || [] : meanings },
+      ...(!single ? entry.characters || [] : []).map(item => ({ ...item, word: item.character }))];
+  const labels = cards.map(card => single ? [card.pinyin, card.meanings[0]].filter(Boolean).join(' · ') : `${card.word} · ${card.pinyin || ''}`);
+  box.append(choose(labels, single ? 'meaning' : 'word or character', 'mandarin-stack', (index) => {
     const card = cards[index], row = element('div', 'mandarin-card');
     select(card.word);
     const pronunciation = element('div', 'mandarin-pronunciation', card.pinyin || 'Pronunciation unavailable');

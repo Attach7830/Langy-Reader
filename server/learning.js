@@ -278,7 +278,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const revision = epubRevision(book);
     if (!revision) throw new RequestError(409, 'The simplified EPUB needs indexed OCR or revised PDF text.');
     const { total } = db.prepare('SELECT count(*) AS total FROM chapters WHERE book=?').get(book.id);
-    const layout = book.sectionHeadings ? library.pdfLayout(book) : null;
+    const layout = book.sectionHeadings || book.chapterBreaks ? library.pdfLayout(book) : null;
     const pages = db.prepare('SELECT key,title,text FROM chapters WHERE book=? AND has_spoken_text(text) ORDER BY ordinal').all(book.id)
       .map(({ key, title, text }) => {
         const number = Number(key.slice(4)), page = { number, title, text };
@@ -943,6 +943,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       return [...audio, ...complete, ...uploaded];
     },
     settings, save, voices, info, ensure, unit, chapters, remove, audioFile, prune, cancel, cancelProcess, pdfReview, savePdfReview, epubRevision, epubText, epubAudioText,
+    epubReaderOptions: narrationSelection.readerOptions,
     saveEpubAudioText(book, body) {
       if (!indexed(book)) throw new RequestError(409, 'Wait until the EPUB text has been indexed.');
       const result = narrationSelection.save(book, body);

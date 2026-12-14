@@ -17,7 +17,7 @@ function fixture(t, options = {}) {
   document.caretPositionFromPoint = () => ({ offsetNode: node, offset: 0 });
   dom.window.Range.prototype.getClientRects = () => [{ left: 0, top: 0, right: 50, bottom: 25, width: 50, height: 25 }];
   const help = wordHelp({ preferences: () => ({ ...defaults, translationLanguage: options.translation || 'en', ...options.preferences }), languages: () => ['zh'],
-    async request(path, parameters) { requests++; if (path === '/api/mandarin/word') return entry; options.onTranslation?.(parameters.body); return options.extra; } });
+    async request(path, parameters) { requests++; if (path === '/api/mandarin/word') return options.entry ?? entry; options.onTranslation?.(parameters.body); return options.extra; } });
   help.bind(root, 'zh', () => root.textContent);
   t.after(() => { help.clear(); dom.window.close(); for (const [name, value] of original) { if (value) Object.defineProperty(globalThis, name, value); else delete globalThis[name]; } });
   return { dom, root, bubble, help, requests: () => requests, show() { const event = new dom.window.MouseEvent('pointerup', { clientX: 10, clientY: 10, bubbles: true }); Object.defineProperty(event, 'pointerType', { value: 'touch' }); root.dispatchEvent(event); },
@@ -34,6 +34,9 @@ test('Mandarin shows one card, cycles whole word then characters with arrows, an
   assert.equal(word(), '卷发'); assert.equal(definition(), 'curly hair');
   assert.ok(picker().querySelector('.meaning-options').hidden);
   assert.equal(f.bubble.querySelector('details').open, false);
+  assert.ok(f.bubble.classList.contains('mandarin-compact'));
+  f.bubble.querySelector('.mandarin-card').click();
+  assert.ok(!f.bubble.classList.contains('mandarin-compact'));
   const top = f.bubble.style.top; picker().querySelector('.meaning-toggle').focus();
   picker().querySelector('.meaning-toggle').click(); assert.equal(picker().querySelector('.meaning-options').hidden, false);
   assert.equal(f.bubble.style.top, top, 'opening alternatives does not move the popup away from its focused control');
@@ -102,4 +105,21 @@ test('hover survives a slow crossing to the popup and arrow buttons cycle withou
   assert.equal(f.requests(), 1);
   f.bubble.dispatchEvent(new f.dom.window.MouseEvent('pointerleave'));
   await until(() => f.bubble.hidden);
+});
+
+test('a single Han character starts with one gloss and cycles alternatives from the keyboard', async t => {
+  const f = fixture(t,{entry:{word:'让',pinyin:'ràng',senses:[{pinyin:'ràng',meanings:['to yield','to allow']}],characters:[]}});
+  f.root.firstChild.data = '让';
+  f.show();
+  const def = () => f.bubble.querySelector('.mandarin-definition')?.textContent;
+  await until(() => def() === 'to yield');
+  assert.ok(f.bubble.classList.contains('mandarin-compact'));
+  f.down();
+  assert.equal(def(),'to allow');
+  assert.ok(!f.bubble.classList.contains('mandarin-compact'));
+  f.down('ArrowUp');
+  assert.equal(def(),'to yield');
+  f.down('Escape'); f.show();
+  await until(() => !f.bubble.hidden);
+  assert.ok(f.bubble.classList.contains('mandarin-compact'));
 });

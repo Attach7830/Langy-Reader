@@ -6,7 +6,8 @@ import { pageLines, formatPages } from './pdf-reflow.js';
 
 async function extract(path, options) {
   const base = fileURLToPath(new URL('../node_modules/pdfjs-dist/', import.meta.url));
-  const task = getDocument({ data: new Uint8Array(await readFile(path)), isEvalSupported: false,
+  // Image OCR already has the searchable PDF in memory.
+  const task = getDocument({ data: path instanceof Uint8Array ? path : new Uint8Array(await readFile(path)), isEvalSupported: false,
     standardFontDataUrl: base + 'standard_fonts/', cMapUrl: base + 'cmaps/', cMapPacked: true, verbosity: 0 });
   try {
     const pdf = await task.promise;

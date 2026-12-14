@@ -1,6 +1,7 @@
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { fileURLToPath } from 'node:url';
 import { readingDuration } from '../shared/profile-calendar.js';
+import { dayIntensity } from '../shared/reading-calendar.js';
 
 for (const weight of ['Regular','Bold']) {
   const file = '../node_modules/pdfjs-dist/standard_fonts/LiberationSans-' + weight + '.ttf';
@@ -14,11 +15,10 @@ function languageName(language) {
   catch { return language; }
 }
 
-export async function yearPoster({year,previewDate,days,books,longest,months,ranks}) {
-  // Keep the usual 3:4 poster for up to three languages. Give every additional
-  // language a full row instead of shrinking the type or dropping the tail.
+export async function yearPoster({year,previewDate,days,books,longest,months,ranks,calendar}) {
+  // Give every additional language a full row above the calendar.
   const rowHeight=78, extra=Math.max(0,ranks.length-3)*rowHeight;
-  const canvas=createCanvas(1080,1440+extra), ctx=canvas.getContext('2d');
+  const canvas=createCanvas(1080,1728+extra), ctx=canvas.getContext('2d');
   const ink='#103e35', paper='#fff5da', lime='#dcff73', coral='#ff976c', mint='#85dcb9';
   function rect(x,y,w,h,color) { ctx.fillStyle=color; ctx.fillRect(x,y,w,h); }
   function type(value,x,y,size,color=paper,width=940,weight='Bold',align='left') {
@@ -98,9 +98,29 @@ export async function yearPoster({year,previewDate,days,books,longest,months,ran
     if (count) type(count,x+27,1293+extra-h,27,paper,64,'Bold','center');
     type(monthsShort[i],x+27,1346+extra,27,paper,70,'Bold','center');
   }
+  const topY=1378+extra;
+  rect(64,topY,952,2,'#356558');
+  type('Minutes per day',64,topY+62,46);
+  const heat = minutes => {
+    const amount=dayIntensity(minutes,calendar.scale);
+    const rgb=[49,91,80].map((low,i)=>Math.round(low+amount*([220,255,115][i]-low)));
+    return 'rgb('+rgb.join(',')+')';
+  };
+  type('0',718,topY+57,26,paper,80,'Bold','right');
+  for (let i=0;i<=6;i++) rect(734+24*i,topY+36,20,20,heat(i*calendar.scale/6));
+  type(calendar.scale+' min',1016,topY+57,26,paper,108,'Bold','right');
+  const step=902/calendar.weeks, cell=Math.floor(step)-2;
+  for (const [i,name] of ['M','W','F','S'].entries())
+    type(name,65,topY+132+2*i*step,19,mint,40);
+  for (const day of calendar.days) {
+    const x=Math.round(113+day.week*step), y=Math.round(topY+118+day.weekday*step);
+    if (day.date.endsWith('-01')) type(monthsShort[day.month],x,topY+105,22,paper,58);
+    rect(x,y,cell,cell,heat(day.minutes));
+    if (day.future) rect(x+2,y+2,cell-4,cell-4,ink);
+  }
   const endDay=previewDate ? Number(previewDate.slice(-2)) : 31;
   const range='JAN 1 – DEC '+endDay+', '+year;
-  type(previewDate ? 'PREVIEW   /   '+range : range,64,1404+extra,26,mint,720);
-  type(ranks.length+' '+(ranks.length===1?'language':'languages'),1016,1404+extra,26,mint,220,'Bold','right');
+  type(previewDate ? 'PREVIEW   /   '+range : range,64,1685+extra,26,mint,720);
+  type(ranks.length+' '+(ranks.length===1?'language':'languages'),1016,1685+extra,26,mint,220,'Bold','right');
   return canvas.encode('png');
 }

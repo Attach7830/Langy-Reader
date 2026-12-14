@@ -1,3 +1,5 @@
+import { isChapterHeading } from '../shared/epub-headings.js';
+
 const headingSelector = 'h1, h2, h3, h4, h5, h6, [role="heading"]';
 const passages = `p, div, section, article, blockquote, pre, hr, ${headingSelector}`;
 const skipped = 'nav, aside, script, style, template, [hidden], [aria-hidden="true"]';
@@ -6,6 +8,30 @@ const ornament = /^(?:[⁂❦❧✦✧*]|[*⁎•·×◆◇—–_=~]{2,})+$/u;
 const checkpointLength = 5400;
 
 const clean = (text) => (text || '').replace(/\s+/gu, ' ').trim();
+
+// Change layout only. Keeping the same nodes and text preserves CFIs,
+// audiobook offsets and annotations, even for a title formatted as a paragraph.
+export function spaceChapterHeadings(body) {
+  let count = 0;
+  for (const block of body.querySelectorAll(passages)) {
+    if (block.closest(skipped) || block.closest('table,footer,[role="doc-pagebreak"],[role="doc-toc"]')
+        || block.querySelector(passages) || block.getAttribute('epub:type') === 'pagebreak') continue;
+    const title = clean(block.textContent);
+    if (!title || title.length > 150 || !/[\p{L}\p{N}]/u.test(title)) continue;
+    if (!block.matches(headingSelector) && !isChapterHeading(title)) continue;
+    if (!block.style) {
+      // Older, unnamespaced XHTML can arrive as a generic XML element.
+      block.setAttribute('style',(block.getAttribute('style') || '')+';margin-bottom:1.25em!important;break-after:avoid!important');
+      count++;
+      continue;
+    }
+    block.style.setProperty('margin-bottom', '1.25em', 'important');
+    block.style.setProperty('margin-block-end', '1.25em', 'important');
+    block.style.setProperty('break-after', 'avoid', 'important');
+    count++;
+  }
+  return count;
+}
 
 function openingWords(text, heading) {
   const preview = heading ? text : text.split(' ').slice(0, 12).join(' ');

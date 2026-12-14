@@ -141,3 +141,36 @@ test('local word repair uses drafts, skips excluded and unchanged pages, and nev
   assert.deepEqual({ ...job.suggestions[0] }, { page: 1, original, text: 'A importância da palavra.' });
   assert.deepEqual(calls, []);
 });
+
+test('repair retains meaningful fragments or a clear correction and removes residual isolated OCR debris',async t=>{
+  const {dir,services}=await fixture(t);
+  const source={...book,language:'es'};
+  const scheduler=openProcessScheduler(dir);
+  const worker=openPdfCleanup(dir,{...services,scheduler});
+  t.after(async()=>{await scheduler.close();worker.close();});
+  const head='Quien utiliza el concepto de «tele-basura» está ya necesariamente';
+  const garble='primeva Leche lego da pariv fagmention welto41';
+  const text=head+'\n\n'+garble;
+  const clean = value=>worker.cleanPage(source,{revision:'v1',page:1,text:value});
+  services.ai.cleanOCR = async ({text})=>text.replace('fagmention','fgmention');
+  assert.equal((await clean(text)).text,head);
+  const meaningful=head+'\n\nDosis facit venenum.\n\nVéase María de la Cruz41';
+  assert.equal((await clean(meaningful)).text,meaningful);
+  const corrected=head+' en el primer caso.';
+  services.ai.cleanOCR = async ()=>corrected;
+  assert.equal((await clean(text)).text,corrected);
+  assert.equal((await worker.cleanPage(source,{revision:'v1',page:1,text,wordsOnly:true})).text,text);
+});
+
+test('only adjacent selected draft excerpts enter background OCR context',async t=>{
+  const {dir,services,calls}=await fixture(t);
+  const scheduler=openProcessScheduler(dir);
+  const worker=openPdfCleanup(dir,{...services,scheduler});
+  t.after(async()=>{await scheduler.close();worker.close();});
+  services.ai.cleanOCR=async request=>{calls.push(request);return request.text;};
+  const first='a'.repeat(240)+' end',second='beginning '+'b'.repeat(240);
+  worker.queue(book,{...input,excluded:[3],edits:[{page:1,text:first},{page:2,text:second},{page:3,text:'private'}]});
+  await tick();
+  assert.equal(worker.get(book).state,'ready');
+  assert.deepEqual(calls.map(({before,after})=>[before,after]),[['',second.slice(0,180)],[first.slice(-180),'']]);
+});

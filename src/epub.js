@@ -5,11 +5,11 @@ import dmSans from '@fontsource/dm-sans/files/dm-sans-latin-400-normal.woff2?url
 import notoSC from '@fontsource/noto-sans-sc/400.css?inline';
 import notoTC from '@fontsource/noto-sans-tc/400.css?inline';
 import { fonts, themes } from './settings.js';
-import { outlineDocument, spacingRules } from './epub-outline.js';
+import { outlineDocument, spacingRules, spaceChapterHeadings } from './epub-outline.js';
 import { serializeRenderer } from './reader-navigation.js';
 import { readingFile } from './book-source.js';
 import { trackText } from './text-tracking.js';
-import { bindBookLinks } from './book-links.js';
+import { bindBookLinks, removeBookLinks } from './book-links.js';
 import { adjacentSection } from './section-navigation.js';
 import { annotateSyncPaths, koReaderXPath, parseKOReaderXPath, resolveKOReaderXPath,
   positionFraction, pointAtFraction, weightedPercentage, percentagePosition } from '../shared/epub-sync-position.js';
@@ -220,7 +220,7 @@ async function inferOutline(book, signal) {
   return entries;
 }
 
-export async function openEpub({ host, url, archive, pdfSource, position, language, settings, hooks, signal }) {
+export async function openEpub({ host, url, archive, pdfSource, position, language, settings, hooks, signal, removeLinks = false, spaceHeadings = false }) {
   if (!archive) {
     const response = await readingFile(url, { signal });
     if (!response.ok) throw new Error('Could not retrieve this EPUB.');
@@ -290,6 +290,8 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       const body = doc.querySelector('body');
       if (body) annotateSyncPaths(body, section.index);
       unscript(doc);
+      if (body && removeLinks) removeBookLinks(body);
+      if (body && spaceHeadings && !fixed) spaceChapterHeadings(body);
       const rules = doc.createElementNS('http://www.w3.org/1999/xhtml', 'style');
       rules.id = 'langy-reader-styles';
       rules.textContent = stylesheet(preferences, fixed);

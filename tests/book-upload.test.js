@@ -178,6 +178,8 @@ test('simplified EPUB downloads use the reviewed PDF text and omit excluded page
   assert.equal(suggestion.text, 'Revised & corrected.');
   assert.match(prompts[0][0].content,/book content/);
   assert.match(prompts[0][1].content,/Never translate/);
+  assert.match(prompts[0][1].content,/Remove incoherent OCR debris/);
+  assert.match(prompts[0][1].content,/only when the visible letters and surrounding context clearly support/);
   assert.equal((await cleanup({text:'Truncate this text'})).status,502);
   assert.equal((await cleanup({text:'Replace everything'})).status,502);
   assert.equal((await (await fetch(url+'/pdf-review?page=2')).json()).page.text,'Original text.');

@@ -5,7 +5,18 @@ import { maskMatches } from './exclusion-patterns.js';
 const numbered = /^(?:chapter|part|book|cap[ií]tulo|cap\.|parte|libro|livro|chapitre|capitolo|kapitel)\s+(?:\d{1,4}|[ivxlcdm]{1,10}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|primero?|primeiro|segundo|tercero?|terceiro|cuarto|quarto|quinto|sexto|s[eé]ptimo|s[eé]timo|octavo|oitavo|noveno|nono|d[eé]cimo)(?=$|[\s.:–—-])/iu;
 const chinese = /^第\s*[零〇一二三四五六七八九十百千万两兩\d０-９]+\s*[章回卷篇部]/u;
 const standalone = /^(?:prologue|pr[oó]logo|preface|pref[aá]cio|introduction|introducci[oó]n|introdução|epilogue|ep[ií]logo|序章|尾声|尾聲|前言|后记|後記)$/iu;
-const counter = /^(?:[1-9]\d{0,2}|[IVXLCDM]{1,9})[.)]?$/u;
+const counter = /^(?:[1-9]\d{0,2}|(?=[IVXLCDM])M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))[.)]?$/u;
+
+export function isChapterHeading(title, allowCounter = true) {
+  if (title.length > 150 || /[。！？!?…]$|\.\s+\p{Lu}.*\.$/u.test(title)) return false;
+  if (counter.test(title)) return allowCounter;
+  const prefix = title.match(numbered);
+  if (!prefix && !chinese.test(title) && !standalone.test(title)) return false;
+  // A chapter reference followed by a verb or another sentence is prose.
+  const tail = prefix ? title.slice(prefix[0].length) : title;
+  if (prefix && /^\s+\p{Ll}/u.test(tail) || /[。！？]|[.!?]\s+\p{L}.*\s/u.test(tail.replace(/^\./u,''))) return false;
+  return !title.endsWith('.') || /^[\p{L}.]+\s+(?:\d+|[IVXLCDM]+)\.$/iu.test(title);
+}
 
 export function chapterHeadingCandidates(text, blocks) {
   const candidates = [];
@@ -13,11 +24,7 @@ export function chapterHeadingCandidates(text, blocks) {
     if (to - from > 150) continue;
     const title = text.slice(from, to).trim();
     if (!/[\p{L}\p{N}]/u.test(title)) continue;
-    if (kind !== 'heading') {
-      if (/[。！？!?…]$|\.\s+\p{Lu}.*\.$/u.test(title)) continue;
-      if (!numbered.test(title) && !chinese.test(title) && !standalone.test(title) && !counter.test(title)) continue;
-      if (/[.]$/u.test(title) && !counter.test(title) && !/^[\p{L}.]+\s+(?:\d+|[IVXLCDM]+)\.$/iu.test(title)) continue;
-    }
+    if (kind !== 'heading' && !isChapterHeading(title)) continue;
     candidates.push({ from, to });
   }
   return candidates;

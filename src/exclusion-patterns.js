@@ -35,9 +35,9 @@ export function exclusionPatterns(form, changed) {
     },
     get valid() { return error.hidden; },
     get values() { return patterns; },
-    preview(text) {
-      const matches = match(text);
-      count.hidden = !patterns.length;
+    preview(text, removeLinks = false) {
+      const matches = removeLinks ? patternMatcher(patterns, true)(text) : match(text);
+      count.hidden = !patterns.length && !removeLinks;
       $('span', count).textContent = String(matches.length);
       samples.hidden = !matches.length;
       samples.replaceChildren(...matches.slice(0, 5).map(([from, to]) => {

@@ -134,24 +134,36 @@ test('EPUB chapter detection previews titles and persists until reset', async t 
   globalThis.fetch = async (path, options = {}) => {
     if (options.method === 'PUT') selection = JSON.parse(options.body);
     return Response.json({ state: 'ready', revision: 'a', selection, sections: [{ key: 'one', title: 'Section 1' }],
-      section: { key: 'one', text: 'Chapter 2 More text', headings: [{ from: 0, to: 9 }] } });
+      section: { key: 'one', text: 'Chapter 2 More text https://example.com/path', headings: [{ from: 0, to: 9 }] } });
   };
   const editor = epubNarrationEditor({ saved() {} });
   const form = document.querySelector('#epub-narration-form'), detect = form.querySelector('#epub-detect-headings');
   const preview = form.querySelector('#epub-heading-preview');
+  const spacing = form.querySelector('#epub-space-headings'), links = form.querySelector('#epub-remove-links');
   const save = () => form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
   const open = async () => { editor.open({ id: 'test' }); await until(() => !detect.disabled); };
   await open();
   assert.equal(detect.checked, false);
-  detect.click(); await until(() => !form.elements.text.disabled);
+  spacing.click(); await until(() => !form.elements.text.disabled);
+  assert.equal(preview.hidden, false);
+  assert.equal(detect.checked,false);
+  assert.equal(form.querySelector('#epub-audio-heading-note').hidden,true);
+  links.click();
+  assert.equal(form.querySelector('#epub-narration-preview p').textContent,'Chapter 2 More text');
+  assert.equal(form.querySelector('#epub-format-actions').hidden,false);
+  detect.click();
   assert.equal(preview.hidden, false);
   assert.equal(preview.querySelector('li').textContent, 'Chapter 2');
   assert.equal(form.elements.included.selectedOptions.length, 1);
   save(); await until(() => !form.closest('dialog').open);
   assert.equal(selection.detectHeadings, true);
+  assert.equal(selection.spaceHeadings,true); assert.equal(selection.removeLinks,true);
   await open();
   assert.equal(detect.checked, true);
+  assert.equal(links.checked && spacing.checked,true);
   form.querySelector('#epub-narration-reset').click();
+  assert.equal(links.checked || spacing.checked,false);
+  assert.equal(form.querySelector('#epub-format-actions').hidden,true);
   assert.equal(detect.checked, false);
   assert.equal(preview.hidden, true);
 });
@@ -961,6 +973,14 @@ test('reading profile renders one language at a time, removes L1 even from stale
   assert.deepEqual([...document.querySelector('#proficiency-language').options].map((item)=>item.value),['es','zh']);
   assert.equal(document.querySelector('#proficiency-chart svg').getAttribute('viewBox'),'0 0 340 260');
   assert.equal(document.querySelectorAll('#proficiency-chart svg').length,1);assert.match(document.querySelector('#proficiency-reading-range').textContent,/Novice/u);
+  assert.equal(document.querySelectorAll('.reading-day').length,365);
+  const dateCell = date => document.querySelector('.reading-day[data-date="'+date+'"]');
+  assert.equal(dateCell('2026-11-27').disabled,true);
+  dateCell('2026-11-20').click();
+  assert.match(document.querySelector('#reading-day-label').textContent,/20, 2026 · <1 min/);
+  dateCell('2026-11-20').dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
+  assert.equal(document.activeElement,dateCell('2026-11-19'));
+  assert.equal(dateCell('2026-11-19').getAttribute('aria-label').endsWith('0 min'),true);
   document.querySelector('#proficiency-input-hours').value='150';
   for (const [period,seconds] of [['year',22],['month',22],['week',15],['day',15]]) {
     document.querySelector('[data-period='+period+']').click();
@@ -1510,10 +1530,11 @@ test('reuse PDF text keeps the heading controls available without an OCR model',
   assert.equal(document.querySelector('#ocr-reflow').hidden, true);
   assert.equal(submit.disabled, false);
   document.querySelector('#ocr-layout [data-layout-sections]').click();
+  document.querySelector('#ocr-layout [data-layout-chapters]').click();
   document.querySelector('#ocr-layout [data-layout-headers]').value = 'remove';
   submit.click();
   await until(() => submitted && !document.querySelector('#ocr-dialog').open);
-  assert.deepEqual(submitted, { mode: 'reflow', sourceRevision: 'scan-1', headerMode: 'remove', sectionHeadings: true });
+  assert.deepEqual(submitted, { mode: 'reflow', sourceRevision: 'scan-1', headerMode: 'remove', sectionHeadings: true, chapterBreaks: true });
 });
 
 test('a newly completed scan defaults to reuse even if the library card is still stale', async t => {

@@ -1,5 +1,15 @@
 import { eventKey } from './settings.js';
 
+export function coverSizeShortcut(event, layout, grid) {
+  if (!['[', ']'].includes(event.key) || event.defaultPrevented || event.isComposing || event.repeat
+      || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+      || event.target?.closest?.('input, textarea, select, [contenteditable], [role="textbox"]')) return null;
+  // Start from the number actually visible in Automatic. List has no grid.
+  const columns = layout === 'auto' ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : Number(layout);
+  if (event.key === '[') return String(columns >= 1 && columns < 6 ? columns + 1 : 1);
+  return String(columns > 1 && columns <= 6 ? columns - 1 : 6);
+}
+
 export function findShortcut(event) {
   return !event.defaultPrevented && !event.isComposing && !event.altKey && !event.shiftKey
     && Boolean(event.ctrlKey) !== Boolean(event.metaKey) && event.key?.toLowerCase() === 'f';

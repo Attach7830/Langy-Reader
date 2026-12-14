@@ -7,6 +7,7 @@ import { normalizePatterns } from '../shared/exclusion-patterns.js';
 import { validPdfBoxes } from '../shared/pdf-regions.js';
 import { RequestError } from './books.js';
 import { PROCESS_YIELD } from './process-scheduler.js';
+import { withoutScanDebris } from './ocr-cleanup.js';
 
 const active = state => state === 'running' || state === 'queued';
 const changed = () => new RequestError(409, 'The PDF text changed. Reopen the editor before running cleanup.');
@@ -47,15 +48,15 @@ export function openPdfCleanup(dir, { library, accounts, learning, scheduler, ai
     if (review.state !== 'ready' || revision !== review.revision) throw changed();
     return review;
   }
-  async function cleanPage(book, { page, revision, text, removeHeaders, wordsOnly }, signal) {
+  async function cleanPage(book, { page, revision, text, removeHeaders, wordsOnly }, signal, context) {
     const review = check(book, page, revision);
     const original = text === undefined ? review.page.text : text;
     if (typeof original !== 'string' || original.length > 40000)
       throw new RequestError(422, 'Use up to 40,000 characters per page for AI cleanup.');
     const repaired = repairSplitWords(original, book.language, lookupSynonyms);
     if (wordsOnly === true || !/[\p{L}\p{N}]/u.test(repaired)) return { original, text: repaired };
-    const cleaned = await ai.cleanOCR({ text: repaired, language: book.language, removeHeaders: removeHeaders === true }, signal);
-    return { original, text: repairSplitWords(cleaned, book.language, lookupSynonyms) };
+    const cleaned = await ai.cleanOCR({ text: repaired, language: book.language, removeHeaders: removeHeaders === true, ...context }, signal);
+    return { original, text: repairSplitWords(withoutScanDebris(cleaned, book.language), book.language, lookupSynonyms) };
   }
 
   async function run(id) {
@@ -69,6 +70,7 @@ export function openPdfCleanup(dir, { library, accounts, learning, scheduler, ai
       const pages = JSON.parse(job.pages);
       const draft = JSON.parse(job.draft);
       const edits = new Map(draft.edits.map(edit => [edit.page, edit.text]));
+      const selected = new Set(pages);
       for (let i = job.complete; i < pages.length; i++) {
         if (draft.wordsOnly && i % 12 === 11) await yieldToServer();
         controller.signal.throwIfAborted();
@@ -82,9 +84,14 @@ export function openPdfCleanup(dir, { library, accounts, learning, scheduler, ai
         const visitor = accounts.visitorForOwner(job.owner);
         const book = library.getBook(job.book, visitor);
         if (book.owner !== job.owner || book.canEdit === false || book.format !== 'pdf') throw changed();
+        // Only borrow from directly adjacent pages the reader chose to send.
+        // Use the same drafts on retries, never an unaccepted AI suggestion.
+        const neighbor = n => selected.has(n) ? (edits.get(n) ?? check(book, n, job.revision).page.text).trim() : '';
         const processPage = () => cleanPage(book, {
           page, revision: job.revision, text: edits.get(page), removeHeaders: Boolean(job.headers), wordsOnly: draft.wordsOnly,
-        }, controller.signal);
+        }, controller.signal, draft.wordsOnly ? undefined : {
+          before: neighbor(page - 1).slice(-180), after: neighbor(page + 1).slice(0, 180),
+        });
         const result = draft.wordsOnly ? await processPage() : await withAI(visitor, processPage);
         controller.signal.throwIfAborted();
         // A restart must never skip a suggestion or store it twice.

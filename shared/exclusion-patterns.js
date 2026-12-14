@@ -34,7 +34,29 @@ function outsideNumbers(text) {
   return matches;
 }
 
-export function patternMatcher(patterns) {
+// Work on the complete text before other cleanup can split an address into
+// words or numbers. Keep punctuation outside links, including in Chinese.
+export function webAddresses(text) {
+  const matches = [];
+  const url = /(?<![\p{Script=Latin}\p{N}_@])(?:(?:https?|ftps?):\/\/|www\.|mailto:|tel:(?=[+\d])|(?:[a-z0-9-]{1,63}\.){1,8}(?:org|com|net|edu|gov|info|io|es|pt|br|cn)(?=[/:?#\s.,;!?)]|$))[^<>\s"‘’“”«»。，、！？；：（）【】「」]*/giu;
+  for (const match of text.matchAll(url)) {
+    const value = match[0].replace(/[.,;:!?'…]+$/u, '');
+    let from = match.index, to = from + value.length;
+    for (const [left, right] of pairs) {
+      if (!value.endsWith(right)) continue;
+      if (value.split(right).length > value.split(left).length) to--;
+    }
+    if (pairs.get(text[from - 1]) === text[to] && pairs.has(text[from - 1])) { from--; to++; }
+    matches.push([from, to]);
+  }
+  return matches;
+}
+
+export function patternMatcher(patterns, removeLinks = false) {
+  if (removeLinks) {
+    const match = patternMatcher(patterns);
+    return text => mergeMatches([...match(text), ...webAddresses(text)]);
+  }
   if (!patterns?.length) return () => [];
   const plain = patterns.some((line) => outside.test(line));
   const rules = patterns.filter((line) => !outside.test(line)).flatMap((line) => {
@@ -48,14 +70,18 @@ export function patternMatcher(patterns) {
     const matches = Array.from(text.matchAll(regex), (match) => [match.index, match.index + match[0].length]);
     if (!plain) return matches;
     // A custom formula like "Page number" can overlap the outside-number rule.
-    const merged = [];
-    for (const range of matches.concat(outsideNumbers(text)).sort((a, b) => a[0] - b[0])) {
-      const last = merged.at(-1);
-      if (last && range[0] < last[1]) last[1] = Math.max(last[1], range[1]);
-      else merged.push(range);
-    }
-    return merged;
+    return mergeMatches(matches.concat(outsideNumbers(text)));
   };
+}
+
+function mergeMatches(matches) {
+  const merged = [];
+  for (const range of matches.sort((a, b) => a[0] - b[0])) {
+    const last = merged.at(-1);
+    if (last && range[0] < last[1]) last[1] = Math.max(last[1], range[1]);
+    else merged.push(range);
+  }
+  return merged;
 }
 
 // EPUB positions are UTF-16 offsets into the original section. Blanking matches

@@ -190,8 +190,7 @@
           <option value="author">Author A–Z</option>
           <option value="author-desc">Author Z–A</option>
           <option value="series">Series order</option>
-          <option value="familiar" title="Unique unfamiliar lemmas per 1,000 words, or Mandarin characters per 1,000 characters. Lower comes first.">Unfamiliar ↓</option>
-          <option value="known" title="Unique lemmas below the threshold per 1,000 words, or Mandarin characters per 1,000 characters. Lower comes first.">Below threshold ↓</option>
+          <option value="familiar" title="Fewest new words per 1,000 words. Mandarin counts characters.">Fewest new words</option>
         </select>
         <select id="book-series-filter" aria-label="Book series"><option value="">All series</option><option value="none">No series</option></select><select id="book-status-filter" aria-label="Reading status"><option value="shelf" selected>On shelf</option><option value="">All books</option><option value="unread">Unread</option><option value="read">Finished</option><option value="set-aside">Set aside</option></select></div>
         <span class="muted" id="book-count"></span>
@@ -583,9 +582,20 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       <p class="field-note">Includes partially read books. Earlier reading time without dates stays in all-time totals.</p>
     </div>
     <div id="proficiency-chart"></div><p class="field-note" id="proficiency-chart-note"></p><details class="proficiency-data"><summary>View observations as a table</summary><table><thead><tr><th>Date</th><th>Value</th></tr></thead><tbody id="proficiency-history"></tbody></table></details></section>
-    <h2>All-time totals</h2>
+    <section class="profile-calendar" aria-labelledby="reading-calendar-title">
+      <header>
+        <h2 id="reading-calendar-title">Reading minutes per day</h2>
+        <select id="reading-year" aria-label="Reading year"></select>
+      </header>
+      <div id="reading-days" role="group" data-user-content></div>
+      <footer><output id="reading-day-label"></output><span id="reading-scale" aria-hidden="true"></span></footer>
+    </section>
+    <section class="profile-lifetime" aria-labelledby="lifetime-heading">
+    <h2 id="lifetime-heading">All-time totals</h2>
     <section class="proficiency-metrics" aria-label="Exposure record"><article><strong id="proficiency-seen">0</strong><span id="proficiency-seen-unit">lemmas encountered</span></article><article><strong id="proficiency-known">0</strong><span id="proficiency-known-label">Likely familiar lemmas</span></article><article><strong id="proficiency-hours">0</strong><span>hours of input</span></article><article><strong id="proficiency-books">0</strong><span>books encountered</span></article></section><p class="field-note" id="proficiency-threshold"></p><p class="field-note" id="proficiency-exposure-note"></p>
-    <div id="proficiency-familiarity" class="proficiency-familiarity" hidden><p id="proficiency-familiarity-caption" class="field-note"></p><meter id="proficiency-familiarity-meter" min="0" max="100" aria-label="Logged encounters involving likely familiar vocabulary"></meter></div><section class="proficiency-estimates"><article><p class="proficiency-eyebrow">Reading</p><h2 id="proficiency-reading-range">Not estimated yet</h2><p id="proficiency-reading-basis" class="field-note"></p></article><article><p class="proficiency-eyebrow">Listening</p><h2 id="proficiency-listening-range">Not estimated yet</h2><p id="proficiency-listening-basis" class="field-note"></p></article></section>
+    <div id="proficiency-familiarity" class="proficiency-familiarity" hidden><p id="proficiency-familiarity-caption" class="field-note"></p><meter id="proficiency-familiarity-meter" min="0" max="100" aria-label="Logged encounters involving likely familiar vocabulary"></meter></div>
+    </section>
+    <section class="proficiency-estimates"><article><p class="proficiency-eyebrow">Reading</p><h2 id="proficiency-reading-range">Not estimated yet</h2><p id="proficiency-reading-basis" class="field-note"></p></article><article><p class="proficiency-eyebrow">Listening</p><h2 id="proficiency-listening-range">Not estimated yet</h2><p id="proficiency-listening-basis" class="field-note"></p></article></section>
     <form id="proficiency-form" class="proficiency-input-card form-stack"><h2>The rest of your input matters, too.</h2><p class="field-note">Add a cumulative estimate of input <strong>outside Langy</strong>: listening, watching, conversations you understood, and reading elsewhere. Exclude time already recorded here so it is counted once.</p><label class="field">Estimated outside input hours<input id="proficiency-input-hours" type="number" min="0" max="100000" step="0.1" value="0" required></label><p id="proficiency-hours-detail" class="field-note"></p><h3>What feels comfortable without help?</h3><p class="field-note">Choose the most complex material you understand consistently across several unfamiliar examples. Consider the message and relevant details, rather than recognizing a few words. These optional checks are broad self-estimates.</p><div class="form-grid"><label class="field">Reading comprehension<select id="proficiency-reading"></select></label><label class="field">Listening comprehension<select id="proficiency-listening"></select></label></div><button id="proficiency-save" class="button primary" type="submit">Save my input history</button></form>
     <details class="proficiency-method"><summary>How this estimate works</summary><div class="form-stack"><p>Encountered vocabulary, repetition, active reading time and estimated outside hours describe your exposure. The tentative ranges use your comprehension checks and broad ACTFL skill descriptions. Input hours add context; they do not automatically award a level. More exposure does not guarantee comprehension or retention.</p><p>Mandarin uses distinct Han characters; other languages use lemmas. These are different units, and they are never combined. English word-family thresholds are not interchangeable with either measure. Your exposure threshold is a personal setting, not a validated mastery cutoff.</p><p>The graph uses saved first encounters and daily observations. Changing a threshold changes the familiar-vocabulary measure. Correcting estimated hours can move the hours line downward. Activity is a record of pages viewed or books marked read; it does not test attention. <span id="proficiency-authors"></span>.</p><p>Reading and listening can develop at different rates. This is not a formal ACTFL assessment, a CEFR certificate, or an estimate of speaking and writing ability.</p><p>Research and framework: <a href="https://www.actfl.org/proficiency-guidelines-overview" target="_blank" rel="noopener noreferrer">ACTFL Proficiency Guidelines overview</a>; <a href="https://www.lextutor.ca/cover/papers/nation_2006.pdf" target="_blank" rel="noopener noreferrer">Nation (2006), vocabulary coverage in English</a>.</p></div></details></div>
   </main>
@@ -1291,11 +1301,18 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <div class="epub-narration-actions">
           <button class="button secondary small" id="epub-narration-all" type="button">Select all sections</button>
         </div>
-        <label class="checkbox-row"><input type="checkbox" id="epub-detect-headings" disabled> Detect chapter headings</label>
+        <label class="checkbox-row"><input type="checkbox" id="epub-detect-headings" disabled> Detect chapter headings for audio</label>
+        <label class="checkbox-row"><input type="checkbox" id="epub-space-headings" disabled> Add space after detected chapter headings in the EPUB</label>
+        <label class="checkbox-row"><input type="checkbox" id="epub-remove-links" aria-describedby="epub-remove-links-note" disabled> Remove all hyperlinks</label>
+        <p class="field-note" id="epub-remove-links-note" hidden>Link labels stay readable. Langy disables links in the reader and skips web addresses in audio and analysis. The original EPUB stays unchanged.</p>
+        <div id="epub-format-actions" hidden>
+          <button class="button secondary small" type="button" id="epub-formatted-download">Download formatted EPUB</button>
+          <p class="field-note">The copy includes spacing and link changes only. Audio exclusions do not remove book text.</p>
+        </div>
         <div id="epub-narration-section-tools" class="form-stack" hidden>
           <label class="field">Section to edit<select name="section"></select></label>
           <div id="epub-heading-preview" hidden>
-            <p class="field-note">Detected headings add chapter markers and pauses when you next generate audio for the selected sections.</p>
+            <p class="field-note" id="epub-audio-heading-note">Detected headings add chapter markers and pauses when you next generate audio for the selected sections.</p>
             <details open>
               <summary>Headings in this section</summary>
               <ol class="epub-narration-preview-text" data-user-content dir="auto"></ol>
@@ -1348,7 +1365,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <p id="pdf-review-status" class="field-note" role="status" hidden></p>
         <details id="pdf-ai" class="pdf-ai" hidden>
           <summary>AI cleanup</summary>
-          <p class="field-note">Fix split words rejoins words broken by hyphens locally. Start cleanup also checks OCR and line breaks using your configured AI service. Review changes before saving.</p>
+          <p class="field-note">Fix split words works locally. Start cleanup also uses AI to repair OCR and line breaks. It removes garbled text when the context gives no clear correction. Review changes before saving.</p>
           <div class="pdf-text-actions" id="pdf-ai-options">
             <select id="pdf-ai-scope" aria-label="Pages to clean">
               <option value="current">Current page</option>
@@ -1546,6 +1563,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     <p class="field-note" data-layout-manual hidden>Update PDF applies your rotations before OCR and turns off automatic orientation.</p>
     <label class="checkbox-row"><input type="checkbox" data-layout-numbers> Exclude printed page numbers</label>
     <p class="field-note">Omit standalone numbers in the top and bottom margins.</p>
+    <label class="checkbox-row"><input type="checkbox" data-layout-chapters> Add a line break after detected chapter headings</label>
     <div data-layout-header-options hidden>
       <label class="checkbox-row"><input type="checkbox" data-layout-sections> Detect section headings</label>
       <p class="field-note">Keep wrapped headings together and add space below each one, even when several appear on the same page.</p>

@@ -441,7 +441,7 @@ if (!demo) {
     res.json(await pdfCleanup.cleanPage(editablePDF(req), req.body ?? {}, controller.signal));
   });
   app.get('/api/imports/image-ocr', async (_req, res) => res.json({ languages: await ocr.languages() }));
-  const uploadPage = multer({ limits: { files: 1, fields: 2, fileSize: maxPdfBoxImageBytes, fieldSize: 128 } }).single('image');
+  const uploadPage = multer({ limits: { files: 1, fields: 3, fileSize: maxPdfBoxImageBytes, fieldSize: 128 } }).single('image');
   const drafts = '/api/imports/image-drafts';
   const owner = req => req.visitor?.id || '';
   app.get(drafts, (req, res) => {
@@ -481,7 +481,7 @@ if (!demo) {
     let layout;
     try { if (req.body?.layout) layout = JSON.parse(req.body.layout); }
     catch { throw new RequestError(422, 'Invalid OCR page layout.'); }
-    const text = await ocr.extractPage(req.file?.buffer, req.body?.language, controller.signal, { layout });
+    const text = await ocr.extractPage(req.file?.buffer, req.body?.language, controller.signal, { layout, chapterBreaks: req.body?.chapterBreaks === '1' });
     res.json({ text });
   });
   const uploadBoxes = multer({ limits: { files: maxPdfBoxes, fields: 2, fileSize: maxPdfBoxImageBytes, fieldSize: 1024 } }).array('image', maxPdfBoxes);
@@ -659,6 +659,7 @@ app.get('/api/library', async (req, res) => {
     const analysis = learning.info(source, { startWork: !safeMode });
     return { ...book, ...(safeMode ? { canEdit: false } : {}),
       ...(book.format === 'pdf' ? { epubRevision: learning.epubRevision(source) } : {}),
+      ...(book.format === 'epub' ? learning.epubReaderOptions(source) : {}),
       sentenceTranslation: safeMode ? null : translations?.sentences.status(source, native),
       learning: learningLanguages(analysis, native), audioSynced: learning.audioSynced(book) };
   });

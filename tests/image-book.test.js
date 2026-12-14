@@ -121,14 +121,17 @@ test('background uploads pages in order, closes after acceptance and reopens for
   });
   field('#book-dialog').close = () => { closed = true; };
   click('#image-background'); click('#image-review-first'); click('#image-numbered');
+  click('#image-layout [data-layout-chapters]');
   await upload(['Story/Ten/10.png', 'Story/Ten/2.png']);
   assert.deepEqual(calls, ['', '/job/pages/0', '/job/pages/1', '/job/start']);
   assert.equal(closed, true);
   assert.equal(manifest.autoImport, false);
+  assert.equal(manifest.chapterBreaks, true);
   assert.deepEqual(manifest.chapters, [{ title: 'Ten', names: ['2.png', '10.png'] }]);
   ui.reset();
   await ui.show(true, 'job');
   assert.equal(ui.draftId, 'job');
+  assert.equal(field('#image-layout [data-layout-chapters]').checked,true);
   assert.equal(field('#image-chapter-title').value, '1');
   assert.equal(editor.value, 'First');
   click('#image-numbered');
@@ -269,4 +272,13 @@ test('image layout stores one-based scan exceptions and independent number filte
   assert.equal(field('#image-layout [data-layout-except]').checked,true);
   click('#image-layout [data-layout-except]');
   assert.equal(field('#image-layout [data-layout-single]').value,'2–3');
+});
+
+test('uploaded scans use optional heading spacing even after editing the recognized text', async t => {
+  const { click, add, zip, editor, Event } = await setup(t,['Some text.']);
+  click('#image-layout [data-layout-chapters]');
+  await add('Historia.png');
+  editor.value='Capítulo IV\nTexto de la página.';
+  editor.dispatchEvent(new Event('input'));
+  assert.match(await (await zip()).file('EPUB/page-1.xhtml').async('string'),/<h2 dir="auto">Capítulo IV<\/h2><p dir="auto">Texto/u);
 });

@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import { repairSplitWords } from './ocr-words.js';
+import { isChapterHeading } from './epub-headings.js';
 
 const xmlCharacters = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
 const xml = (value) => String(value ?? '').replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
@@ -27,7 +28,7 @@ export function pdfSections(pages) {
   return groups;
 }
 
-function pageContent(page, next, language, chapterHeadings, grouped) {
+function pageContent(page, next, book, chapterHeadings, grouped) {
   const { number, title, text, headings = [] } = page;
   const label = xml(title || `Page ${number}`);
   const heading = chapterHeadings ? `<h1 dir="auto">${label}</h1>` : '';
@@ -39,12 +40,16 @@ function pageContent(page, next, language, chapterHeadings, grouped) {
     const right = next.text.trimStart().match(/^\p{Ll}+/u)?.[0];
     if (left && right && !/^(?:y|o|e|ni|and|or|ou|et|und|oder)$/u.test(right)) {
       const boundary = left[0] + '\n' + right;
-      if (repairSplitWords(boundary, language) === left[1] + right) body = body.trimEnd().slice(0, -1);
+      if (repairSplitWords(boundary, book.language) === left[1] + right) body = body.trimEnd().slice(0, -1);
       separator = '';
     }
   }
+  // Uploaded images can be edited or grouped into a chapter after scanning.
+  // Preserve the generated chapter title and format only the scanned lines.
+  const detect = chapterHeadings && book.chapterBreaks;
+  if (detect) body = body.split(/\r?\n/u).map(line => isChapterHeading(line.trim(), false) ? '\n' + line.trim() + '\n' : line).join('\n');
   const content = paragraphs(body).map((part, index) => {
-    const tag = headings.includes(index) ? 'h2' : 'p';
+    const tag = headings.includes(index) || (detect && isChapterHeading(part, false)) ? 'h2' : 'p';
     return `<${tag} dir="auto">${xml(part)}</${tag}>`;
   }).join('');
   if (!grouped) return heading + content;
@@ -58,7 +63,7 @@ export async function pdfEpub(book, { pages, chapterHeadings = false }, groups =
   const language = xml(book.language || 'und'), title = xml(book.title), creator = xml(book.author);
   const modified = new Date(Number(book.updatedAt) || 0).toISOString().replace(/\.\d{3}Z$/u, 'Z');
   const toc = [], manifest = [], spine = [];
-  const spacing = book.sectionHeadings
+  const spacing = book.sectionHeadings || book.chapterBreaks
     ? '<style type="text/css">h2 { font-size: 1.15em; margin: 1.4em 0 1em; break-after: avoid; page-break-after: avoid; } p + p { margin-top: 1em; }</style>'
     : book.separateRunningHeaders ? '<style type="text/css">p + p { margin-top: 1em; }</style>' : '';
   // The reader serializes XHTML into an HTML iframe. Use plain selectors
@@ -66,7 +71,7 @@ export async function pdfEpub(book, { pages, chapterHeadings = false }, groups =
   const flow = '<style type="text/css">div[data-pdf-page] { display: inline; } div + div p:first-child, div:not(:last-child) p:last-child { display: inline; margin: 0; }</style>';
   for (const group of groups) {
     const first = group[0], id = `page-${first.number}`, file = id + '.xhtml', label = xml(first.title || `Page ${first.number}`);
-    const content = group.map((page, i) => pageContent(page, group[i + 1], book.language, chapterHeadings, group.length > 1)).join('');
+    const content = group.map((page, i) => pageContent(page, group[i + 1], book, chapterHeadings, group.length > 1)).join('');
     zip.file('EPUB/' + file, documentHeader + `<html xmlns="http://www.w3.org/1999/xhtml" lang="${language}" xml:lang="${language}"><head><title>${label}</title>${spacing}${group.length > 1 ? flow : ''}</head><body>${content}</body></html>`);
     manifest.push(`<item id="${id}" href="${file}" media-type="application/xhtml+xml"/>`);
     spine.push(`<itemref idref="${id}"/>`);

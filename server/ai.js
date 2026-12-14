@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { francAll } from 'franc-min';
 import { normalizeLanguage, RequestError } from './books.js';
 import { textChunks } from './book-text.js';
+import { copiesOCRContext, withoutScanDebris } from './ocr-cleanup.js';
 import { openWebSearch, WebSearchError } from './web-search.js';
 
 const bundled = {
@@ -314,7 +315,7 @@ export async function openAISettings(dir, demo, { webSearch = openWebSearch() } 
   return {
     settings, save, removeKey: () => save(() => ({ ...settings(), clearKey: true })),
     cacheIdentity: () => createHash('sha256').update(JSON.stringify(current)).digest('hex'),
-    async cleanOCR({ text, language, removeHeaders }, signal) {
+    async cleanOCR({ text, language, removeHeaders, before = '', after = '' }, signal) {
       const config = current;
       const instructions = [
         'Proofread this OCR transcription. The primary book language is ' + languageName(language) + '.',
@@ -322,10 +323,14 @@ export async function openAISettings(dir, demo, { webSearch = openWebSearch() } 
         'A line-end hyphen may be followed by a space instead of a newline. Rejoin split words such as "co- mienza" → "comienza", "po- demos" → "podemos", and "to- das" → "todas".',
         'Keep genuine compounds such as "teórico-práctico" and "well-known", dialogue dashes, ranges and intentional paragraph breaks. A page may start or end mid-sentence.',
         'Preserve the original languages, script, wording, spelling conventions, accents, names, numbers, citations, paragraph boundaries, verse and dialogue.',
-        'Never translate, paraphrase, summarize, add explanations, complete fragments, or invent missing words. Leave uncertain text and correct text unchanged.',
-        removeHeaders ? 'Remove only clearly isolated running headers, footers and printed page numbers at page boundaries. Keep headings and footnotes.'
+        'Remove incoherent OCR debris, including bleed-through, strings of unrelated words and garbled lines interrupting a sentence. Check the last line especially.',
+        'Replace a damaged span only when the visible letters and surrounding context clearly support one reading. If it is clearly scan noise and cannot be recovered, delete just that span. Do not guess or merely respell gibberish.',
+        'Keep meaningful fragments, unusual prose, foreign quotations, headings, poetry and footnotes. Preserve ambiguous but potentially meaningful text.',
+        'Use before and after only as context, including for sentences that cross pages. Never copy context into the answer or finish an incomplete sentence.',
+        'Never translate, paraphrase, summarize, add explanations or invent missing words.',
+        removeHeaders ? 'Also remove clearly isolated running headers, footers and printed page numbers at page boundaries. Keep headings and footnotes.'
           : 'Keep all headings, headers, footers and page numbers.',
-        'Return the entire corrected passage, including unchanged portions.',
+        'Return only the corrected passage, including unchanged portions.',
       ].join(' ');
       let cleaned = '', cursor = 0;
       // Leave room in the model context for both input and output, including CJK.
@@ -334,15 +339,21 @@ export async function openAISettings(dir, demo, { webSearch = openWebSearch() } 
         if (!/[\p{L}\p{N}]/u.test(input)) continue;
         signal.throwIfAborted();
         const start = part.from + part.text.indexOf(input);
-        const output = await ask(config, instructions, { passage: input, pageStart: part.from === 0, pageEnd: part.to === text.length },
+        const end = start + input.length;
+        const context = {
+          before: (before + ' ' + text.slice(Math.max(0, start - 180), start)).trim().slice(-180),
+          after: (text.slice(end, end + 180) + ' ' + after).trim().slice(0, 180),
+        };
+        const output = await ask(config, instructions, { passage: input, ...context, pageStart: part.from === 0, pageEnd: part.to === text.length },
           { signal, limit: 3500, timeout: 150000, requireComplete: true, schema: outputFormat,
             languagePolicy: 'You are a careful OCR proofreader. Return only the corrected source text in the requested JSON field.' });
         const value = output.text.trim();
         if (!/[\p{L}\p{N}]/u.test(value) || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/u.test(value)
-          || value.length < input.length * 0.65 || value.length > input.length * 1.35 + 12)
+          || value.length < withoutScanDebris(input, language).length * 0.65 || value.length > input.length * 1.35 + 12
+          || copiesOCRContext(input, value, context.before, context.after))
           throw new RequestError(502, 'The AI changed too much text. Review this page manually.');
         cleaned += text.slice(cursor, start) + value;
-        cursor = start + input.length;
+        cursor = end;
       }
       return cleaned + text.slice(cursor);
     },

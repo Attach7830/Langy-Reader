@@ -44,6 +44,8 @@ export function epubNarration(db) {
     source TEXT NOT NULL, revision TEXT NOT NULL, selection TEXT NOT NULL
   ) STRICT`);
   const stored = db.prepare('SELECT source,revision,selection FROM epub_narration WHERE book=?');
+  const display = db.prepare(`SELECT json_extract(selection,'$.removeLinks') AS removeLinks,
+    json_extract(selection,'$.spaceHeadings') AS spaceHeadings FROM epub_narration WHERE book=?`);
   const text = db.prepare('SELECT text FROM chapters WHERE book=? AND key=?');
   const structure = db.prepare('SELECT speechBlocks FROM chapters WHERE book=? AND key=?');
   // The selection editor needs all source sections, even excluded ones. A
@@ -64,7 +66,10 @@ export function epubNarration(db) {
     if (sections.length) save.run(book.id, JSON.stringify(sections));
     return sections;
   }
-  const revision = (source, row) => `${source}:${row?.revision || ''}${row && JSON.parse(row.selection).detectHeadings ? ':headings' : ''}`;
+  function revision(source, row) {
+    const options = row ? JSON.parse(row.selection) : {};
+    return source + ':' + (row?.revision || '') + (options.detectHeadings ? ':headings' : '') + (options.spaceHeadings ? ':space' : '');
+  }
 
   function get(book, key) {
     const sections = chapters(book), row = stored.get(book.id), source = sourceOf(sections);
@@ -95,6 +100,8 @@ export function epubNarration(db) {
         ...(saved.patterns?.length ? { patterns: saved.patterns } : {}),
         ...(saved.cleanup?.length ? { cleanup: saved.cleanup } : {}),
         ...(saved.detectHeadings ? { detectHeadings: true } : {}),
+        ...(saved.spaceHeadings ? { spaceHeadings: true } : {}),
+        ...(saved.removeLinks ? { removeLinks: true } : {}),
       },
       sections: sections.map(({ key, title }) => ({ key, title })),
       section: { key: current.key, text: read(current.key), headings },
@@ -104,14 +111,14 @@ export function epubNarration(db) {
   function plan(book, sections, selection) {
     const keys = selection.sectionKeys && new Set(selection.sectionKeys);
     const exclusions = Map.groupBy(selection.exclusions, ({ key }) => key);
-    const cleanup = selection.cleanup || [], match = patternMatcher(selection.patterns);
+    const cleanup = selection.cleanup || [], match = patternMatcher(selection.patterns, selection.removeLinks);
     const included = new Map();
     for (const section of between(sections, selection.start, selection.end)) {
       if (!section.narratable || keys && !keys.has(section.key)) continue;
       const first = selection.start?.key === section.key ? selection.start.offset : 0;
       const last = selection.end?.key === section.key ? selection.end.offset : null;
       const cuts = exclusions.get(section.key) || [];
-      if (!first && last == null && !cuts.length && !cleanup.length && !selection.patterns?.length) { included.set(section.key, {}); continue; }
+      if (!first && last == null && !cuts.length && !cleanup.length && !selection.patterns?.length && !selection.removeLinks) { included.set(section.key, {}); continue; }
       const source = text.get(book.id, section.key).text;
       const masks = match(source);
       const value = maskMatches(source, masks);
@@ -130,6 +137,10 @@ export function epubNarration(db) {
     if (!body || !Array.isArray(body.exclusions)) throw new RequestError(422, 'Choose valid audiobook boundaries and exclusions.');
     if (body.detectHeadings !== undefined && typeof body.detectHeadings !== 'boolean')
       throw new RequestError(422, 'Choose whether to detect chapter headings.');
+    if (body.spaceHeadings !== undefined && typeof body.spaceHeadings !== 'boolean')
+      throw new RequestError(422, 'Choose whether to space chapter headings.');
+    if (body.removeLinks !== undefined && typeof body.removeLinks !== 'boolean')
+      throw new RequestError(422, 'Choose whether to remove hyperlinks.');
     const patterns = normalizePatterns(body.patterns ?? []);
     if (!patterns) throw new RequestError(422, 'Use up to 20 exclusion patterns of 100 characters each.');
     const { cleanup: requested = [] } = body;
@@ -181,11 +192,16 @@ export function epubNarration(db) {
     }
     return { start, end, exclusions, ...(sectionKeys && sectionKeys.length !== sections.length ? { sectionKeys } : {}),
       ...(patterns.length ? { patterns } : {}), ...(cleanup.length ? { cleanup } : {}),
-      ...(body.detectHeadings ? { detectHeadings: true } : {}) };
+      ...(body.detectHeadings ? { detectHeadings: true } : {}), ...(body.removeLinks ? { removeLinks: true } : {}),
+      ...(body.spaceHeadings ? { spaceHeadings: true } : {}) };
   }
 
   return {
     get,
+    readerOptions(book) {
+      const row = display.get(book.id);
+      return { ...(row?.removeLinks ? { removeLinks: true } : {}), ...(row?.spaceHeadings ? { spaceHeadings: true } : {}) };
+    },
     analysisRevision: (book) => stored.get(book.id)?.revision || '',
     *outdatedAnalyses() {
       const rows = db.prepare(`SELECT n.book,n.source,n.selection FROM epub_narration n JOIN analyses a ON a.book=n.book
@@ -203,7 +219,7 @@ export function epubNarration(db) {
       if (row?.source !== source || row.selection !== value) {
         // Only text edits should invalidate vocabulary analysis and the chapter list.
         const previous = row ? JSON.parse(row.selection) : empty;
-        const spokenText = ({ detectHeadings, ...content }) => JSON.stringify(content);
+        const spokenText = ({ detectHeadings, spaceHeadings, ...content }) => JSON.stringify(content);
         const unchanged = (!row || row.source === source) && spokenText(selection) === spokenText(previous);
         const textRevision = unchanged ? row?.revision || '' : randomUUID();
         db.prepare(`INSERT INTO epub_narration(book,source,revision,selection) VALUES(?,?,?,?) ON CONFLICT(book) DO UPDATE SET
@@ -214,16 +230,16 @@ export function epubNarration(db) {
     forBook(book, sections, { reportOutdated = false } = {}) {
       const row = book.format === 'epub' && stored.get(book.id);
       if (!row) return null;
-      const selection = JSON.parse(row.selection);
+      const { spaceHeadings, ...selection } = JSON.parse(row.selection);
       const hasOffsets = hasLocations(selection);
-      if (!hasOffsets && !selection.cleanup?.length && !selection.patterns?.length && !selection.detectHeadings) return null;
+      if (!hasOffsets && !selection.cleanup?.length && !selection.patterns?.length && !selection.detectHeadings && !selection.removeLinks) return null;
       sections ||= chapters(book);
       if (hasOffsets && row.source !== sourceOf(sections)) {
         const error = 'The EPUB text changed. Open Choose audiobook text to review and save the selection.';
         if (reportOutdated) return { error, included: new Map() };
         throw new RequestError(409, error);
       }
-      return { key: row.selection, included: plan(book, sections, selection), detectHeadings: selection.detectHeadings };
+      return { key: JSON.stringify(selection), included: plan(book, sections, selection), detectHeadings: selection.detectHeadings };
     },
   };
 }

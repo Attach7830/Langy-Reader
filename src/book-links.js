@@ -9,6 +9,30 @@ export function epubLinkTarget(href, section, spine) {
   } catch { return null; }
 }
 
+// Keep IDs, child nodes and element positions for bookmarks and the outline.
+// A span also lets the word picker handle a former link as ordinary text.
+export function removeBookLinks(body) {
+  let count = 0;
+  for (const node of body.querySelectorAll('a,area')) {
+    if (node.closest('nav,[role="doc-toc"]') || !(node.hasAttribute('href') || node.hasAttribute('xlink:href'))) continue;
+    count++;
+    if (node.namespaceURI === 'http://www.w3.org/2000/svg') {
+      node.removeAttribute('href');
+      node.removeAttributeNS('http://www.w3.org/1999/xlink','href');
+      continue;
+    }
+    const label = node.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml', 'span');
+    for (const attr of node.attributes) {
+      if (!['href', 'target', 'rel', 'download', 'role', 'tabindex', 'ping'].includes(attr.localName.toLowerCase())) {
+        label.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
+      }
+    }
+    label.append(...node.childNodes);
+    node.replaceWith(label);
+  }
+  return count;
+}
+
 export function bindBookLinks(doc, { section, spine, follow, error = () => {} }) {
   const clicked = (event) => {
     const anchor = event.target?.closest?.('a[href]');

@@ -210,7 +210,7 @@ export async function openLibrary(dir, limits = null, {
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'contentRevision')) db.exec("ALTER TABLE books ADD COLUMN contentRevision TEXT NOT NULL DEFAULT ''");
   for (const [column, type] of [['pdfTextSource', 'TEXT'], ['pdfTurns', 'TEXT'], ['removeRunningHeaders', 'INTEGER NOT NULL DEFAULT 0'],
     ['separateRunningHeaders', 'INTEGER NOT NULL DEFAULT 0'], ['pdfLayoutRevision', 'TEXT'],
-    ['sectionHeadings', 'INTEGER NOT NULL DEFAULT 0']]) {
+    ['sectionHeadings', 'INTEGER NOT NULL DEFAULT 0'], ['chapterBreaks', 'INTEGER NOT NULL DEFAULT 0']]) {
     if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === column)) db.exec(`ALTER TABLE books ADD COLUMN ${column} ${type}`);
   }
   if (!db.prepare('PRAGMA table_info(books)').all().some(({ name }) => name === 'ocrComplete')) db.exec('ALTER TABLE books ADD COLUMN ocrComplete INTEGER NOT NULL DEFAULT 0');
@@ -350,8 +350,9 @@ export async function openLibrary(dir, limits = null, {
       db.prepare('INSERT OR REPLACE INTO pdf_layout_text(book,revision,chapters) VALUES(?,?,?)')
         .run(id, revision, JSON.stringify(options.chapters));
     } else db.prepare('DELETE FROM pdf_layout_text WHERE book=?').run(id);
-    db.prepare('UPDATE books SET pdfLayoutRevision=?,sectionHeadings=?,removeRunningHeaders=?,separateRunningHeaders=? WHERE id=?')
-      .run(revision, Number(Boolean(options.sectionHeadings)), Number(options.headerMode === 'remove'), Number(options.headerMode === 'separate'), id);
+    db.prepare('UPDATE books SET pdfLayoutRevision=?,sectionHeadings=?,chapterBreaks=?,removeRunningHeaders=?,separateRunningHeaders=? WHERE id=?')
+      .run(revision, Number(Boolean(options.sectionHeadings)), Number(Boolean(options.chapterBreaks)),
+        Number(options.headerMode === 'remove'), Number(options.headerMode === 'separate'), id);
   }
   function filePath(book) { return join(folder, `${book.id}${book.contentRevision ? '.' + book.contentRevision : ''}.${book.format}`); }
   function coverPath(book) { return join(folder, `${book.id}${book.coverRevision ? '.' + book.coverRevision : ''}.cover`); }

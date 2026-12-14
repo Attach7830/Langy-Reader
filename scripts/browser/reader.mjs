@@ -393,6 +393,8 @@ try {
     try{
       await page.reload();await page.goto(base+'/#proficiency');await page.locator('#proficiency-content').waitFor({state:'visible'});
       assert.equal(await page.locator('#proficiency-language option[value=en]').count(),0);await page.locator('#proficiency-language').selectOption('es');
+      assert.ok([365,366].includes(await page.locator('.reading-day').count()));
+      assert.equal(await page.locator('.reading-day').evaluateAll(cells => new Set(cells.map(cell=>{const r=cell.getBoundingClientRect();return r.x+'-'+r.y;})).size===cells.length),true);
       await page.locator('#proficiency-input-hours').fill('125.5');await page.locator('#proficiency-reading').selectOption('3');await page.locator('#proficiency-listening').selectOption('2');await page.locator('#proficiency-save').click();await page.locator('#proficiency-status').filter({hasText:'saved to your account'}).waitFor();
       assert.equal(await page.locator('#proficiency-reading-range').textContent(),'Intermediate–Advanced');await page.locator('#proficiency-metric').selectOption('hours');assert.equal(await page.locator('#proficiency-chart svg').count(),1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:output+'/reading-profile-mobile.png',fullPage:true});
       await page.locator('#proficiency-language').selectOption('zh');await page.locator('#proficiency-metric').selectOption('seen');assert.match(await page.locator('#proficiency-chart-label').textContent(),/Han characters/);await page.reload();await page.locator('#proficiency-language').selectOption('es');assert.equal(await page.locator('#proficiency-input-hours').inputValue(),'125.5');
@@ -437,6 +439,21 @@ try {
     await page.keyboard.press('Meta+f');
     assert.deepEqual(await search.evaluate(field => [field.selectionStart, field.selectionEnd]), [0, 6]);
     await search.fill(''); await search.blur();
+    await page.locator('#books .book-card').first().waitFor();
+  });
+  await check('brackets cycle cover sizes from automatic and let readers type in search', async () => {
+    const grid = page.locator('#books'), field = page.locator('#library-layout');
+    const columns = await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    await page.keyboard.press('[');
+    assert.equal(await field.inputValue(), String(columns % 6 + 1));
+    await page.keyboard.press(']');
+    assert.equal(await field.inputValue(), String(columns));
+    await page.locator('#search').focus();
+    await page.keyboard.press('[');
+    assert.equal(await page.locator('#search').inputValue(),'[');
+    assert.equal(await field.inputValue(), String(columns));
+    await page.locator('#search').fill(''); await page.locator('#search').blur();
+    await field.evaluate(el=>{ el.value='auto'; el.dispatchEvent(new Event('change',{bubbles:true})); });
     await page.locator('#books .book-card').first().waitFor();
   });
   await check('mobile library supports all column counts, list, covers only and a persistent queue dismissal delay', async () => {

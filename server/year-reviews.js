@@ -2,17 +2,19 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { dayKey, activityIn, periodBounds } from '../shared/profile-calendar.js';
+import { readingCalendar } from '../shared/reading-calendar.js';
 
 export function reviewStats(year, languages, previewDate = null) {
   const start = year+'-01-01';
   const end = previewDate ? periodBounds('day',previewDate).end : (year+1)+'-01-01';
   const days = new Set(), books = new Set(), months = Array(12).fill(0);
-  const ranks = [];
+  const ranks = [], activityRows = [];
   for (const {language,activity} of languages) {
     const totals = activityIn(activity,{start,end});
     if (!totals.days) continue;
     ranks.push({language, days:totals.days, books:totals.books, milliseconds:totals.milliseconds, fresh:totals.fresh});
     for (const row of totals.rows) {
+      activityRows.push(row);
       days.add(row.date);
       for (const book of row.books) books.add(book);
     }
@@ -26,7 +28,8 @@ export function reviewStats(year, languages, previewDate = null) {
     longest=Math.max(longest,streak);
     months[Number(date.slice(5,7))-1]++;
   }
-  return {year,previewDate,days:days.size,books:books.size,longest,months,ranks};
+  const calendar = readingCalendar(year, activityRows, previewDate);
+  return {year,previewDate,days:days.size,books:books.size,longest,months,ranks,calendar};
 }
 
 export function openReviews(dir,{account,visitors,activity,now=Date.now,automatic=true,render, demo=false}) {
@@ -85,7 +88,7 @@ export function openReviews(dir,{account,visitors,activity,now=Date.now,automati
         const create=async()=>{
           history ??= activity(visitor,dateOf);
           const stats=reviewStats(y,history,previewDate);
-          const fingerprint=previewDate ? createHash('sha256').update('language-breakdown-v1:').update(JSON.stringify(stats)).digest('hex') : null;
+          const fingerprint=previewDate ? createHash('sha256').update('daily-minutes-v1:').update(JSON.stringify(stats)).digest('hex') : null;
           if (previewDate && existing?.fingerprint===fingerprint) return;
           const draw=render || (await import('./year-poster.js')).yearPoster;
           const png=await draw(stats);
