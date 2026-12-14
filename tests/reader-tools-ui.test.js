@@ -246,6 +246,50 @@ test('EPUB section picker filters ranges, skips omitted sections and protects st
   assert.equal(get('tab-audio').getAttribute('aria-selected'), 'true');
 });
 
+test('EPUB title editing separates repeated words, persists per section and restores automatic detection', async t => {
+  const dom = await browser(t);
+  let selection = { sectionKeys: null, exclusions: [] }, savedOptions;
+  const source = '1 我是猫我是猫。我一岁了。';
+  globalThis.fetch = async (path, options = {}) => {
+    if (options.method === 'PUT') selection = JSON.parse(options.body);
+    return Response.json({ state: 'ready', revision: 'a', selection, sections: [{ key: 'one', title: '1' }],
+      section: { key: 'one', text: source, headings: [{ from: 0, to: 1 }] } });
+  };
+  const editor = epubNarrationEditor({ saved(book, options) { savedOptions = options; } });
+  const form = document.querySelector('#epub-narration-form');
+  const button = id => form.querySelector('#epub-' + id);
+  const open = async () => { editor.open({ id: 'test' }); await until(() => !button('choose-title').disabled); };
+  const save = async () => {
+    form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await until(() => !form.closest('dialog').open);
+  };
+  await open();
+  button('choose-title').click();
+  assert.ok(button('narration-save').disabled);
+  form.elements.text.setSelectionRange(5, 5);
+  form.elements.text.click();
+  assert.equal(button('title-sample').textContent, '1 我是猫');
+  button('set-title').click();
+  assert.ok(button('space-headings').checked);
+  assert.equal(form.elements.section.selectedOptions[0].textContent, '1 我是猫');
+  assert.equal(button('narration-preview').querySelector('p').textContent, '1 我是猫\n\n我是猫。我一岁了。');
+  assert.equal(form.elements.text.value, source);
+  await save();
+  assert.deepEqual(savedOptions.chapterTitles, { one: { from: 0, to: 5, title: '1 我是猫' } });
+  assert.deepEqual(selection.chapterTitles, savedOptions.chapterTitles);
+  await open();
+  button('tab-audio').click();
+  button('detect-headings').click();
+  assert.equal(button('heading-preview').querySelector('li').textContent, '1 我是猫');
+  button('tab-format').click();
+  button('choose-title').click();
+  assert.equal(form.elements.text.selectionEnd, 5);
+  button('auto-title').click();
+  assert.equal(button('narration-preview').querySelector('p').textContent, '1\n\n我是猫我是猫。我一岁了。');
+  await save();
+  assert.equal(selection.chapterTitles, undefined);
+});
+
 test('EPUB chapter detection previews titles and persists until reset', async t => {
   const dom = await browser(t);
   let selection = { sectionKeys: null, exclusions: [] };
@@ -2087,12 +2131,16 @@ test('batch tools preserve pick order, filter incompatible titles and retry only
   change('[data-revision="detectHeadings"]','off');
   change('#bulk-pattern-mode','add');
   assert.equal(get('#bulk-apply').disabled,true);
+  const formulas = get('#bulk-epub-fields .exclusion-patterns textarea');
+  assert.ok(formulas.closest('details').open);
+  formulas.value = 'Page number';
+  formulas.dispatchEvent(new window.Event('input', { bubbles: true }));
   get('#bulk-epub-fields input[value="[number]"]').click();
   get('#bulk-apply').click();
   await until(() => !get('#bulk-failures').hidden && !get('#bulk-action').disabled);
   assert.match(get('#bulk-failures').textContent,/indexed/);
   assert.equal(get('#bulk-titles').textContent,'b');
-  assert.deepEqual(requests[1], { action:'epub', bookIds:['b','a'], settings:{removeLinks:true,detectHeadings:false,addPatterns:['[number]']} });
+  assert.deepEqual(requests[1], { action:'epub', bookIds:['b','a'], settings:{removeLinks:true,detectHeadings:false,addPatterns:['Page number','[number]']} });
   await submit();
   assert.deepEqual(requests[2], { ...requests[1], bookIds:['b'] });
 

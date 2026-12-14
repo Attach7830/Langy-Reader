@@ -57,8 +57,16 @@ export function exclusionPatterns(form, changed) {
         return sample;
       }));
       const cuts = removeLinks ? patternMatcher(patterns, true)(text) : matches;
-      return withoutMatches(headings ? markHeadingBreaks(text, headings) : text,
-        passages.length ? mergeMatches(cuts.concat(passages)) : cuts);
+      const ranges = passages.length ? mergeMatches(cuts.concat(passages)) : cuts;
+      const formatted = headings ? markHeadingBreaks(text, headings) : text;
+      const title = headings?.find(heading => heading.manual);
+      if (!title) return withoutMatches(formatted, ranges);
+      // A selected heading can end between two characters without a space.
+      // Cut each part in source coordinates before introducing newlines.
+      const piece = (a, b) => withoutMatches(formatted.slice(a, b), ranges.filter(([from, to]) => from < b && to > a)
+        .map(([from, to]) => [Math.max(0, from - a), Math.min(b, to) - a])).trim();
+      return [piece(0, title.from), piece(title.from, title.to).replace(/\s+/gu, ' '), piece(title.to, text.length)]
+        .filter(Boolean).join('\n');
     },
   };
 }

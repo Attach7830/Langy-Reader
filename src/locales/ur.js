@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Set chapter title": "باب کا عنوان مقرر کریں",
+  "Select the title or tap just after its last character.": "عنوان منتخب کریں یا اس کے آخری حرف کے فوراً بعد ٹیپ کریں۔",
+  "Use as title": "بطور عنوان استعمال کریں",
+  "Restore automatic title": "خودکار عنوان بحال کریں",
+  "Select a chapter title of up to 200 characters.": "باب کے لیے زیادہ سے زیادہ 200 حروف کا عنوان منتخب کریں۔",
   "{username}’s Year in Review": "{username} کے سال کا جائزہ",
   "Switch to dark mode": "ڈارک موڈ پر جائیں",
   "Switch to light mode": "لائٹ موڈ پر جائیں",

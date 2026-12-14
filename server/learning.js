@@ -1,6 +1,7 @@
 import { ocrSentenceText } from '../shared/ocr-words.js';
 import { maskMatches } from '../shared/exclusion-patterns.js';
 import { filterEpubPages } from '../shared/epub-patterns.js';
+import { applyPageTitles } from '../shared/pdf-epub.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -13,7 +14,7 @@ import { RequestError } from './books.js';
 import { extractBook, languageChunks, readEpubSections } from './book-text.js';
 import { pdfTranscripts } from './pdf-transcript.js';
 import { epubNarration } from './epub-narration.js';
-import { chapterHeadingCandidates, ocrHeadingBlocks, ocrHeadingCandidates, spokenHeadings } from '../shared/epub-headings.js';
+import { chapterHeadingCandidates, headingSpeechBlocks, ocrHeadingBlocks, ocrHeadingCandidates, spokenHeadings, withChapterTitle } from '../shared/epub-headings.js';
 import { narrationChunks, narrationWord } from './narration-text.js';
 import { selectedTextParts } from './selected-text.js';
 import { narrationOptions, sectionLanguages } from './language-voices.js';
@@ -280,8 +281,9 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     if (!db.prepare('SELECT 1 FROM chapters WHERE book=? AND has_spoken_text(text) LIMIT 1').get(book.id)) return null;
     // An extra heading can change the spine. Resume by PDF page if the
     // saved CFI came from a different layout, without invalidating the scan.
-    const { spaceHeadings, epubPatterns } = narrationSelection.readerOptions(book);
+    const { spaceHeadings, epubPatterns, chapterTitles } = narrationSelection.readerOptions(book);
     return 'flow-2:' + (revision || 'ocr') + (spaceHeadings ? ':headings' : '')
+      + (chapterTitles ? ':titles:' + hash(JSON.stringify(chapterTitles)) : '')
       + (epubPatterns ? ':patterns:' + hash(JSON.stringify(epubPatterns)) : '');
   }
   function reviewedHeadings(original, text) {
@@ -303,8 +305,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         if (headings.length) page.headings = headings;
         return page;
       });
-    const { epubPatterns, ...options } = narrationSelection.readerOptions(book);
-    return { revision, total, pages: beforePatterns ? pages : filterEpubPages(pages, epubPatterns), ...options };
+    const { epubPatterns, chapterTitles, ...options } = narrationSelection.readerOptions(book);
+    return { revision, total, pages: beforePatterns ? pages : filterEpubPages(applyPageTitles(pages, chapterTitles), epubPatterns), ...options };
   }
   function prepareText(book, retry = false, reusePdfPages = false) {
     const revision = transcripts.textRevision(book);
@@ -540,7 +542,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     return result;
   }
 
-  function queue(book, key, replace = false, start = true, { ranges = null, cleanup = [], masks, detectHeadings } = {}) {
+  function queue(book, key, replace = false, start = true, { ranges = null, cleanup = [], masks, detectHeadings, chapterTitle } = {}) {
     if (!config.baseUrl) throw new RequestError(422, 'Connect a Kokoro server in Settings → Narration.');
     const row = chapter(book, key);
     if (!/[\p{L}\p{N}]/u.test(row.text)) throw new RequestError(422, 'This section has no selectable text for narration.');
@@ -549,8 +551,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const textRanges = ranges ? JSON.stringify(ranges) : null;
     const textMasks = masks?.length ? JSON.stringify(masks) : null;
     const textCleanup = cleanup.length ? JSON.stringify(cleanup) : null;
-    const headings = detectHeadings && spokenHeadings(book.format === 'pdf' ? ocrHeadingCandidates(row.text)
-      : chapterHeadingCandidates(row.text, JSON.parse(row.speechBlocks || '[]'), row.title),
+    const headings = detectHeadings && spokenHeadings(withChapterTitle(book.format === 'pdf' ? ocrHeadingCandidates(row.text)
+      : chapterHeadingCandidates(row.text, JSON.parse(row.speechBlocks || '[]'), row.title), chapterTitle),
       row.text, masks, cleanup, (from, to) => !ranges || ranges.some(([a, b]) => from >= a && to <= b));
     const textHeadings = headings?.length ? JSON.stringify(headings) : null;
     const candidates = db.prepare('SELECT * FROM audio WHERE book=? AND chapter=? AND digest=? AND options=? AND textRanges IS ? AND textCleanup IS ? AND textMasks IS ? AND textHeadings IS ? ORDER BY created DESC,rowid DESC')
@@ -654,9 +656,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       const source = job.textMasks ? { ...row, text: maskMatches(row.text, JSON.parse(job.textMasks)) } : row;
       if (job.textHeadings) {
         const headings = JSON.parse(job.textHeadings);
-        const starts = new Set(headings.map(heading => heading.from));
         source.speechBlocks = book.format === 'pdf' ? ocrHeadingBlocks(source.text, headings)
-          : JSON.parse(row.speechBlocks).map(block => starts.has(block.from) ? { ...block, kind: 'heading' } : block);
+          : headingSpeechBlocks(JSON.parse(row.speechBlocks || '[]'), headings);
       }
       const spokenWords = words.map((token, tokenIndex) => ({ ...token, tokenIndex,
         word: narrationWord(source.text.slice(token.from, token.to).trim(), cleanup) })).filter(({ word }) => word);

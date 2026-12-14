@@ -1,6 +1,6 @@
 import { exportEpub } from '../shared/epub-export.js';
 import { filterEpubPages } from '../shared/epub-patterns.js';
-import { pdfEpub } from '../shared/pdf-epub.js';
+import { pdfEpub, applyPageTitles } from '../shared/pdf-epub.js';
 import { accountHeaders } from './auth.js';
 import { removeBookLinks } from './book-links.js';
 import { spaceChapterHeadings } from './epub-outline.js';
@@ -25,7 +25,7 @@ export async function downloadFormattedEpub(book, options, signal) {
   let bytes;
   if (pdf) {
     const edition = await response.json();
-    const pages = filterEpubPages(edition.pages, options.epubPatterns);
+    const pages = filterEpubPages(applyPageTitles(edition.pages, options.chapterTitles), options.epubPatterns);
     if (!pages.length) throw new Error('Keep some readable text for audio and analysis.');
     bytes = await pdfEpub(book, { pages, spaceHeadings: options.spaceHeadings });
   } else bytes = await formatEpub(await response.arrayBuffer(),options,signal);

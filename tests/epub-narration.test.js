@@ -228,7 +228,28 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   assert.notEqual(spaced.revision, withHeadings.revision);
   assert.equal(learning.info(book).state,'ready');
   assert.equal(learning.queueBook(book).id,detected.id,'spacing does not invalidate the existing audio');
-  const noLinks = learning.saveEpubAudioText(book,{...format,revision:spaced.revision,removeLinks:true});
+  const manual = { ...format, revision: spaced.revision, chapterTitles: {
+    'epub:1': { from: 0, to: 13, title: 'untrusted label' },
+  } };
+  for (const chapterTitles of [{ 'epub:1': { from: 0, to: 9999 } }, { unknown: { from: 0, to: 1 } }, []]) {
+    assert.throws(() => learning.saveEpubAudioText(book, { ...manual, chapterTitles }), { status: 422 });
+  }
+  const titled = learning.saveEpubAudioText(book, manual);
+  const expected = { 'epub:1': { from: 0, to: 13, title: 'Skip opening.' } };
+  assert.deepEqual(titled.selection.chapterTitles, expected);
+  assert.equal(learning.info(book).state, 'ready');
+  assert.throws(() => learning.saveEpubAudioText(book, manual), { status: 409 });
+  learning.applyEpubSettings(book, { spaceHeadings: false });
+  assert.deepEqual(learning.epubReaderOptions(book), {});
+  learning.applyEpubSettings(book, { spaceHeadings: true });
+  assert.deepEqual(learning.epubReaderOptions(book).chapterTitles, expected);
+  assert.equal(analyzedText.length, analyzedBefore);
+  assert.equal(learning.narration(book, detected.id).audio.id, detected.id);
+  const remastered = await ready(learning.queueBook(book).id);
+  assert.equal(remastered.segments[1].title, 'Skip opening.');
+  assert.equal(remastered.markers.find(m => m.key === 'epub:1').title, 'Skip opening.');
+  assert.equal(remastered.segments[0].audioId, detected.segments[0].audioId);
+  const noLinks = learning.saveEpubAudioText(book,{...format,revision:titled.revision,removeLinks:true});
   assert.deepEqual(learning.epubReaderOptions(book),{spaceHeadings:true,removeLinks:true});
   await analyzed();
   whole.revision = learning.saveEpubAudioText(book, { ...whole, revision: noLinks.revision }).revision;

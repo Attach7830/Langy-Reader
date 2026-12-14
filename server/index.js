@@ -572,10 +572,10 @@ app.get('/api/books/:id/download.epub', async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   if (book.format === 'epub') {
     const name = 'Langy - ' + title + '.epub';
-    const { epubPatterns } = learning.epubReaderOptions(book);
-    if (!epubPatterns) return res.download(library.filePath(book), name, { dotfiles: 'allow' });
+    const { epubPatterns, chapterTitles } = learning.epubReaderOptions(book);
+    if (!epubPatterns && !chapterTitles) return res.download(library.filePath(book), name, { dotfiles: 'allow' });
     const source = await readFile(library.filePath(book));
-    const bytes = await exportEpub(source, { epubPatterns }, {
+    const bytes = await exportEpub(source, { epubPatterns, chapterTitles, spaceHeadings: Boolean(chapterTitles) }, {
       parser: new DOMParser({ onError() {} }), serializer: new XMLSerializer(),
     });
     return res.attachment(name).send(Buffer.from(bytes));

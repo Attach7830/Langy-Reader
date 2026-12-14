@@ -23,7 +23,7 @@ export function spaceChapterHeadings(body, sectionTitle) {
   const opening = openingHeadingSize(blocks[0]?.title, blocks[1]?.title,
     sectionTitle || body.ownerDocument.querySelector('head title')?.textContent);
   for (const [index, { block, title }] of blocks.entries()) {
-    if (index < opening - 1 || title.length > 150) continue;
+    if (block.hasAttribute('data-langy-title') || index < opening - 1 || title.length > 150) continue;
     if (index !== opening - 1 && !block.matches(headingSelector) && !isChapterHeading(title)) continue;
     if (!block.style) {
       // Older, unnamespaced XHTML can arrive as a generic XML element.

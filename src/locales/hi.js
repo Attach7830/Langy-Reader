@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Set chapter title": "अध्याय का शीर्षक तय करें",
+  "Select the title or tap just after its last character.": "शीर्षक चुनें या उसके आखिरी अक्षर के ठीक बाद टैप करें।",
+  "Use as title": "शीर्षक के रूप में इस्तेमाल करें",
+  "Restore automatic title": "अपने आप पहचाना गया शीर्षक बहाल करें",
+  "Select a chapter title of up to 200 characters.": "अध्याय के शीर्षक के लिए अधिकतम 200 अक्षर चुनें।",
   "{username}’s Year in Review": "{username} के साल की झलक",
   "Switch to dark mode": "डार्क मोड चालू करें",
   "Switch to light mode": "लाइट मोड चालू करें",

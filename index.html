@@ -1855,6 +1855,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           </div>
           <div class="epub-proof-bar">
             <span id="epub-preview-label">EPUB preview</span>
+            <button type="button" id="epub-choose-title" class="button quiet" aria-controls="epub-manual" aria-expanded="false">Set chapter title</button>
             <button type="button" id="epub-edit-page" class="button quiet" hidden><i data-lucide="pencil" aria-hidden="true"></i>Edit page text</button>
             <button type="button" id="epub-choose-passage" class="button quiet" aria-controls="epub-manual" aria-expanded="false" hidden>Exclude passages</button>
           </div>
@@ -1863,7 +1864,13 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
             <p id="epub-narration-preview-empty" class="field-note" hidden>This section is empty after cleanup.</p>
           </div>
           <div id="epub-manual" hidden>
+            <p class="field-note" id="epub-title-hint" hidden>Select the title or tap just after its last character.</p>
             <textarea aria-label="Section text" name="text" rows="7" dir="auto" readonly></textarea>
+            <div id="epub-title-actions" hidden>
+              <strong id="epub-title-sample" dir="auto" aria-live="polite" data-user-content></strong>
+              <button type="button" class="button secondary small" id="epub-set-title">Use as title</button>
+              <button type="button" class="button quiet small" id="epub-auto-title">Restore automatic title</button>
+            </div>
             <button class="button secondary" type="button" id="epub-narration-exclude">Exclude selection</button>
             <ul class="epub-narration-selection" id="epub-narration-selection" aria-label="Excluded passages" hidden></ul>
           </div>

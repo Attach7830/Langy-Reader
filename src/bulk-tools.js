@@ -18,6 +18,7 @@ export function bulkToolFields({ nativeLanguage, editableEpub, chooseAction, val
   target.addEventListener('change', chooseAction);
   mode.addEventListener('change', () => {
     patternFields.hidden = !['add', 'replace'].includes(mode.value);
+    custom.open = !patternFields.hidden;
     patterns.enable(!patternFields.hidden);
     validate();
   });
