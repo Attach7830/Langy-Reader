@@ -46,26 +46,62 @@ export function coalesceRescanWindows(windows) {
   return result;
 }
 
-export function mergeRescan(timings, window, candidates, duration, permitted = () => true, inPlace = false) {
+// A generated recording has known section boundaries. Plan from each section
+// separately so a slow chapter cannot shift the search through the rest of the book.
+export function realignmentWindows(words, parts) {
+  const windows = [];
+  for (let from = 0; from < words.length;) {
+    const key = words[from].key;
+    let to = from + 1;
+    while (to < words.length && words[to].key === key) to++;
+    const segment = parts.get(key)?.segment;
+    if (segment) {
+      const section = words.slice(from, to);
+      for (const clip of rescanWindows(section, Array(section.length).fill(null), segment.end - segment.start)) {
+        windows.push({ from: from + clip.from, to: from + clip.to, left: segment.start, right: segment.end,
+          start: segment.start + clip.start, end: segment.start + clip.end,
+          contextFrom: from + clip.contextFrom, contextTo: from + clip.contextTo });
+      }
+    }
+    from = to;
+  }
+  return coalesceRescanWindows(windows);
+}
+
+export function mergeRescan(timings, window, candidates, duration, permitted = () => true, inPlace = false, realign = false) {
   const result = inPlace ? timings : timings.map((stamp) => stamp && { ...stamp });
   const next = new Float64Array(Math.max(0, Math.min(result.length, window.to) - window.from));
-  let boundary = window.right;
+  let boundary = window.right, end = window.left, added = 0;
+  if (realign) {
+    // At clip edges the old timing outside the clip remains authoritative.
+    for (let i = window.to; i < result.length; i++) {
+      if (usable(result[i], duration)) { boundary = Math.min(boundary, result[i].start); break; }
+    }
+    for (let i = window.from - 1; i >= 0; i--) {
+      if (usable(result[i], duration)) { end = Math.max(end, result[i].end); break; }
+    }
+  }
   for (let index = Math.min(result.length, window.to) - 1; index >= window.from; index--) {
     next[index - window.from] = boundary;
     if (usable(result[index], duration)) boundary = Math.min(boundary, result[index].start);
   }
-  let end = window.left, added = 0;
   for (let index = window.from; index < window.to; index++) {
-    if (usable(result[index], duration)) { end = result[index].end; continue; }
+    const priorEnd = end, matched = usable(result[index], duration);
+    if (matched) {
+      end = result[index].end;
+      if (!realign) continue;
+    }
     const candidate = candidates?.[index - window.contextFrom];
     if (!candidate || candidate.estimated || candidate.review || !Number.isFinite(candidate.start) || !Number.isFinite(candidate.end)) continue;
     const start = candidate.start + window.start, finish = candidate.end + window.start;
-    if (start < Math.max(window.left, end) - .001 || finish > next[index - window.from] + .001 || finish <= start
+    if (start < Math.max(window.left, priorEnd) - .001 || finish > next[index - window.from] + .001 || finish <= start
       || candidate.start < 0 || candidate.end > window.end - window.start + .01 || !permitted(index, start, finish)) continue;
-    const a = Math.max(start, end, window.left), b = Math.min(finish, window.right, next[index - window.from], duration);
+    const a = Math.max(start, priorEnd, window.left), b = Math.min(finish, window.right, next[index - window.from], duration);
     if (b <= a) continue;
+    if (matched && result[index].start === a && result[index].end === b) continue;
     result[index] = { start: a, end: b, review: false };
-    end = result[index].end; added++;
+    end = b;
+    if (!matched) added++;
   }
   return { timings: result, added };
 }

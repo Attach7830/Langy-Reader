@@ -82,6 +82,11 @@ svg { width: 18px; height: 18px; flex: 0 0 auto; }
   border-bottom: 1px solid var(--border);
 }
 .brand, .header-actions, .reader-heading, .reader-actions { display: flex; align-items: center; gap: 12px; }
+.site-header { column-gap: 8px; min-height: 70px; height: auto; }
+.header-actions { margin-inline-start: auto; flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
+.header-actions [data-account-name] { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
+#library-theme { flex: none; min-width: 44px; min-height: 44px; }
+#library-theme:not([data-dark]) [data-lucide="sun"], #library-theme[data-dark] [data-lucide="moon"] { display: none; }
 .brand { white-space: nowrap; font: 400 30px/1 "Instrument Serif", Georgia, "Noto Sans SC", "Noto Sans TC", serif; }
 .brand-mark, .panel-mark {
   display: grid;
@@ -969,10 +974,20 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
 .vocabulary-table :is(th,td) { text-align: left; border-bottom: 1px solid var(--border); padding: 7px 5px; }
 .toast { inset: auto auto 16px 50%; transform: translateX(-50%); width: max-content; max-width: 93vw; padding: 9px 15px; }
 
+@media (max-width: 1140px) {
+  .header-actions { gap: 4px; }
+  .header-actions > .button { min-width: 44px; min-height: 44px; padding: 6px; }
+  .header-actions > .button > span { display: none; }
+}
+@media (max-width: 760px) {
+  .site-header { padding-inline: 16px; }
+  .site-header .brand { font-size: 21px; gap: 7px; }
+  .header-actions [data-account-name] { max-width: 8ch; }
+  .header-actions .ai-status { padding-inline: 5px; }
+}
 @media (max-width: 900px) {
   :root { --rail: 202px; }
-  .site-header { flex-wrap: wrap; height: auto; min-height: 59px; padding-block: 6px; row-gap: 4px; }
-  .header-actions { flex-wrap: wrap; gap: 4px; }
+  .site-header { min-height: 59px; padding-block: 6px; }
   .library-rail { padding-inline: 12px 8px; }
   .reader-top { padding-inline: 12px; }
   .reader-footer { padding-inline: 9px; }
@@ -981,10 +996,7 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
 @media (max-width: 660px) {
   .brand { gap: 7px; font-size: 25px; }
   .brand-mark { width: 32px; height: 32px; }
-  .header-actions { gap: 3px; }
-  .ai-status { padding-inline: 5px; }
   .site-header .button { padding: 6px; }
-  .site-header .button > span { display: none; }
   .library-layout { grid-template-columns: minmax(0, 1fr); }
   .library-rail { padding: 10px 13px; border: 0; border-bottom: 1px solid var(--border); }
   .library-nav, #categories, .category-row { flex-direction: row; display: flex; }
@@ -1050,6 +1062,7 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
   .site-header { position: sticky; top: 0; z-index: 8; min-height: 58px; padding: 10px 16px; background: var(--surface); }
   .site-header .brand { font-size: 22px; gap: 8px; }
   .site-header .header-actions { display: none; }
+  #library-theme { margin-inline-start: auto; }
   .mobile-library-menu { display: block; position: relative; }
   .mobile-library-menu > summary { list-style: none; cursor: pointer; min-width: 44px; min-height: 44px; }
   .mobile-library-menu > summary::-webkit-details-marker { display: none; }
@@ -1558,6 +1571,7 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 #bulk-series-fields p { grid-column: 1 / -1; }
 #bulk-dialog .bulk-options { display: grid; gap: 9px; margin: 0; padding: 0; min-width: 0; border: 0; }
 #bulk-dialog .bulk-options .field-note { margin: 0; }
+#bulk-apply { white-space: normal; overflow-wrap: anywhere; }
 #bulk-dialog :is(.bulk-options, #bulk-skipped) summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 #bulk-epub-fields label:has(select) {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 45%); align-items: center;
@@ -1592,6 +1606,8 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 #bulk-cover-dialog .modal-footer .field-note { width: 100%; font-size: 12px; }
 #bulk-cover-dialog .modal-footer button { min-width: 42px; min-height: 42px; }
 @media (max-width: 480px) {
+  #bulk-dialog .modal-footer { flex-wrap: nowrap; }
+  #bulk-dialog .modal-footer button { min-height: 44px; padding-inline: 10px; }
   #bulk-cover-dialog .modal-body { gap: 14px; }
   #bulk-cover-preview { grid-row: 1; }
   .bulk-cover-fields { grid-column: 1 / -1; }

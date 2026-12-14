@@ -43,6 +43,30 @@ async function fixture(t) {
     bytes: () => readFile(join(folder,'recording.mp3')) };
 }
 
+test('bulk re-sync delays planning until the worker runs and keeps the original timing when cancelled mid-job', async t => {
+  const f = await fixture(t);
+  f.scanner.realign(f.book, 'recording');
+  const status = () => f.scanner.status(f.book, 'recording');
+  assert.equal(f.reads, 0);
+  assert.equal(status().progress, 0);
+  const job = f.scanner.next();
+  await f.scanner.process(job);
+  assert.equal(status().completed, 1);
+  assert.ok(status().added > 0);
+  assert.ok(status().windows > 1);
+  f.beforeReply(async () => f.scanner.cancel(f.book, 'recording'));
+  await f.scanner.process(f.scanner.next());
+  assert.equal(status().state, 'cancelled');
+  assert.deepEqual(JSON.parse(f.db.prepare("SELECT timings FROM audio WHERE id='part'").get().timings), f.original);
+  assert.equal(f.db.prepare("SELECT alignmentRevision FROM book_audio WHERE id='recording'").get().alignmentRevision, 0);
+  f.beforeReply(async () => {});
+  f.scanner.realign(f.book, 'recording');
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM rescan_matches WHERE job=?').get(job.id).n, 0);
+  await f.run();
+  assert.equal(status().state, 'ready');
+  assert.equal(status().added, 200);
+});
+
 test('batched repairs cache source reads, keep anchors and audio bytes, and recover all synthetic gaps', async (t) => {
   const f = await fixture(t), bytes = await f.bytes(); f.scanner.queue(f.book, 'recording'); await f.run();
   const result = f.scanner.status(f.book, 'recording'); assert.equal(result.state, 'ready'); assert.equal(result.added, 200);

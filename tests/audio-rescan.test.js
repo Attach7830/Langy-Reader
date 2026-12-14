@@ -63,6 +63,33 @@ async function fixture(t, duration = 12, { autoRepair = false } = {}) {
     get rescanCalls() { return rescans; }, set fail(value) { fail = value; }, set wait(value) { wait = value; } };
 }
 
+test('bulk re-sync honors a chosen upload, skips busy or stale editions and reuses saved transcripts', async (t) => {
+  const f = await fixture(t), second = f.addBook('second-book');
+  const first = await f.upload('Saved'), other = await f.upload('Latest'), last = await f.upload('Second', second);
+  f.db.exec("UPDATE analyses SET textVersion=1");
+  f.learning.recordings.queue(f.book, first.id);
+  assert.equal((await f.ready(first.id)).state, 'ready');
+  const original = await readFile(f.learning.audioFile(f.book, first.id));
+  const revision = f.learning.narration(f.book, first.id).audio.alignmentRevision;
+  assert.equal(f.learning.resyncTarget(f.book)?.id, other.id);
+  assert.equal(f.learning.resyncTarget(f.book, first.id)?.id, first.id);
+  assert.equal(f.learning.resyncTarget({ ...f.book, canEdit: false }), null);
+  assert.throws(() => f.learning.resyncAudiobook(f.book, other.id, first.id), /busy/);
+  f.events.length = 0;
+  f.learning.resyncAudiobook(f.book, first.id, first.id);
+  assert.equal(f.learning.resyncTarget(f.book, first.id), null);
+  assert.throws(() => f.learning.resyncAudiobook(f.book, first.id, first.id), /busy/);
+  f.learning.resyncAudiobook(second, undefined, last.id);
+  assert.equal((await f.ready(first.id)).state, 'ready');
+  assert.equal((await f.ready(last.id, undefined, second)).state, 'ready');
+  assert.deepEqual(f.events, ['transcribe'], 'only the new upload needs a transcript');
+  assert.ok(f.learning.narration(f.book, first.id).audio.alignmentRevision > revision);
+  assert.deepEqual(await readFile(f.learning.audioFile(f.book, first.id)), original);
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM book_audio WHERE id=?").get(other.id).n, 0);
+  f.db.exec("UPDATE analyses SET state='error'");
+  assert.equal(f.learning.resyncTarget(f.book), null);
+});
+
 test('long repairs take turns across books and progress while more recordings wait for synchronization', async (t) => {
   const f = await fixture(t, 200), secondBook = f.addBook('second-book');
   const first = await f.upload('Long first'), second = await f.upload('Long second', secondBook);
@@ -135,8 +162,27 @@ test('fresh rescan recovers a wholly unmatched chapter, preserves known global t
   assert.equal(generatedResult.added, 1);
   assert.equal(f.anchors('generated-copy').length, 12);
   assert.deepEqual(f.anchors('generated-copy').filter((word) => generatedBefore.some((item) => item.word === word.word)), generatedBefore);
+  // A gap-only pass cannot fix a plausible but wrong confirmed timestamp.
+  f.db.exec('UPDATE analyses SET textVersion=1');
+  const partID = segments[0].audioId;
+  const stamps = JSON.parse(f.db.prepare('SELECT timings FROM audio WHERE id=?').get(partID).timings);
+  stamps[1].start += .1;
+  f.db.prepare('UPDATE audio SET timings=? WHERE id=?').run(JSON.stringify(stamps), partID);
+  const revision = f.learning.narration(f.book, 'generated-copy').audio.alignmentRevision;
+  assert.equal(f.learning.resyncTarget(f.book)?.id, 'generated-copy');
+  f.learning.resyncAudiobook(f.book, undefined, 'generated-copy');
+  assert.equal(f.learning.resyncTarget(f.book), null);
+  const realigned = await f.rescanReady('generated-copy');
+  assert.equal(realigned.state, 'ready', realigned.error);
+  assert.equal(realigned.realign, true);
+  assert.equal(realigned.added, 0);
+  assert.ok(f.learning.narration(f.book, 'generated-copy').audio.alignmentRevision > revision);
+  assert.ok(Math.abs(f.anchors('generated-copy')[1].start - current[1].start) < .001);
   assert.deepEqual(f.anchors(first.id), current);
   assert.deepEqual(await readFile(f.learning.audioFile(f.book, 'generated-copy')), audio);
+  f.db.exec("UPDATE chapters SET digest='changed'");
+  assert.notEqual(f.learning.resyncTarget(f.book, 'generated-copy')?.id, 'generated-copy');
+  assert.throws(() => f.learning.resyncAudiobook(f.book, 'generated-copy', 'generated-copy'), /busy/);
 });
 
 test('completed synchronization automatically repairs missing positions once and does not loop on its own updated alignment', async (t) => {

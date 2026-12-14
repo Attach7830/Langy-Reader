@@ -262,7 +262,7 @@ export function bookNarration({ db, folder, library, demo, previewAudio = false,
   }
 
   return {
-    status, queue, segment, assemble, cancel, files, pdfTiming, savePdfTiming, epubTiming,
+    status, queue, segment, assemble, cancel, files, pdfTiming, savePdfTiming, epubTiming, currentDigest,
     isSynced(book) {
       const ready = db.prepare("SELECT digest FROM book_audio WHERE book=? AND state='ready' AND duration>0 AND json_array_length(segments)>0").all(book.id);
       if (!ready.length) return false;

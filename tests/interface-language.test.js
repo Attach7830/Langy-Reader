@@ -35,6 +35,10 @@ test('interface language switches independently, retains select values, and neve
     assert.notEqual(chooser.getAttribute('aria-label'), 'Book options for Read · $&', locale);
     assert.ok(chooser.getAttribute('aria-label').includes('Read · $&'),locale);
     assert.notEqual(translateUI('Reading minutes per day'), 'Reading minutes per day', locale);
+    assert.notEqual(translateUI('Re-sync audiobooks'), 'Re-sync audiobooks', locale);
+    const title = translateUI('Read_$&’s Year in Review 2026');
+    assert.ok(title.includes('Read_$&') && title.endsWith(' 2026') && !title.includes('Year in Review'), locale);
+    if (locale === 'es') assert.equal(translateUI('ian’s Year in Review'),'Resumen anual de ian');
     assert.equal(document.querySelector('select').value, 'Advanced');
     assert.equal(document.querySelector('#viewer').textContent, 'Read');
   }

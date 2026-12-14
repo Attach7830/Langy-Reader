@@ -114,9 +114,9 @@ export function openProcesses(dir, { library, imageDrafts, pdfCleanup, translati
       if (!parentAudio.has(row.book)) add('audio-section', row, row.state === 'aligning' ? 'Align spoken words' : 'Narrate book section');
     });
     read('learning.sqlite', "SELECT id,book,name,state,error,created,progress FROM recordings WHERE state NOT IN ('ready','uploaded') ORDER BY created DESC", (row) => add('recording', row, 'Sync audiobook with text', { progress: row.progress * 100, detail: row.name }));
-    read('learning.sqlite', "SELECT id,book,state,error,created,cursor,windows FROM audio_rescans WHERE state!='ready' ORDER BY created DESC", (row) => {
-      const total = JSON.parse(row.windows).length; add('repair', row, 'Repair audio alignment', {
-        progress: total ? row.cursor / total * 100 : null, counter: { complete: row.cursor, total, unit: 'windows' },
+    read('learning.sqlite', "SELECT id,book,state,error,created,cursor,realign,json_array_length(windows) AS total FROM audio_rescans WHERE state!='ready' ORDER BY created DESC", (row) => {
+      const total = row.total; add('repair', row, row.realign ? 'Sync audiobook with text' : 'Repair audio alignment', {
+        progress: total ? row.cursor / total * 100 : null, counter: total ? { complete: row.cursor, total, unit: 'windows' } : undefined,
       });
     });
     read('learning.sqlite', "SELECT id,book,state,error,created,bytes FROM ivoox_imports ORDER BY created DESC", (row) => add('ivoox', row, 'Download iVoox audio', { detail: row.bytes ? `${(row.bytes / 1024 ** 2).toFixed(1)} MiB downloaded` : '' }));

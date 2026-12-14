@@ -3,7 +3,7 @@ import {
   Archive, ArchiveRestore, ArrowLeft, Book, BookCheck, BookOpen, Bookmark, ChartNoAxesCombined, Check, ChevronDown, Heading, Unlink, ChevronLeft, ChevronRight,
   CircleQuestionMark, Coffee, Download, FileScan, Focus, Folder, FolderPlus, HardDriveDownload, Headphones, History,
   Info, Languages, LibraryBig, List, LogOut, Maximize, Minus, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RefreshCw,
-  Flag, Hand, KeyRound, MonitorSmartphone, Play, Pause, RotateCw, Trash2, Type, FileText,
+  Flag, Hand, KeyRound, MonitorSmartphone, Moon, Sun, Play, Pause, RotateCw, Trash2, Type, FileText,
   RotateCcw, Search, Settings2, SkipBack, SkipForward, Sparkles, Star, Upload, UserRound, UsersRound, X,
 } from 'lucide';
 import { accountHeaders } from './auth.js';
@@ -32,7 +32,7 @@ const icons = {
   Archive, ArchiveRestore, ArrowLeft, Book, BookCheck, BookOpen, Bookmark, ChartNoAxesCombined, Check, ChevronDown, Heading, Unlink, ChevronLeft, ChevronRight,
   CircleQuestionMark, Coffee, Download, FileScan, Focus, Folder, FolderPlus, HardDriveDownload, Headphones, History,
   Info, Languages, LibraryBig, List, LogOut, Maximize, Minus, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RefreshCw,
-  Flag, Hand, KeyRound, MonitorSmartphone, Play, Pause, RotateCw, Trash2, Type, FileText,
+  Flag, Hand, KeyRound, MonitorSmartphone, Moon, Sun, Play, Pause, RotateCw, Trash2, Type, FileText,
   RotateCcw, Search, Settings2, SkipBack, SkipForward, Sparkles, Star, Upload, UserRound, UsersRound, X,
 };
 

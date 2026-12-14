@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { confirmed, rescanWindows, coalesceRescanWindows, mergeRescan } from '../server/rescan-timing.js';
+import { confirmed, rescanWindows, coalesceRescanWindows, realignmentWindows, mergeRescan } from '../server/rescan-timing.js';
+
+test('re-sync plans bounded clips per section and corrects only reliable, non-overlapping times', () => {
+  const words = Array.from({ length: 600 }, (_, i) => ({ key: i < 300 ? 'a' : 'b' }));
+  const windows = realignmentWindows(words, new Map([
+    ['a', { segment: { start: 0, end: 110 } }], ['b', { segment: { start: 160, end: 260 } }],
+  ]));
+  assert.ok(windows.every(w => w.end - w.start <= 49 && w.to - w.from <= 140));
+  assert.equal(windows[0].from, 0);
+  assert.equal(windows.find(w => w.from === 300).start, 160);
+  assert.equal(windows.at(-1).to, 600);
+  const old = [0, 1, 2, 3, 4, 5].map(start => ({ start, end: start + .6 }));
+  const clip = { from: 1, to: 5, contextFrom: 1, start: 0, end: 6, left: 0, right: 6 };
+  const candidates = [{ start: .4, end: 1.6 }, { start: 2.2, end: 2.8 }, { start: 3.1, end: 3.8, review: true }, { start: 4.1, end: 5.2 }];
+  const updated = mergeRescan(old, clip, candidates, 6, () => true, false, true);
+  assert.equal(updated.added, 0);
+  assert.deepEqual(updated.timings, old.with(2, { start: 2.2, end: 2.8, review: false }));
+  assert.deepEqual(mergeRescan(old, clip, candidates, 6, () => false, false, true).timings, old);
+});
 
 test('rescan windows cover missing and estimated words without changing confirmed anchors', () => {
   const words = ['uno', 'dos', 'tres', 'cuatro'];

@@ -2,11 +2,11 @@ import { $, $$ } from './ui.js';
 import { exclusionPatterns, foldCustomPatterns } from './exclusion-patterns.js';
 import { canTranslateTo, translationLanguages } from '../shared/translation-targets.js';
 
-export const bulkTools = [['translate', 'Generate translation'], ['epub', 'EPUB tools'], ['audio', 'Generate audiobook']];
+export const bulkTools = [['translate', 'Generate translation'], ['epub', 'EPUB tools'], ['audio', 'Generate audiobook'], ['resync', 'Re-sync audiobooks']];
 
 export function bulkToolFields({ nativeLanguage, editableEpub, chooseAction, validate }) {
   const target = $('#bulk-translation-target'), replace = $('#bulk-replace-audio');
-  const panels = { translate: $('#bulk-translation-fields'), epub: $('#bulk-epub-fields'), audio: $('#bulk-audio-fields') };
+  const panels = { translate: $('#bulk-translation-fields'), epub: $('#bulk-epub-fields'), audio: $('#bulk-audio-fields'), resync: $('#bulk-resync-fields') };
   const flags = $$('[data-revision]', panels.epub), mode = $('#bulk-pattern-mode');
   const patternFields = $('.exclusion-patterns', panels.epub);
   const patterns = exclusionPatterns(panels.epub, () => { patterns.enable(true); validate(); });

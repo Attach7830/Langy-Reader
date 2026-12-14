@@ -833,6 +833,11 @@ export function translateUI(value, locale = language) {
   const lookup = key => interfaceLabel(key, locale);
   const direct = lookup(value);
   if (direct) return direct;
+  const review = /^(?:(.+)’s )?Year in Review( \d{4})?$/u.exec(value);
+  if (review) {
+    const template = review[1] ? lookup('{username}’s Year in Review') : lookup('Year in Review');
+    if (template) return template.replace('{username}', () => review[1]) + (review[2] || '');
+  }
   // Match generated control labels before splitting on separators. A book
   // title may itself contain a separator or match a translated UI label.
   const book = /^(Analysis and audio for |Book options for |Mark )(.+?)( as (?:un)?read)?$/u.exec(value);

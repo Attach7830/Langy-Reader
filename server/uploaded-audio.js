@@ -23,6 +23,7 @@ export function uploadedAudio({ db, folder, library, languageCall, wake, isResca
     duration REAL NOT NULL, state TEXT NOT NULL, progress REAL NOT NULL DEFAULT 0,
     quality TEXT, parts TEXT NOT NULL DEFAULT '[]', error TEXT, created INTEGER NOT NULL
   ) STRICT;
+  CREATE INDEX IF NOT EXISTS recordings_book ON recordings(book, created);
   UPDATE recordings SET state='queued' WHERE state='syncing';`);
   const chapters = chapterAudio({ db, folder, library, wake, reserveStorage });
   const source = (id) => join(folder, `${id}.source`);
@@ -75,7 +76,7 @@ export function uploadedAudio({ db, folder, library, languageCall, wake, isResca
     if (db.prepare('SELECT state FROM analyses WHERE book=?').get(book.id)?.state !== 'ready') throw new RequestError(409, 'Wait for book analysis to finish before syncing a recording.');
     if (isRescanning(id)) throw new RequestError(409, 'Wait for the missed-word rescan to finish, or cancel it first.');
     if (pending.has(recording.state)) return publicRow(recording);
-    db.prepare('UPDATE recordings SET state=?,error=NULL WHERE id=?').run(recording.duration > 0 ? 'queued' : 'assembling', id);
+    db.prepare('UPDATE recordings SET state=?,progress=0,error=NULL WHERE id=?').run(recording.duration > 0 ? 'queued' : 'assembling', id);
     wake();
     return publicRow(row(book, id));
   }

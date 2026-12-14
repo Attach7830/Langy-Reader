@@ -17,6 +17,27 @@ export const themes = {
   midnight: { name: 'Midnight', ink: '#dedfe2', background: '#08090b' },
 };
 
+const darkTheme = theme => ['dark', 'dusk', 'midnight'].includes(theme);
+
+// Remember the alternate palette locally. The active theme syncs with the account as usual.
+export function libraryThemeToggle(button, change) {
+  let current;
+  button.addEventListener('click', () => {
+    const dark = darkTheme(current);
+    const saved = read(dark ? 'langy-light-theme' : 'langy-dark-theme');
+    change(Object.hasOwn(themes, saved) && darkTheme(saved) !== dark ? saved : dark ? 'paper' : 'dark');
+  });
+  return theme => {
+    if (current === theme) return;
+    current = theme;
+    const dark = darkTheme(theme);
+    write(dark ? 'langy-dark-theme' : 'langy-light-theme', theme);
+    button.toggleAttribute('data-dark', dark);
+    button.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    button.setAttribute('aria-label', button.title);
+  };
+}
+
 export const fonts = {
   spectral: { name: 'Spectral', stack: "'Spectral', Georgia, serif" },
   georgia: { name: 'Georgia', stack: 'Georgia, serif' },

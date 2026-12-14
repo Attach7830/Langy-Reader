@@ -1,5 +1,13 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "{username}’s Year in Review": "{username} کے سال کا جائزہ",
+  "Switch to dark mode": "ڈارک موڈ پر جائیں",
+  "Switch to light mode": "لائٹ موڈ پر جائیں",
+  "Re-sync audiobooks": "آڈیو بکس کو دوبارہ ہم آہنگ کریں",
+  "Checking recordings…": "ریکارڈنگز کی جانچ جاری ہے…",
+  "Langy checks word timing against the text using your chosen recording or the latest one for each book. Audio files stay unchanged.": "Langy ہر کتاب کے لیے آپ کی منتخب کردہ یا تازہ ترین ریکارڈنگ میں ہر لفظ کا وقت متن سے ملاتا ہے۔ آڈیو فائلیں تبدیل نہیں ہوتیں۔",
+  "Books need completed analysis and a compatible recording. Recordings already being processed are skipped.": "کتاب کا تجزیہ مکمل ہونا چاہیے اور مناسب ریکارڈنگ دستیاب ہونی چاہیے۔ جن ریکارڈنگز پر پہلے ہی کام جاری ہے انہیں چھوڑ دیا جائے گا۔",
+  "Recording unavailable or busy. Check the book’s audio and try again.": "ریکارڈنگ دستیاب نہیں یا اس پر کام جاری ہے۔ کتاب کی آڈیو چیک کر کے دوبارہ کوشش کریں۔",
   "View preview": "پیش نظارہ دیکھیں",
   "Final review on January 1": "حتمی خلاصہ یکم جنوری کو",
   "Longest streak (days)": "مسلسل مطالعے کا ریکارڈ (دن)",

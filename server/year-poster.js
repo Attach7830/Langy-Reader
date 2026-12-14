@@ -17,7 +17,7 @@ function languageName(language) {
   catch { return language; }
 }
 
-export async function yearPoster({year,previewDate,days,books,longest,months,ranks,calendar}) {
+export async function yearPoster({year,username,previewDate,days,books,longest,months,ranks,calendar}) {
   const rowHeight = 82, extra = Math.max(0,ranks.length-3)*rowHeight;
   const canvas = createCanvas(1080,1728+extra), ctx = canvas.getContext('2d');
   const ink = '#103e35', paper = '#fff8e8', muted = '#48685d';
@@ -37,8 +37,16 @@ export async function yearPoster({year,previewDate,days,books,longest,months,ran
   rect(0,0,1080,canvas.height,paper);
   rect(0,0,1080,370,ink);
   ctx.drawImage(artwork,545,17,514,329);
-  type(year,60,188,196,gold,458,display);
-  type('Year in Review',64,302,91,paper,480,display);
+  const title = username ? username+'’s Year in Review' : 'Year in Review';
+  ctx.font='60px '+display;
+  if (username && ctx.measureText(title).width>480) {
+    type(year,60,157,164,gold,458,display);
+    type(username+'’s',64,230,62,paper,480,display);
+    type('Year in Review',64,321,88,paper,480,display);
+  } else {
+    type(year,60,188,196,gold,458,display);
+    type(title,64,302,91,paper,480,display);
+  }
   const time = ranks.reduce((sum,row)=>sum+row.milliseconds,0);
   const stats = [
     [64,260,readingDuration(time),'Tracked time'], [370,180,days,'Active days'],

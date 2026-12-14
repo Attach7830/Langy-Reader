@@ -752,8 +752,10 @@ app.get('/api/library', async (req, res) => {
 });
 app.post('/api/library/bulk', async (req, res) => {
   const body = req.body ?? {}, { action, shareWith } = body;
-  const processing = ['translate', 'epub', 'audio'].includes(action);
+  const processing = ['translate', 'epub', 'audio', 'resync'].includes(action);
   if (processing && (demo || req.visitor?.safeMode)) throw new RequestError(403, 'Choose a book action.');
+  if (action === 'resync' && body.preview !== undefined && typeof body.preview !== 'boolean')
+    throw new RequestError(422, 'Choose a book action.');
   if (action === 'audio' && body.replace !== undefined && typeof body.replace !== 'boolean')
     throw new RequestError(422, 'Choose a book action.');
   if (action === 'share') {
@@ -767,20 +769,33 @@ app.post('/api/library/bulk', async (req, res) => {
   const failed = [];
   if (processing) {
     const errors = [], native = nativeLanguage(req.visitor);
+    const preferred = action === 'resync' ? readerSettings.get(req.visitor).preferences.audioRecordings || {} : {};
+    if (action === 'resync' && body.preview) {
+      const recordings = {};
+      for (const id of ids) {
+        const target = learning.resyncTarget(library.getBook(id, req.visitor), preferred[id]);
+        if (target) recordings[id] = target.id;
+      }
+      return res.json({ recordings });
+    }
+    if (action === 'resync' && body.recordings !== undefined &&
+        ids.some(id => typeof body.recordings?.[id] !== 'string' || !body.recordings[id]))
+      throw new RequestError(422, 'Choose a book action.');
     for (const id of ids) {
       try {
         const book = library.getBook(id, req.visitor);
         if (book.canEdit === false) throw new RequestError(403, 'Only the book owner can change this shared book.');
         if (action === 'translate') translations.queueSentences(book, body.target, native);
         else if (action === 'epub') learning.applyEpubSettings(book, body.settings);
+        else if (action === 'resync') learning.resyncAudiobook(book, preferred[id], body.recordings?.[id]);
         else learning.scheduleBulkAudiobook(book, body.replace === true);
       } catch (error) {
         failed.push(id);
         errors.push({ id, message: error instanceof RequestError ? error.message : 'Failed' });
         if (!(error instanceof RequestError)) console.error('Bulk book action failed', action, error.name);
       }
-      // Applying patterns can scan the whole chapter index. Yield between books.
-      if (action === 'epub') await new Promise(resolve => setImmediate(resolve));
+      // Text patterns and timing repairs can scan the whole chapter index.
+      if (action === 'epub' || action === 'resync') await new Promise(resolve => setImmediate(resolve));
     }
     return res.json({ count: ids.length - failed.length, failed, errors });
   }
