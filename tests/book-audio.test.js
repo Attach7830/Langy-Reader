@@ -49,6 +49,10 @@ test('complete narration keeps sample timing, chapters, cache, cancellation, and
       },
     };
     db.exec("ALTER TABLE analyses ADD COLUMN state TEXT DEFAULT 'ready'");
+    // Older indexes may still have a converter's placeholder in their marker list.
+    db.exec('ALTER TABLE audio ADD COLUMN textHeadings TEXT');
+    db.prepare("UPDATE chapters SET markers=? WHERE key='epub:0'").run(JSON.stringify([{ from: 0, title: 'Converted Ebook' }]));
+    db.prepare('UPDATE audio SET textHeadings=?').run(JSON.stringify([{ from: 0, title: '1 去山上找花' }]));
     let service = bookNarration(settings);
     const queued = service.queue(book);
     assert.equal(service.isSynced(book), false, 'queued narration does not display a synced badge');
@@ -68,6 +72,7 @@ test('complete narration keeps sample timing, chapters, cache, cancellation, and
     assert.ok(complete.segments.every((segment) => Math.abs(segment.scale - 1) < .00001));
     const probe = JSON.parse((await run('ffprobe', ['-v', 'error', '-show_chapters', '-of', 'json', service.audioFile(book, complete.id)])).stdout);
     assert.equal(probe.chapters.length, 2);
+    assert.equal(probe.chapters[0].tags.title, '1 去山上找花');
     assert.equal(probe.chapters[1].tags.title, 'Chapter 2');
     assert.equal(service.queue(book).id, complete.id);
     assert.equal(reused, 2);
