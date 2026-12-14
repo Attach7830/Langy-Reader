@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Set chapter title": "Задать название главы",
+  "Select the title or tap just after its last character.": "Выделите название или коснитесь текста сразу после последнего символа названия.",
+  "Use as title": "Использовать как название",
+  "Restore automatic title": "Вернуть автоопределение",
+  "Select a chapter title of up to 200 characters.": "Выберите название главы длиной до 200 символов.",
   "{username}’s Year in Review": "Итоги года для {username}",
   "Switch to dark mode": "Включить тёмный режим",
   "Switch to light mode": "Включить светлый режим",

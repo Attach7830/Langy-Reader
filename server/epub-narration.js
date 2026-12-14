@@ -3,10 +3,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { textWords } from '../shared/reading-text.js';
 import { cleanupPatterns, cleanText } from '../shared/text-cleanup.js';
 import { RequestError } from './books.js';
-import { chapterHeadingCandidates, ocrHeadingCandidates } from '../shared/epub-headings.js';
+import { chapterHeadingCandidates, chapterTitleRange, ocrHeadingCandidates } from '../shared/epub-headings.js';
 
 const empty = { start: null, end: null, exclusions: [] };
-const hasLocations = ({ sectionKeys, start, end, exclusions }) => Boolean(sectionKeys || start || end || exclusions.length);
+const hasLocations = ({ sectionKeys, start, end, exclusions, chapterTitles }) => Boolean(sectionKeys || start || end || exclusions.length || chapterTitles);
 const sourceOf = (sections) => createHash('sha256').update(JSON.stringify(sections.map(({ key, digest }) => [key, digest]))).digest('hex');
 
 function between(sections, start, end) {
@@ -66,7 +66,8 @@ export function epubNarration(db) {
   }
   function revision(source, row) {
     const options = row ? JSON.parse(row.selection) : {};
-    return source + ':' + (row?.revision || '') + (options.detectHeadings ? ':headings' : '') + (options.spaceHeadings ? ':space' : '');
+    return source + ':' + (row?.revision || '') + (options.detectHeadings ? ':headings' : '') + (options.spaceHeadings ? ':space' : '')
+      + (options.chapterTitles ? ':titles:' + createHash('sha256').update(JSON.stringify(options.chapterTitles)).digest('hex') : '');
   }
 
   // The simplified EPUB omits blank or manually skipped PDF pages. Its
@@ -103,6 +104,7 @@ export function epubNarration(db) {
         ...(saved.cleanup?.length ? { cleanup: saved.cleanup } : {}),
         ...(saved.detectHeadings ? { detectHeadings: true } : {}),
         ...(saved.spaceHeadings ? { spaceHeadings: true } : {}),
+        ...(!outdated && saved.chapterTitles && { chapterTitles: saved.chapterTitles }),
         ...(saved.removeLinks ? { removeLinks: true } : {}),
       },
       sections: sections.map(({ key, title }) => ({ key, title })),
@@ -151,6 +153,17 @@ export function epubNarration(db) {
     }
     const cleanup = Object.keys(cleanupPatterns).filter((kind) => requested.includes(kind));
     const byKey = new Map(sections.map(({ key }, index) => [key, index])), cache = new Map();
+    const requestedTitles = body.chapterTitles ?? {};
+    if (typeof requestedTitles !== 'object' || Array.isArray(requestedTitles) || Object.keys(requestedTitles).some(key => !byKey.has(key)))
+      throw new RequestError(422, 'Choose a valid location in the EPUB.');
+    const chapterTitles = {};
+    for (const { key } of sections) {
+      if (!Object.hasOwn(requestedTitles, key)) continue;
+      const range = requestedTitles[key];
+      const heading = chapterTitleRange(text.get(book.id, key).text, range?.from, range?.to);
+      if (!heading) throw new RequestError(422, 'Select a chapter title of up to 200 characters.');
+      chapterTitles[key] = heading;
+    }
     const { sectionKeys: requestedKeys = null } = body;
     if (requestedKeys != null && (!Array.isArray(requestedKeys) || !requestedKeys.length || requestedKeys.some((key) => !byKey.has(key)))) {
       throw new RequestError(422, 'Choose at least one section to include.');
@@ -194,6 +207,7 @@ export function epubNarration(db) {
     }
     return { start, end, exclusions, ...(sectionKeys && sectionKeys.length !== sections.length ? { sectionKeys } : {}),
       ...(patterns.length ? { patterns } : {}), ...(cleanup.length ? { cleanup } : {}),
+      ...(Object.keys(chapterTitles).length && { chapterTitles }),
       ...(body.detectHeadings ? { detectHeadings: true } : {}), ...(body.removeLinks ? { removeLinks: true } : {}),
       ...(body.spaceHeadings ? { spaceHeadings: true } : {}) };
   }
@@ -203,8 +217,9 @@ export function epubNarration(db) {
     readerOptions(book) {
       const row = stored.get(book.id);
       if (!row) return {};
-      const { removeLinks, spaceHeadings, patterns, sectionKeys, start, end } = JSON.parse(row.selection);
+      const { removeLinks, spaceHeadings, patterns, sectionKeys, start, end, chapterTitles } = JSON.parse(row.selection);
       const options = { ...(removeLinks ? { removeLinks: true } : {}), ...(spaceHeadings ? { spaceHeadings: true } : {}) };
+      if (spaceHeadings && chapterTitles && row.source === sourceOf(chapters(book))) options.chapterTitles = chapterTitles;
       if (patterns?.length) {
         // Never apply a saved subset to different pages after a re-import.
         const sections = (sectionKeys || start || end) && chapters(book);
@@ -226,7 +241,8 @@ export function epubNarration(db) {
       const pages = new Map(after.map(page => [page.key, page]));
       if (selection.sectionKeys?.some(key => !pages.get(key)?.narratable)) return;
       const old = new Map(before.map(page => [page.key, page.digest]));
-      for (const point of [selection.start, selection.end, ...selection.exclusions]) {
+      const titles = Object.keys(selection.chapterTitles || {}).map(key => ({ key }));
+      for (const point of [selection.start, selection.end, ...selection.exclusions, ...titles]) {
         if (point && (!pages.has(point.key) || old.get(point.key) !== pages.get(point.key).digest)) return;
       }
       db.prepare('UPDATE epub_narration SET source=? WHERE book=?').run(sourceOf(after), book.id);
@@ -276,7 +292,7 @@ export function epubNarration(db) {
       if (row?.source !== source || row.selection !== value) {
         // Only text edits should invalidate vocabulary analysis and the chapter list.
         const previous = row ? JSON.parse(row.selection) : empty;
-        const spokenText = ({ detectHeadings, spaceHeadings, ...content }) => JSON.stringify(content);
+        const spokenText = ({ detectHeadings, spaceHeadings, chapterTitles, ...content }) => JSON.stringify(content);
         const unchanged = (!row || row.source === source) && spokenText(selection) === spokenText(previous);
         const textRevision = unchanged ? row?.revision || '' : randomUUID();
         db.prepare(`INSERT INTO epub_narration(book,source,revision,selection) VALUES(?,?,?,?) ON CONFLICT(book) DO UPDATE SET
@@ -287,7 +303,8 @@ export function epubNarration(db) {
     forBook(book, sections, { reportOutdated = false } = {}) {
       const row = stored.get(book.id);
       if (!row) return null;
-      const { spaceHeadings, ...selection } = JSON.parse(row.selection);
+      const { spaceHeadings, chapterTitles, ...selection } = JSON.parse(row.selection);
+      if (selection.detectHeadings && chapterTitles) selection.chapterTitles = chapterTitles;
       const hasOffsets = hasLocations(selection);
       if (!hasOffsets && !selection.cleanup?.length && !selection.patterns?.length && !selection.detectHeadings && !selection.removeLinks) return null;
       sections ||= chapters(book);
@@ -296,7 +313,11 @@ export function epubNarration(db) {
         if (reportOutdated) return { error, included: new Map() };
         throw new RequestError(409, error);
       }
-      return { key: JSON.stringify(selection), included: plan(book, sections, selection), detectHeadings: selection.detectHeadings };
+      const included = plan(book, sections, selection);
+      for (const [key, title] of Object.entries(selection.chapterTitles || {})) {
+        if (included.has(key)) included.get(key).chapterTitle = title;
+      }
+      return { key: JSON.stringify(selection), included, detectHeadings: selection.detectHeadings };
     },
   };
 }

@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { isOcrContinuation, repairSplitWords } from './ocr-words.js';
-import { isChapterHeading, ocrHeadingBlocks, ocrHeadingCandidates } from './epub-headings.js';
+import { isChapterHeading, ocrHeadingBlocks, ocrHeadingCandidates, withChapterTitle } from './epub-headings.js';
 
 const xmlCharacters = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
 const xml = (value) => String(value ?? '').replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
@@ -20,17 +20,27 @@ function continues(previous, next) {
 
 // Format a copy for the EPUB only. A saved scan may have a single newline
 // after a heading, or already carry explicit heading paragraphs from reflow.
-function spacePage(page) {
-  const candidates = ocrHeadingCandidates(page.text, page.headings);
+function spacePage(page, manual) {
+  if (page.titleFormatted) return page;
+  const candidates = withChapterTitle(ocrHeadingCandidates(page.text, page.headings), manual);
   if (!candidates.length) return page;
   const parts = [], headings = [];
   for (const { from, to, kind } of ocrHeadingBlocks(page.text, candidates)) {
     const chunk = page.text.slice(from, to).trim();
     if (!chunk) continue;
-    if (kind === 'heading') { headings.push(parts.length); parts.push(chunk); }
+    if (kind === 'heading') { headings.push(parts.length); parts.push(manual && from === manual.from ? manual.title : chunk); }
     else parts.push(...paragraphs(chunk));
   }
-  return { ...page, text: parts.join('\n\n'), headings };
+  return { ...page, text: parts.join('\n\n'), headings, ...(manual && { title: manual.title, titleFormatted: true }) };
+}
+
+// Resolve the title first. A pattern can remove characters before the split.
+export function applyPageTitles(pages, chapterTitles) {
+  if (!chapterTitles) return pages;
+  return pages.map(page => {
+    const title = chapterTitles['pdf:' + page.number];
+    return title ? spacePage(page, title) : page;
+  });
 }
 
 export function pdfSections(pages, spaceHeadings = false) {

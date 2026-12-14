@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Set chapter title": "تحديد عنوان الفصل",
+  "Select the title or tap just after its last character.": "حدّد العنوان أو اضغط مباشرة بعد آخر حرف فيه.",
+  "Use as title": "استخدام كعنوان",
+  "Restore automatic title": "استعادة العنوان التلقائي",
+  "Select a chapter title of up to 200 characters.": "حدّد عنوانًا للفصل لا يتجاوز 200 حرف.",
   "{username}’s Year in Review": "حصاد العام لـ {username}",
   "Switch to dark mode": "التبديل إلى الوضع الداكن",
   "Switch to light mode": "التبديل إلى الوضع الفاتح",

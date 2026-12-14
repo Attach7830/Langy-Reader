@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Set chapter title": "Tentukan judul bab",
+  "Select the title or tap just after its last character.": "Pilih judul atau ketuk tepat setelah karakter terakhirnya.",
+  "Use as title": "Gunakan sebagai judul",
+  "Restore automatic title": "Pulihkan judul otomatis",
+  "Select a chapter title of up to 200 characters.": "Pilih judul bab hingga 200 karakter.",
   "{username}’s Year in Review": "Kilas Balik Tahunan {username}",
   "Switch to dark mode": "Beralih ke mode gelap",
   "Switch to light mode": "Beralih ke mode terang",

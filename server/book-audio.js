@@ -197,9 +197,13 @@ export function bookNarration({ db, folder, library, demo, previewAudio = false,
         if (part.textHeadings) {
           // Keep linked contents and replace approximate distance markers with detected chapters.
           const at = new Map(original.filter(marker => !marker.title.startsWith('Reading marker · ')).map(marker => [marker.from, marker]));
-          for (const { from, title } of JSON.parse(part.textHeadings)) {
+          for (const { from, to, title, manual } of JSON.parse(part.textHeadings)) {
+            if (manual) {
+              for (const offset of at.keys()) if (offset > from && offset < to) at.delete(offset);
+              if (from === 0) segments.at(-1).title = title;
+            }
             const prior = at.get(from)?.title;
-            if (!prior || /^Section \d+$/u.test(prior) || placeholderTitle(prior)
+            if (manual || !prior || /^Section \d+$/u.test(prior) || placeholderTitle(prior)
               || /^\d+[.)]?$/u.test(prior) && title.startsWith(prior + ' ')
               || book.format === 'pdf' && /^Page \d+$/u.test(prior)) at.set(from, { from, title });
           }

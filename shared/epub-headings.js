@@ -7,6 +7,47 @@ const chinese = /^第\s*[零〇一二三四五六七八九十百千万两兩\d�
 const standalone = /^(?:prologue|pr[oó]logo|preface|pref[aá]cio|introduction|introducci[oó]n|introdução|epilogue|ep[ií]logo|序章|尾声|尾聲|前言|后记|後記)$/iu;
 const counter = /^(?:[1-9]\d{0,2}|(?=[IVXLCDM])M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3}))[.)]?$/u;
 
+// Resolve a selection against the actual source, never by searching for the
+// title string. A chapter can start by repeating the title verbatim.
+export function chapterTitleRange(text, from, to) {
+  if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to > text.length || to <= from) return null;
+  while (from < to && /\s/u.test(text[from])) from++;
+  while (to > from && /\s/u.test(text[to - 1])) to--;
+  if (to <= from || /[\uDC00-\uDFFF]/u.test(text[from] || '') || /[\uDC00-\uDFFF]/u.test(text[to] || '')) return null;
+  // Include a detached number even when the user selected just its subtitle.
+  if (from && from <= 24 && /\s/u.test(text[from - 1]) && counter.test(text.slice(0, from).trim())) from = text.search(/\S/u);
+  if (to - from > 200) return null;
+  const title = text.slice(from, to).trim().replace(/\s+/gu, ' ');
+  return title.length <= 200 && /[\p{L}\p{N}]/u.test(title) ? { from, to, title } : null;
+}
+
+export function withChapterTitle(headings = [], title) {
+  if (!title) return headings;
+  return [...headings.filter(h => h.to <= title.from || h.from >= title.to),
+    { from: title.from, to: title.to, manual: true }].sort((a, b) => a.from - b.from);
+}
+
+// A chosen title may start in one paragraph and end partway through another.
+// Keep all speech and word offsets in the book's original coordinate system.
+export function headingSpeechBlocks(blocks, headings) {
+  const starts = new Set(headings.map(heading => heading.from));
+  const title = headings.find(h => h.manual);
+  const result = [];
+  for (const block of blocks) {
+    if (!title || block.to <= title.from || block.from >= title.to) {
+      result.push(starts.has(block.from) ? { ...block, kind: 'heading' } : block);
+      continue;
+    }
+    if (block.from < title.from) result.push({ ...block, to: title.from, kind: 'paragraph' });
+    if (block.to > title.to) result.push({ ...block, from: title.to, kind: 'paragraph' });
+  }
+  if (title) {
+    result.push({ from: title.from, to: title.to, kind: 'heading' });
+    result.sort((a, b) => a.from - b.from);
+  }
+  return result;
+}
+
 export function isChapterHeading(title, allowCounter = true) {
   if (title.length > 150 || /[。！？!?…]$|\.\s+\p{Lu}.*\.$/u.test(title)) return false;
   if (counter.test(title)) return allowCounter;
@@ -98,10 +139,10 @@ export function spokenHeadings(candidates, text, masks, cleanup, included) {
   if (!candidates?.length) return [];
   const source = maskMatches(text, masks);
   const headings = [];
-  for (const { from, to } of candidates) {
+  for (const { from, to, manual } of candidates) {
     if (!included(from, to)) continue;
     const title = cleanText(source.slice(from, to), cleanup).replace(/\s+/gu, ' ').trim();
-    if (/[\p{L}\p{N}]/u.test(title)) headings.push({ from, to, title });
+    if (/[\p{L}\p{N}]/u.test(title)) headings.push({ from, to, title, ...(manual && { manual: true }) });
   }
   return headings;
 }

@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Set chapter title": "设置章节标题",
+  "Select the title or tap just after its last character.": "选中标题，或点按标题最后一个字的后面。",
+  "Use as title": "用作标题",
+  "Restore automatic title": "恢复自动识别",
+  "Select a chapter title of up to 200 characters.": "请选择不超过 200 个字符的章节标题。",
   "{username}’s Year in Review": "{username} 的年度回顾",
   "Switch to dark mode": "切换到深色模式",
   "Switch to light mode": "切换到浅色模式",

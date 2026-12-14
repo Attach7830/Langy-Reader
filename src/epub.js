@@ -6,6 +6,7 @@ import notoSC from '@fontsource/noto-sans-sc/400.css?inline';
 import notoTC from '@fontsource/noto-sans-tc/400.css?inline';
 import { fonts, themes } from './settings.js';
 import { outlineDocument, spacingRules, spaceChapterHeadings } from './epub-outline.js';
+import { applyChapterTitle } from '../shared/epub-title-layout.js';
 import { serializeRenderer } from './reader-navigation.js';
 import { readingFile } from './book-source.js';
 import { trackText } from './text-tracking.js';
@@ -156,7 +157,7 @@ function decoded(value) {
   catch { return value; }
 }
 
-function epubContents(book) {
+function epubContents(book, chapterTitles) {
   const spine = book.spine.spineItems;
   const spinePaths = new Map(spine.map((section) => [
     decoded(archiveURL(book.resolve(section.href, false))?.pathname || ''), section,
@@ -176,16 +177,27 @@ function epubContents(book) {
     });
   }
 
-  return flatten(book.navigation?.toc ?? []);
+  const entries = flatten(book.navigation?.toc ?? []);
+  if (chapterTitles) {
+    const seen = new Set();
+    for (const entry of entries) {
+      const index = entry.target?.index;
+      const title = chapterTitles['epub:' + index];
+      if (title && !seen.has(index)) entry.label = title.title;
+      seen.add(index);
+    }
+  }
+  return entries;
 }
 
-async function inferOutline(book, signal) {
+async function inferOutline(book, signal, chapterTitles) {
   const styles = new Map();
   const entries = [];
   for (const section of book.spine.spineItems) {
     if (!section.linear) continue;
     signal.throwIfAborted();
-    const start = { label: `Section ${section.index + 1}`, depth: 0, target: { index: section.index } };
+    const manual = chapterTitles?.['epub:' + section.index];
+    const start = { label: manual?.title || `Section ${section.index + 1}`, depth: 0, target: { index: section.index } };
     try {
       const doc = section.document || await book.load(section.url);
       signal.throwIfAborted();
@@ -215,6 +227,7 @@ async function inferOutline(book, signal) {
         }
         return { label, marker, depth: 0, target: { cfi } };
       });
+      if (manual && sectionEntries.length) sectionEntries[0].label = manual.title;
       entries.push(...(sectionEntries.length ? sectionEntries : [start]));
     } catch {
       signal.throwIfAborted();
@@ -224,7 +237,7 @@ async function inferOutline(book, signal) {
   return entries;
 }
 
-export async function openEpub({ host, url, archive, pdfSource, position, language, settings, hooks, signal, removeLinks = false, spaceHeadings = false, epubPatterns }) {
+export async function openEpub({ host, url, archive, pdfSource, position, language, settings, hooks, signal, removeLinks = false, spaceHeadings = false, chapterTitles, epubPatterns }) {
   if (!archive) {
     const response = await readingFile(url, { signal });
     if (!response.ok) throw new Error('Could not retrieve this EPUB.');
@@ -283,7 +296,7 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
     await book.open(archive, 'binary');
     signal.throwIfAborted();
     const comparePosition = new ePub.CFI();
-    let navigation = epubContents(book);
+    let navigation = epubContents(book, chapterTitles);
     spineSizes = book.spine.spineItems.map((section) => {
       try {
         const path = decodeURIComponent(archiveURL(section.url).pathname.slice(1));
@@ -298,6 +311,7 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       unscript(doc);
       if (body && removeLinks) removeBookLinks(body);
       if (body && spaceHeadings && !fixed && !section.properties?.includes('pre-paginated')) {
+        applyChapterTitle(body, chapterTitles?.['epub:' + section.index]);
         spaceChapterHeadings(body, navigation.find(entry => entry.target?.index === section.index)?.label);
       }
       if (body && section.linear) removeEpubMatches(body, forSection('epub:' + section.index));
@@ -371,7 +385,7 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
     // Don't hold up the first page for a missing or damaged TOC.
     if (!pdfSource && !navigation.length) void book.loaded.navigation.then(() => {
       if (disposed || signal.aborted) return;
-      navigation = epubContents(book);
+      navigation = epubContents(book, chapterTitles);
       if (navigation.length && lastTarget) report();
     });
     let resumedTarget;
@@ -513,12 +527,12 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       destroy,
       syncPosition,
       get syncResolution() { return syncResolution; },
-      get contents() { return pdfSource?.contents ?? epubContents(book); },
+      get contents() { return pdfSource?.contents ?? epubContents(book, chapterTitles); },
       get sourcePage() { return activePdfPage; },
       get sectionIndex() { return activeSection; },
       async sectionTarget(direction) {
         if (pdfSource) return pdfSource.pages[pdfSource.pages.indexOf(activePdfPage) + direction] ?? null;
-        const toc = epubContents(book).filter((entry) => entry.target);
+        const toc = epubContents(book, chapterTitles).filter((entry) => entry.target);
         const targets = toc.length ? toc.map((entry) => entry.target) : book.spine.spineItems.filter((item) => item.linear).map((item) => ({ index: item.index }));
         const section = book.spine.get(activeSection);
         await section.load(book.load.bind(book)); signal.throwIfAborted();
@@ -535,10 +549,10 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       get pageCount() { return rendition.location?.start?.displayed.total || 1; },
       get pageSections() {
         const labels = new Map();
-        for (const item of epubContents(book)) if (item.target && !labels.has(item.target.index)) labels.set(item.target.index, item.label);
+        for (const item of epubContents(book, chapterTitles)) if (item.target && !labels.has(item.target.index)) labels.set(item.target.index, item.label);
         return book.spine.spineItems.map(({ index }) => {
           const pages = pdfSource?.sections[index];
-          const label = pages?.length > 1 ? `Pages ${pages[0]}–${pages.at(-1)}` : labels.get(index) || `Section ${index + 1}`;
+          const label = pages?.length > 1 ? `Pages ${pages[0]}–${pages.at(-1)}` : chapterTitles?.['epub:' + index]?.title || labels.get(index) || `Section ${index + 1}`;
           return { index, label };
         });
       },
@@ -577,7 +591,7 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
         if (pdfSource) sourceAnchor = { target, index: contents.sectionIndex, number: pdfSource.pageAt(range.startContainer, contents.sectionIndex) };
         report(rendition.currentLocation());
       },
-      readingOutline() { return outline ??= inferOutline(book, signal); },
+      readingOutline() { return outline ??= inferOutline(book, signal, chapterTitles); },
       async move(direction) {
         sourceAnchor = undefined;
         await resize();

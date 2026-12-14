@@ -651,6 +651,8 @@ On the book cover, choose **⋯ → EPUB tools**. Use the arrows or the menu abo
 - **Patterns** removes matches in every selected section. Choose a number rule or open **Custom patterns** to enter formulas. The preview shows sample matches and the resulting text.
 - **Audio** previews the text for narration. Turn on **Chapter markers** for pauses and markers at detected titles such as “Capítulo IV” or “第十二章”. Expand **Headings in this section** to check them. Use **Exclude passages** to select text, then **Exclude selection** to skip it. You can restore each passage. The numeral, Latin character and symbol filters affect narration and analysis only. Symbol cleanup keeps basic punctuation.
 
+When a chapter number and title are split incorrectly, open **Format → Set chapter title**. Select the exact words in the source or tap just after the title to use everything from the start of the section. For example, in “1 我是猫 我是猫。” tap after the first 猫. Check that the title reads “1 我是猫”, then choose **Use as title → Save selection**. Langy enables spacing and remembers one title per section. **Restore automatic title** removes that correction. With **Audio → Chapter markers** enabled, the next recording uses the same title. Existing audio stays unchanged.
+
 **Download EPUB** makes a separate copy with the current spacing, link and pattern settings, even before you save. Passages excluded from audio stay in the copy. Langy keeps the original file intact. **Reset** selects all sections and clears the edits in the form.
 
 **Save selection** updates the book’s word count and queues vocabulary analysis for the chosen text. Choose **Generate book audio** once analysis is ready. Narration highlights the spoken words at their original EPUB positions.

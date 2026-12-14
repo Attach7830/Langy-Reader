@@ -399,7 +399,12 @@
 .epub-section-nav button { border: 1px solid var(--border); }
 .epub-section-nav button + button { margin-inline-start: 3px; }
 :root[dir=rtl] .epub-section-nav svg { transform: scaleX(-1); }
-.epub-proof-bar { justify-content: space-between; min-height: 42px; margin-top: 3px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.epub-proof-bar { justify-content: flex-end; flex-wrap: wrap; gap: 3px 10px; min-height: 42px; margin-top: 3px; color: var(--muted); font-size: 12px; font-weight: 600; }
+#epub-preview-label { margin-inline-end: auto; }
+#epub-title-hint { margin: 0 0 8px; }
+#epub-title-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#epub-title-sample { flex: 1 0 100%; overflow-wrap: anywhere; font-size: 14px; }
+#epub-manual textarea { user-select: text; -webkit-user-select: text; }
 #epub-narration-form .epub-proof-bar .button { margin-inline-end: -9px; padding-block: 3px; color: var(--brand); }
 #epub-narration-preview, #epub-manual textarea {
   padding: 1px 10px 14px 0; min-height: 0; overflow: auto; scrollbar-width: thin; overflow-wrap: anywhere;

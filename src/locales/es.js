@@ -1,5 +1,10 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Set chapter title": "Definir título del capítulo",
+  "Select the title or tap just after its last character.": "Selecciona el título o toca justo después del último carácter.",
+  "Use as title": "Usar como título",
+  "Restore automatic title": "Restaurar título automático",
+  "Select a chapter title of up to 200 characters.": "Selecciona un título de capítulo de hasta 200 caracteres.",
   "{username}’s Year in Review": "Resumen anual de {username}",
   "Switch to dark mode": "Cambiar al modo oscuro",
   "Switch to light mode": "Cambiar al modo claro",
