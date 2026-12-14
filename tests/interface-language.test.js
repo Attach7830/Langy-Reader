@@ -42,6 +42,18 @@ test('interface language switches independently, retains select values, and neve
   assert.equal(chooser.textContent, 'Retry image');
   assert.equal(chooser.getAttribute('aria-label'), 'Book options for Read · $&');
 });
+test('Spanish distinguishes opening a book from the open action and the first words of a section', async () => {
+  await loadInterfaceLanguage('es');
+  const es = value => translateUI(value, 'es');
+  assert.equal(es('Opening book…'), 'Abriendo el libro…');
+  assert.equal(es('Opening your book…'), 'Abriendo tu libro…');
+  assert.equal(es('Open book'), 'Abrir libro');
+  assert.equal(es('Open updated book'), 'Abrir el libro actualizado');
+  assert.equal(es('Downloading book'), 'Descargando el libro');
+  assert.match(es('Jump by heading or opening words.'), /primeras palabras/);
+  assert.match(es('Jump by heading or opening words. Reading markers are approximate stops.'), /primeras palabras/);
+});
+
 test('Spanish settings distinguish clearing the AI and cover caches from saving them', async () => {
   await loadInterfaceLanguage('es');
   const es = value => translateUI(value, 'es');
