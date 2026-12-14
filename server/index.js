@@ -411,6 +411,16 @@ app.get('/api/books/:id/ocr', async (req, res) => {
   res.json({ available: !demo && book.format === 'pdf', job: ocr.status(book), revision: book.contentRevision, languages, error, provider: ocr.settings().provider });
 });
 if (!demo) {
+  app.get('/api/books/:id/text-errors', (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json({ reports: library.textReports(req.params.id, req.visitor) });
+  });
+  app.post('/api/books/:id/text-errors', (req, res) => {
+    res.json(library.reportText(req.params.id, req.body ?? {}, req.visitor));
+  });
+  app.delete('/api/books/:id/text-errors/:report', (req, res) => {
+    library.resolveTextReport(req.params.id, req.params.report, req.visitor);
+    res.sendStatus(204);
+  });
   app.get('/api/books/:id/epub-text', (req, res) => res.json(learning.epubText(library.getBook(req.params.id, req.visitor))));
   const editableEpub = (req) => {
     const book = library.getBook(req.params.id, req.visitor);
@@ -418,7 +428,11 @@ if (!demo) {
     if (book.format !== 'epub') throw new RequestError(422, 'Choose an EPUB book.');
     return book;
   };
-  app.get('/api/books/:id/epub-narration', (req, res) => res.json(learning.epubAudioText(editableEpub(req), req.query.key)));
+  app.get('/api/books/:id/epub-narration', async (req, res) => {
+    const book = editableEpub(req);
+    await learning.refreshEpubTitles(book);
+    res.json(learning.epubAudioText(book, req.query.key));
+  });
   app.put('/api/books/:id/epub-narration', (req, res) => res.json(learning.saveEpubAudioText(editableEpub(req), req.body)));
   app.get('/api/books/:id/epub-timing', (req, res) => {
     const book = editableEpub(req);
@@ -436,7 +450,7 @@ if (!demo) {
   };
   app.get('/api/books/:id/pdf-review', (req, res) => {
     const book = editablePDF(req), review = learning.pdfReview(book, Number(req.query.page ?? 1));
-    if (review.state === 'ready' && review.page.number === 1) {
+    if (review.state === 'ready' && req.query.fromReader !== '1' && review.page.number === 1) {
       const job = pdfCleanup.get(book, true);
       if (job && job.revision !== review.revision) pdfCleanup.forget(book.id, job.id);
       else review.cleanup = job;
@@ -444,7 +458,10 @@ if (!demo) {
     res.json(review);
   });
   app.put('/api/books/:id/pdf-review', (req, res) => {
-    const book = editablePDF(req), result = learning.savePdfReview(book, req.body ?? {});
+    const book = editablePDF(req);
+    if (req.body?.fromReader && pdfCleanup.hasReview(book, req.body.revision))
+      throw new RequestError(409, 'Finish reviewing the PDF cleanup before correcting this passage.', 'PDF_CLEANUP_PENDING');
+    const result = learning.savePdfReview(book, req.body ?? {});
     if (result.revision !== req.body?.revision) pdfCleanup.forget(book.id);
     else if (req.body?.cleanupId) pdfCleanup.forget(book.id, req.body.cleanupId);
     res.json(result);
@@ -729,6 +746,11 @@ app.post('/api/library/bulk', (req, res) => {
 app.get('/api/vocabulary', (req, res) => res.json(learning.vocabulary.catalogue(req.visitor, req.query)));
 app.get('/api/vocabulary/settings', (req, res) => res.json(learning.vocabulary.preferences(req.visitor)));
 app.put('/api/vocabulary/settings', (req, res) => res.json(learning.vocabulary.savePreferences(req.body ?? {}, req.visitor)));
+app.get('/api/books/:id/vocabulary/difficulty', async (req, res) => {
+  const book = library.getBook(req.params.id, req.visitor);
+  if (!demo && !req.visitor?.safeMode) await learning.refreshEpubTitles(book);
+  res.set('Cache-Control', 'private, no-store').json({ sections: learning.difficulty(book, req.visitor) });
+});
 app.get('/api/books/:id/vocabulary/below-threshold', (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
   if (!req.visitor?.safeMode) learning.ensure(book);

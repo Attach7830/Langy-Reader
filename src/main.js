@@ -46,6 +46,7 @@ import { accountPanel } from './ui-accounts.js';
 import { userFonts } from './user-fonts.js';
 import { accountSettings } from './account-settings.js';
 import { readingBookmarks } from './bookmarks.js';
+import { textReports } from './text-errors.js';
 import { readingTime as readingTimeTracker } from './reading-time.js';
 import { readingBookTools } from './book-tools.js';
 import { setOfflineAccount, setOfflineBook, flushOfflineChanges } from './offline.js';
@@ -138,7 +139,7 @@ const questions = pageQuestions({ book: () => activeBook, renderer: () => render
 const readingTime = readingTimeTracker({ book: () => activeBook, renderer: () => renderer, request: api,
   eligible: () => !document.hidden && document.hasFocus() && !readerScreen.hidden && !document.querySelector('dialog[open]') });
 const sentences = sentenceReader({ book: () => activeBook, renderer: () => renderer,
-  closeSummary: () => showSummary(false), dockWord: slot => words.dockAt(slot) });
+  closeSummary: () => showSummary(false), clearWord: () => words.clear() });
 const vocabulary = readingVocabulary({ book: () => activeBook, renderer: () => renderer, request: api, onDisplay: readingTime.evidence });
 viewer.addEventListener('scroll', () => vocabulary.refresh(), { passive: true });
 
@@ -147,10 +148,41 @@ const words = wordHelp({
   languages: () => bookLanguages(activeBook),
   lemmaAt: (node, offset) => audio.lemmaAt(node, offset),
   seekWord: (node, offset) => audio.seekWord(node, offset),
-  onPoint: sentences.point,
+  onPoint: sentences.point, sentenceOpen: () => sentences.isOpen(),
   onWord: readingTime.activity,
 });
-const phrases = phraseHelp({ book: () => activeBook, preferences: () => settings, request: api, explanations: !safeMode,
+const reports = textReports({
+  book: () => activeBook,
+  available: () => !safeMode && !library.state.demo && !library.state.offline,
+  go: target => returnHistory.follow(target),
+  locate(range) {
+    if (activeBook.format !== 'pdf') return renderer?.bookmarkTarget?.(range);
+    if (!readingPdfEpub) return renderer?.pageNumber;
+    const end = range.cloneRange(); end.collapse(false);
+    const page = renderer?.bookmarkTarget?.(range);
+    return page === renderer?.bookmarkTarget?.(end) ? page : null;
+  },
+  async saved(book, page) {
+    const signal = loadController?.signal;
+    if (!signal || book.id !== activeBook?.id) return;
+    // Keep the current edition visible while the server reindexes. An
+    // immediate library refresh would switch the user back to the scan.
+    try {
+      for (let i = 0; i < 30 && !signal.aborted; i++) {
+        await new Promise(resolve => setTimeout(resolve, Math.min(250 * (i + 1), 2000)));
+        if (signal.aborted) return;
+        const data = await api('/api/books/' + book.id + '/pdf-review?fromReader=1&page=' + page, { signal, process: false });
+        if (data.state === 'error') break;
+        if (data.state === 'ready') {
+          await library.refresh({ signal });
+          return;
+        }
+      }
+    } catch { /* The change was saved even if this connection dropped. */ }
+    if (!signal.aborted) toast('Reopen the book to see the updated text.');
+  },
+});
+const phrases = phraseHelp({ book: () => activeBook, preferences: () => settings, request: api, explanations: !safeMode, reports,
   roots: () => renderer?.readingRoots() || [], onSelection: words.clear,
   onBookmark: (range, text) => bookmarks.openSelection(renderer?.bookmarkTarget?.(range) ?? activePosition?.target, text),
 });
@@ -202,7 +234,7 @@ const library = libraryScreen({
 });
 const about = aboutPage();
 const proficiency = proficiencyPage({ preferences: () => settings });
-const bookmarks = readingBookmarks({ book: () => activeBook, position: () => activePosition, go: (target) => returnHistory.follow(target), request: api });
+const bookmarks = readingBookmarks({ book: () => activeBook, position: () => activePosition, go: (target) => returnHistory.follow(target), request: api, reports });
 const settingsUI = settingsPage({ preferences: () => settings, apply: applySettings, navigate: openSettings, back: leaveSettings, safeMode });
 const account = accountSettings({ request: api, preferences: () => settings,
   busy: () => settingsUI.active,
@@ -652,6 +684,7 @@ function closeReader({ keepPlayback = false, keepFullscreen = false } = {}) {
   summaryQueued = false;
   pageTurns.reset();
   activePosition = undefined;
+  reports.reset();
   bookmarks.reset();
   bookTools.reset();
   moving = false;

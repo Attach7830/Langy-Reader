@@ -45,16 +45,8 @@ function wordAt(root, event, segmenter) {
   return null;
 }
 
-export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord = () => {}, languages = () => [], onWord = () => {}, onPoint = () => {} }) {
+export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord = () => {}, languages = () => [], onWord = () => {}, onPoint = () => {}, sentenceOpen = () => false }) {
   const bubble = document.querySelector('#word-help');
-  const home = bubble.parentElement;
-  let dock;
-  function dockAt(slot) {
-    clear();
-    dock = slot;
-    bubble.style.removeProperty('max-height');
-    (slot || home).append(bubble);
-  }
   const hint = bubble.querySelector('[data-word-mode]');
   const heading = bubble.querySelector('[data-word]');
   const answer = bubble.querySelector('[data-word-answer]');
@@ -115,7 +107,6 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
   }
   function dismissLater(delay = 450) {
     cancelHover();
-    if (dock) return;
     if (!interacting && !bubble.contains(document.activeElement)) timer = setTimeout(clear, delay);
   }
   bubble.addEventListener('pointerenter', (event) => {
@@ -141,7 +132,6 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
   }
 
   function place(rect) {
-    if (dock) return;
     // Keep an expanded menu under the pointer/focus; let it scroll instead of
     // moving the popup away from the user as its contents get taller.
     if ((interacting || bubble.contains(document.activeElement)) && bubble.style.top) {
@@ -151,9 +141,16 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
     }
     bubble.style.maxHeight = '80vh';
     const width = bubble.offsetWidth;
-    const height = bubble.offsetHeight;
+    let height = bubble.offsetHeight;
     const left = Math.min(window.innerWidth - width - 10, Math.max(10, (rect.left + rect.right - width) / 2));
-    const top = rect.top - height - 11 > 8 ? rect.top - height - 11 : rect.bottom + 9;
+    const strip = sentenceOpen() && document.querySelector('#sentence-panel');
+    const upperEdge = strip ? Math.max(8, strip.getBoundingClientRect().bottom + 6) : 8;
+    const above = rect.top - 11 - upperEdge, below = window.innerHeight - rect.bottom - 17;
+    if (strip && height > Math.max(above, below)) {
+      bubble.style.maxHeight = Math.max(64, above, below) + 'px';
+      height = bubble.offsetHeight;
+    }
+    const top = above >= height ? rect.top - height - 11 : rect.bottom + 9;
     bubble.style.left = `${Math.max(8, left)}px`;
     bubble.style.top = `${Math.max(8, Math.min(window.innerHeight - height - 8, top))}px`;
   }
@@ -311,7 +308,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
       const { mode } = preferences();
       if (event.buttons || !root.ownerDocument.getSelection()?.isCollapsed) return clear();
       if (mode === 'off') {
-        if (tap && dock) {
+        if (tap && sentenceOpen()) {
           const item = wordAt(root, event, segmenter);
           if (item) onPoint(item.node, item.caret);
         }
@@ -319,7 +316,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
       }
       // The word may be in an EPUB iframe, but its popup is in the main window.
       // Protect the gap between them, even when it crosses another line of text.
-      if (!dock && !tap && active && !bubble.hidden) {
+      if (!tap && active && !bubble.hidden) {
         const frame = root.ownerDocument.defaultView.frameElement?.getBoundingClientRect();
         const x = event.clientX + (frame?.left || 0), y = event.clientY + (frame?.top || 0);
         const box = bubble.getBoundingClientRect(), word = active.rect;
@@ -337,10 +334,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
       timer = setTimeout(() => {
         clear();
         if (event.isTrusted) onWord();
-        if (dock) {
-          dock.scrollTop = 0;
-          onPoint(item.node, item.caret);
-        }
+        onPoint(item.node, item.caret);
         active = item;
         void show(item, mode, language, getContext);
       }, tap ? 0 : 400);
@@ -357,7 +351,7 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
       const item = wordAt(root, event, segmenter);
       if (item) {
         seekWord(item.node, item.index);
-        if (dock) inspect(event, true);
+        if (sentenceOpen()) inspect(event, true);
       }
     }, options);
     return () => { roots.delete(root); listeners.abort(); };
@@ -377,5 +371,5 @@ export function wordHelp({ preferences, request, lemmaAt = () => null, seekWord 
     }
     return null;
   }
-  return { clear, bind, keydown, at, dockAt, hitTest: (event) => Boolean(at(event)), reset: () => { clear(); cache.clear(); } };
+  return { clear, bind, keydown, at, hitTest: (event) => Boolean(at(event)), reset: () => { clear(); cache.clear(); } };
 }

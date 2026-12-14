@@ -27,7 +27,7 @@ function mapPage(page, data, language) {
   return { key:page.key, root:page.root, data, pairs:data.pairs || [], track, entries, offsets };
 }
 
-export function sentenceReader({ book, renderer, closeSummary, dockWord = () => {}, request = api }) {
+export function sentenceReader({ book, renderer, closeSummary, clearWord = () => {}, request = api }) {
   const panel = $('#sentence-panel'), toggle = $('#sentence-toggle'), all = $('#sentence-visibility');
   const display = $('#sentence-display'), meaning = $('#sentence-meaning'), stage = $('#stage');
   const status = $('#sentence-progress'), estimated = $('#sentence-estimated'), audio = $('#narration-audio');
@@ -65,7 +65,7 @@ export function sentenceReader({ book, renderer, closeSummary, dockWord = () => 
     panel.hidden = true;
     toggle.setAttribute('aria-expanded', 'false');
     stage.classList.remove('sentence-open');
-    dockWord(null);
+    clearWord();
     cache.clear();
     pages = [];
     selected = choice = null;
@@ -160,7 +160,7 @@ export function sentenceReader({ book, renderer, closeSummary, dockWord = () => 
     panel.hidden = false;
     toggle.setAttribute('aria-expanded', 'true');
     stage.classList.add('sentence-open');
-    dockWord($('#sentence-word'));
+    clearWord();
     status.hidden = false;
     status.textContent = translateUI('Loading…');
     visibility(true);
@@ -169,5 +169,5 @@ export function sentenceReader({ book, renderer, closeSummary, dockWord = () => 
   toggle.addEventListener('click', () => panel.hidden ? open() : close());
   all.addEventListener('click', () => visibility(display.hidden));
   $('#sentence-close').addEventListener('click', () => { close(); toggle.focus(); });
-  return { open, close, refresh, point, sync, available(value) { toggle.hidden = !value; if (!value) close(); } };
+  return { open, close, isOpen: () => !panel.hidden, refresh, point, sync, available(value) { toggle.hidden = !value; if (!value) close(); } };
 }

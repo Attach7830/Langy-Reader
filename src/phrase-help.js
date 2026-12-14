@@ -12,13 +12,14 @@ function phraseContext({ root, range, phrase }) {
   return before.toString().slice(-260) + phrase + after.toString().slice(0,260);
 }
 
-export function phraseHelp({ book, preferences, request, explanations = true, roots = () => [], onBookmark = () => false, onSelection = () => {} }) {
+export function phraseHelp({ book, preferences, request, explanations = true, roots = () => [], onBookmark = () => false, onSelection = () => {}, reports }) {
   const panel = document.querySelector('#phrase-help');
   const viewer = document.querySelector('#viewer');
   const response = panel.querySelector('.phrase-response'), answer = panel.querySelector('[data-phrase-answer]');
   const webStatus = panel.querySelector('[data-phrase-web-status]'), sources = panel.querySelector('[data-phrase-sources]');
   const bookmarkButton = panel.querySelector('[data-bookmark-selection]'), explainButton = panel.querySelector('[data-explain-phrase]');
   const searchButton = panel.querySelector('[data-search-phrase]');
+  const reportButton = panel.querySelector('[data-report-text]');
   const viewport = window.visualViewport;
   let selected, controller, scheduled, adjusting = false;
   const touch = touchSelection({ roots, changed(dragging) {
@@ -108,6 +109,7 @@ export function phraseHelp({ book, preferences, request, explanations = true, ro
       && range.compareBoundaryPoints(range.END_TO_END, selected.range) === 0) return selected;
     clearPanel(); selected = value;
     explainButton.hidden = !value.canExplain;
+    if (reportButton) reportButton.hidden = !reports?.available();
     const keys = preferences().keys;
     for (const [button, key] of [[bookmarkButton, keys?.bookmarkSelection], [explainButton, keys?.explainSelection]]) {
       if (key) button.setAttribute('aria-keyshortcuts', key.length === 1 ? key.toUpperCase() : key);
@@ -198,6 +200,10 @@ export function phraseHelp({ book, preferences, request, explanations = true, ro
     if (touch.active || selected && !selected.root.contains(event.target)) dismiss();
   });
   bookmarkButton.addEventListener('click', bookmark);
+  reportButton?.addEventListener('click', () => {
+    const value = current();
+    if (value && reports?.open(value.range, value.phrase)) dismiss();
+  });
   explainButton.addEventListener('click', () => void explain());
   searchButton.addEventListener('click', () => void explain(true));
   window.addEventListener('resize', place);

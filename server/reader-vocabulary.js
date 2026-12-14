@@ -70,11 +70,7 @@ export function readerVocabulary(db, { completedBooks = null, nativeLanguage = (
   if (!db.prepare('PRAGMA table_info(reading_book_counts)').all().some(({ name }) => name === 'byLanguage'))
     db.exec("ALTER TABLE reading_book_counts ADD COLUMN byLanguage TEXT NOT NULL DEFAULT '[]'");
   const inventories = new Map(), completionSources = new Map(), readingSources = new WeakMap();
-  function inventory(book) {
-    const row = db.prepare('SELECT state,metrics,lemmas FROM analyses WHERE book=?').get(book.id);
-    if (row?.state !== 'ready' || !row.metrics) return null;
-    const cached = inventories.get(book.id);
-    if (cached?.metrics === row.metrics && cached?.lemmas === row.lemmas) return cached.groups;
+  function languageTerms(book, row) {
     const metrics = JSON.parse(row.metrics), groups = new Map();
     for (const item of metrics.byLanguage) groups.set(item.language, { language: item.language, unit: item.unit, terms: new Set() });
     for (const term of metrics.characters?.inventory || '') groups.get('zh')?.terms.add(term);
@@ -83,9 +79,46 @@ export function readerVocabulary(db, { completedBooks = null, nativeLanguage = (
       const language = separator < 0 ? baseLanguage(book.language) : item.slice(0, separator);
       groups.get(language)?.terms.add(separator < 0 ? item : item.slice(separator + 1));
     }
+    return groups;
+  }
+  function inventory(book) {
+    const row = db.prepare('SELECT state,metrics,lemmas FROM analyses WHERE book=?').get(book.id);
+    if (row?.state !== 'ready' || !row.metrics) return null;
+    const cached = inventories.get(book.id);
+    if (cached?.metrics === row.metrics && cached?.lemmas === row.lemmas) return cached.groups;
+    const groups = languageTerms(book, row);
     inventories.set(book.id, { metrics: row.metrics, lemmas: row.lemmas, groups });
     if (inventories.size > 100) inventories.delete(inventories.keys().next().value);
     return groups;
+  }
+  function difficulty(book, visitor, included) {
+    const groups = inventory(book);
+    if (!groups) throw new RequestError(409, 'Wait for this book to finish analysis.');
+    const native = baseLanguage(nativeLanguage(visitor), '');
+    if (book.l1Folder || ![...groups.keys()].some(language => language !== native)) return [];
+    prune(); syncCompletions(visitor);
+    // Only membership matters here. Avoid counting every exposure in the account
+    // or storing a reader-specific result in the book's shared chapter cache.
+    const seen = new Set(), owner = ownerOf(visitor);
+    for (const row of db.prepare(`SELECT language,unit,term FROM vocabulary_seen WHERE owner=?
+      UNION ALL SELECT language,unit,term FROM vocabulary_completed_terms WHERE owner=? AND occurrences>0`).iterate(owner, owner)) {
+      if (row.language !== native && groups.has(row.language)) seen.add(identity(row.language, row.unit, row.term));
+    }
+    const sections = db.prepare('SELECT key,ordinal,title,metrics,lemmas FROM chapters WHERE book=? ORDER BY ordinal');
+    const points = [];
+    for (const row of sections.iterate(book.id)) {
+      if (included && !included.has(row.key)) continue;
+      const byLanguage = [];
+      if (row.metrics) for (const { language, terms } of languageTerms(book, row).values()) {
+        const unit = groups.get(language)?.unit;
+        if (!unit || language === native || !terms.size) continue;
+        let unseen = 0;
+        for (const term of terms) if (!seen.has(identity(language, unit, term))) unseen++;
+        byLanguage.push({ language, unit, total: terms.size, unseen });
+      }
+      points.push({ number: row.ordinal + 1, title: row.title, byLanguage });
+    }
+    return points;
   }
   function prune() {
     db.prepare('DELETE FROM vocabulary_seen WHERE expires<=?').run(Date.now());
@@ -477,5 +510,5 @@ export function readerVocabulary(db, { completedBooks = null, nativeLanguage = (
     }).filter(Boolean).sort((a, b) => b.score - a.score || compareVocabularyDensity(a.familiarity, b.familiarity) || a.title.localeCompare(b.title)).slice(0, 8);
   }
   if (backfill || completionUpgrade || readingUpgrade) for (const row of db.prepare('SELECT book AS id FROM reading_exposures UNION SELECT book AS id FROM vocabulary_completions').all()) reindex(row);
-  return { profile, insights, familiarity, section, record, reindex, reindexReading, catalogue, recommendations, preferences, savePreferences, syncCompletions, belowThreshold, term, bookCounts, saveBookCounts };
+  return { profile, insights, familiarity, difficulty, section, record, reindex, reindexReading, catalogue, recommendations, preferences, savePreferences, syncCompletions, belowThreshold, term, bookCounts, saveBookCounts };
 }

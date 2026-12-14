@@ -13,6 +13,7 @@ import { librarySelection } from './library-selection.js';
 import { bookSharing } from './book-sharing.js';
 import { vocabularyLibrary, unfamiliarLabel, recommendationRows, bookCountLabel } from './ui-vocabulary.js';
 import { bookVocabulary } from './ui-book-vocabulary.js';
+import { difficultyPreview } from './difficulty-preview.js';
 import { bookMetadataFields } from './book-metadata-fields.js';
 import { compareLibraryBooks, distinctVocabulary } from '../shared/library-order.js';
 import { bookCover, bookCoverPicker } from './book-covers.js';
@@ -141,7 +142,12 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       if (book) book.sentenceTranslation = job;
     },
   });
+  const difficulty = difficultyPreview();
+  function updateDifficulty() {
+    if (!$('#learning-words').hidden && learningBook) difficulty.show(learningBook, learningParts.result.analysis, snapshot.offline);
+  }
   const learningTabs = dialogTabs(learningDialog, tab => {
+    if (tab === 'vocabulary') updateDifficulty();
     if (tab === 'translations') translation.load();
   });
   const pdfReview = reviewPdfText({ saved(book) {
@@ -566,6 +572,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
 
   function renderLearning(id) {
     const result = learningParts.result;
+    if (learningDialog.open) updateDifficulty();
     setEpubDownload($('#learning-epub-download'), { ...learningBook, epubRevision: result.epubRevision }, snapshot.offline);
     const listEntry = snapshot.books.find((book) => book.id === id);
     if (listEntry && result.epubRevision !== undefined && listEntry.epubRevision !== result.epubRevision) {
@@ -624,12 +631,21 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       if (vocabulary?.byLanguage?.length) {
         const table = element('table', 'vocabulary-table');
         const header = element('tr');
-        for (const label of ['Language', 'Unit', 'Unique', 'Text total', 'Seen', 'Likely known', 'Not yet seen']) header.append(element('th', '', label));
+        const columns = ['Language', 'Unit', 'Unique', 'Text total', 'Seen', 'Likely known', 'Not yet seen'];
+        for (const label of columns) header.append(element('th', '', label));
         table.append(header);
         for (const item of vocabulary.byLanguage) {
           const row = element('tr');
           const familiarity = result.familiarity?.byLanguage?.find((entry) => entry.language === item.language && entry.unit === item.unit);
-          for (const text of [item.language === 'zh' ? 'Mandarin' : languageName(item.language), item.unit === 'characters' ? 'Han characters' : item.unit, item.count.toLocaleString(), `${item.total.toLocaleString()} ${item.unit === 'characters' ? 'characters' : 'word tokens'}`, familiarity?.seen?.toLocaleString() ?? '—', familiarity?.likelyKnown?.toLocaleString() ?? '—', familiarity?.unfamiliar?.toLocaleString() ?? '—']) row.append(element('td', '', text));
+          const values = [item.language === 'zh' ? 'Mandarin' : languageName(item.language),
+            item.unit === 'characters' ? 'Han characters' : item.unit, item.count.toLocaleString(), item.total.toLocaleString(),
+            familiarity?.seen?.toLocaleString() ?? '—', familiarity?.likelyKnown?.toLocaleString() ?? '—', familiarity?.unfamiliar?.toLocaleString() ?? '—'];
+          values.forEach((value, i) => {
+            const cell = element('td', '', value), label = element('span', 'stat-label', columns[i]);
+            label.setAttribute('aria-hidden', 'true');
+            cell.prepend(label);
+            row.append(cell);
+          });
           table.append(row);
         }
         breakdown.append(table);
@@ -787,6 +803,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   }
 
   async function showLearning(book, { textChanged = false, tab = 'overview' } = {}) {
+    difficulty.reset();
     // Keep the library summary visible while the chapter and audio requests finish.
     learningVisit++; learningPending = {};
     const cached = chapterLists.get(chapterKey(book));
@@ -898,6 +915,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     }
   });
   learningDialog.addEventListener('close', () => {
+    difficulty.reset();
     clearTimeout(learningTimer);
     learningBook = undefined;
     void refresh();

@@ -44,6 +44,38 @@ function fixture(t, options = {}) {
   return { db, vocabulary, book, record, mark, completedBooks };
 }
 
+test('difficulty compares each section to the current reader, keeping languages, missing text and zero distinct', t => {
+  const f = fixture(t, { nativeLanguage: visitor => visitor?.native });
+  const account = { id: 'one' }, other = { id: 'two', native: 'es' };
+  const book = f.book('mixed', 'Mixed', 'lee libros libros 中文', [
+    ['lee','leer','es'], ['libros','libro','es'], ['libros','libro','es'], ['中文','中文','zh'],
+  ]);
+  f.record(book, ['lee', '中文'], account, 'once');
+  f.db.exec(`ALTER TABLE chapters ADD COLUMN title TEXT DEFAULT 'Opening';
+    ALTER TABLE chapters ADD COLUMN ordinal INTEGER DEFAULT 0;
+    ALTER TABLE chapters ADD COLUMN metrics TEXT;
+    ALTER TABLE chapters ADD COLUMN lemmas TEXT;
+    UPDATE chapters SET metrics=(SELECT metrics FROM analyses),lemmas=(SELECT lemmas FROM analyses);
+    INSERT INTO chapters(book,key,ordinal,title) VALUES('mixed','epub:2',2,'Blank');
+    INSERT INTO chapters(book,key,ordinal,title,metrics,lemmas)
+      SELECT book,'epub:1',1,'Again',metrics,'["es:leer"]' FROM analyses;`);
+  const points = f.vocabulary.difficulty(book, account);
+  assert.deepEqual(points.map(p => p.number), [1, 2, 3]);
+  assert.deepEqual(points[0].byLanguage, [
+    { language: 'es', unit: 'lemmas', total: 2, unseen: 1 },
+    { language: 'zh', unit: 'characters', total: 2, unseen: 0 },
+  ]);
+  assert.equal(points[1].byLanguage[0].unseen, 0);
+  assert.deepEqual(points[2].byLanguage, []);
+  const filtered = f.vocabulary.difficulty(book, other, new Map([['epub:1', {}]]));
+  assert.deepEqual(filtered, [{ number: 2, title: 'Again', byLanguage: [{ language: 'zh', unit: 'characters', total: 2, unseen: 2 }] }]);
+  f.mark(book, true, account);
+  assert.equal(f.vocabulary.difficulty(book, account)[0].byLanguage[0].unseen, 0);
+  assert.deepEqual(f.vocabulary.difficulty({ ...book, l1Folder: true }, account), []);
+  f.db.exec("UPDATE analyses SET state='queued'");
+  assert.throws(() => f.vocabulary.difficulty(book, account), /finish analysis/);
+});
+
 test('book word counts and total reading include names, numbers and occurrences without conflating vocabulary or Mandarin', (t) => {
   const f = fixture(t), source = f.book('counts', 'Counts', 'María lee libros libros 2026 中文', [
     ['María', 'maría', 'es', true], ['lee', 'leer', 'es'], ['libros', 'libro', 'es'], ['libros', 'libro', 'es'], ['中文', '中文', 'zh'],

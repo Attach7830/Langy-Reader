@@ -179,6 +179,44 @@
 #learning-reason { margin: 4px 0 10px; font-size: 14px; line-height: 1.55; }
 #learning-contents > summary { padding-bottom: 4px; }
 #learning-vocabulary { overflow: auto; }
+#difficulty { min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.difficulty-head, .difficulty-detail { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.difficulty-head { flex-wrap: wrap; }
+#difficulty-language { min-height: 32px; max-width: 100%; padding: 4px 8px; font-size: 13px; }
+#difficulty-note { margin: 4px 0 0; }
+.difficulty-plot { display: flex; gap: 8px; margin: 12px 0; }
+.difficulty-scale {
+  color: var(--muted); display: flex; flex-direction: column; justify-content: space-between;
+  font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; line-height: 1; margin-block: -5px;
+}
+.difficulty-bars {
+  flex: 1; position: relative; height: 86px; border-block: 1px solid var(--border);
+  background: linear-gradient(transparent calc(50% - .5px), var(--border) 50%, transparent calc(50% + .5px));
+}
+.difficulty-bars svg, #difficulty-cursor { position: absolute; inset: 0; height: 100%; width: 100%; }
+.difficulty-bars path { fill: var(--brand); }
+.difficulty-bars rect { height: 100%; fill: var(--brand); fill-opacity: .15; stroke: var(--brand); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+#difficulty-cursor { margin: 0; padding: 0; border: 0; min-height: 0; opacity: 0; cursor: ew-resize; }
+#difficulty-cursor:disabled { cursor: default; }
+.difficulty-bars:has(:focus-visible) { outline: 2px solid var(--brand); outline-offset: 3px; }
+.difficulty-detail { font-size: 13px; font-variant-numeric: tabular-nums; }
+#difficulty-location { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#difficulty-value { flex: none; color: var(--brand); font-weight: 650; }
+#text-error-dialog .modal-header h2 { font: 600 18px/1.35 "DM Sans", sans-serif; }
+#text-error-dialog .modal-body { gap: 12px; }
+#text-error-dialog .modal-footer { flex-wrap: wrap; }
+#text-error-quote {
+  margin: 0; padding: 10px 13px; max-height: 18dvh; overflow-y: auto; border-radius: 6px;
+  background: var(--well); font-size: 15px; line-height: 1.55;
+}
+#text-error-quote mark { background: var(--brand-soft); color: var(--ink); font-weight: 650; }
+#text-error-quote, .text-report p { overflow-wrap: anywhere; white-space: pre-wrap; }
+#text-error-replacement { resize: vertical; min-height: 70px; }
+#text-reports summary { display: flex; align-items: center; gap: 8px; }
+#text-report-count { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.text-report { border-top: 1px solid var(--border); padding: 10px 0; }
+.text-report .bookmark-open { display: block; width: 100%; padding: 4px 0; min-height: 30px; }
+.text-report p { margin-block: 3px 8px; }
 #learning-words > button { justify-self: start; }
 #learning-dialog #learning-audio { gap: 6px; }
 .audio-current { padding: 12px 14px; background: var(--well); border-radius: 9px; gap: 8px 14px; margin-bottom: 6px; }
@@ -250,4 +288,20 @@
 @media (pointer: coarse) {
   :is(.settings-page, #learning-dialog, #ocr-dialog, #book-actions-dialog, #review-dialog) { --target: 44px; }
   .shortcut-key { min-height: 38px; min-width: 44px; }
+}
+
+/* On a phone keep vocabulary labels beside the data instead of splitting
+   seven narrow columns into individual syllables. */
+#learning-vocabulary { container-type: inline-size; }
+#learning-vocabulary .stat-label { display: none; }
+@container (max-width: 540px) {
+  #learning-vocabulary .vocabulary-table { display: block; margin: 0; }
+  #learning-vocabulary tr:first-child { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  #learning-vocabulary tr:not(:first-child) {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+    border-bottom: 1px solid var(--border); padding-block: 10px;
+  }
+  #learning-vocabulary td { display: flex; flex-direction: column; justify-content: space-between; padding: 0; border: 0; font-weight: 600; }
+  #learning-vocabulary td:first-child { grid-column: 1 / -1; color: var(--brand); }
+  #learning-vocabulary td:not(:first-child) .stat-label { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
 }

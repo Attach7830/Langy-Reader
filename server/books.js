@@ -187,6 +187,12 @@ export async function openLibrary(dir, limits = null, {
       target TEXT NOT NULL,label TEXT NOT NULL,note TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER,
       UNIQUE(book,owner,target)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS text_reports(
+      id TEXT PRIMARY KEY, book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+      reporter TEXT NOT NULL, target TEXT NOT NULL, excerpt TEXT NOT NULL, suggestion TEXT,
+      revision TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER,
+      UNIQUE(book,reporter,target,excerpt)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS book_shares(
       book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
       recipient TEXT NOT NULL,
@@ -413,6 +419,37 @@ export async function openLibrary(dir, limits = null, {
     processBooks: () => db.prepare('SELECT id,title,owner FROM books').all(),
     ownedBooks: (owner) => db.prepare('SELECT * FROM books WHERE owner=?').all(owner),
     storageFiles(owner) { return db.prepare('SELECT * FROM books WHERE owner=?').all(owner).flatMap((book) => [filePath(book), filePath({ ...book, contentRevision: '' }), coverPath(book), coverPath({ ...book, coverRevision: '' }), defaultPath(book), shelfPath(book)]); },
+    textReports(id, visitor) {
+      const book = getBook(id, visitor);
+      return db.prepare('SELECT id,target,excerpt,suggestion,revision FROM text_reports WHERE book=? AND (? OR reporter=?) AND (expires IS NULL OR expires>?) ORDER BY created DESC')
+        .all(id, Number(book.canEdit), editable(visitor), Date.now())
+        .map(({ target, revision, ...report }) => ({ ...report, target: JSON.parse(target), stale: revision !== book.contentRevision }));
+    },
+    reportText(id, body, visitor) {
+      const book = getBook(id, visitor), reporter = editable(visitor);
+      const { target, excerpt, suggestion = '' } = body;
+      const valid = book.format === 'pdf' ? Number.isSafeInteger(target) && target > 0 && target <= 1_000_000
+        : typeof target === 'string' && target.length <= 8192 && /^epubcfi\(\/[^<>\x00-\x1f]+\)$/u.test(target);
+      if (!valid || typeof excerpt !== 'string' || !excerpt.trim() || excerpt.length > 2000
+          || (suggestion !== null && (typeof suggestion !== 'string' || suggestion.length > 2000)))
+        throw new RequestError(422, 'Choose a reading position and a passage of up to 2,000 characters.');
+      if ((body.revision ?? '') !== book.contentRevision) throw new RequestError(409, 'Reopen the latest version of this book.');
+      const position = JSON.stringify(target);
+      const existing = db.prepare('SELECT id FROM text_reports WHERE book=? AND reporter=? AND target=? AND excerpt=?')
+        .get(id, reporter, position, excerpt.trim());
+      if (!existing) {
+        const limits = db.prepare('SELECT count(*) AS total, count(*) FILTER (WHERE reporter=?) AS mine FROM text_reports WHERE book=?').get(reporter, id);
+        if (limits.total >= 300 || (!book.canEdit && limits.mine >= 40)) throw new RequestError(422, 'Resolve some text reports before adding more.');
+      }
+      db.prepare('INSERT INTO text_reports(id,book,reporter,target,excerpt,suggestion,revision,created,expires) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(book,reporter,target,excerpt) DO UPDATE SET suggestion=excluded.suggestion,revision=excluded.revision,created=excluded.created,expires=excluded.expires')
+        .run(randomUUID(), id, reporter, position, excerpt.trim(), suggestion === null ? null : suggestion.trim(), book.contentRevision, Date.now(), visitor?.expires ?? null);
+      return { saved: true };
+    },
+    resolveTextReport(id, report, visitor) {
+      const book = getBook(id, visitor);
+      if (!db.prepare('DELETE FROM text_reports WHERE id=? AND book=? AND (? OR reporter=?)').run(report, id, Number(book.canEdit), editable(visitor)).changes)
+        throw new RequestError(404, 'Text report not found.');
+    },
     bookmarks(id, visitor, { includeExcerpts = false } = {}) {
       getBook(id, visitor);
       return db.prepare(`SELECT id,target,label,note,created${includeExcerpts ? ',excerpt' : ''} FROM bookmarks WHERE book=? AND owner=? AND (expires IS NULL OR expires>?) ORDER BY created DESC,id`)
@@ -808,6 +845,7 @@ export async function openLibrary(dir, limits = null, {
       db.prepare('DELETE FROM currently_reading WHERE expires <= ?').run(now);
       db.prepare('DELETE FROM books_set_aside WHERE expires <= ?').run(now);
       db.prepare('DELETE FROM bookmarks WHERE expires <= ?').run(now);
+      db.prepare('DELETE FROM text_reports WHERE expires <= ?').run(now);
       if (expired.length) touch();
       const paths = expired.flatMap(book => [filePath(book), coverPath(book), defaultPath(book), shelfPath(book)]);
       const removed = await Promise.allSettled(paths.map((path) => rm(path, { force: true })));

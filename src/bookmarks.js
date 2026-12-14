@@ -6,7 +6,7 @@ import { bookmarkTargetKey, maxBookmarkExcerpt, selectionLabel } from '../shared
 
 const freshFor = 15_000;
 
-export function readingBookmarks({ book, position, go, request }) {
+export function readingBookmarks({ book, position, go, request, reports }) {
   const dialog = $('#bookmarks-dialog'), form = $('#bookmark-form'), list = $('#bookmark-list'), save = $('#bookmark-save');
   const { label, note } = form.elements;
   const excerpt = $('#bookmark-excerpt'), download = $('#bookmark-export');
@@ -138,6 +138,7 @@ export function readingBookmarks({ book, position, go, request }) {
     if (!active || location?.target == null || document.querySelector('dialog[open]')) return false;
     collection ||= { path: `/api/books/${active.id}/bookmarks` };
     version++; target = location.target; dirty = false; selection = fromSelection;
+    reports?.list(!selection);
     passage = location.excerpt;
     updateDownload();
     $('#bookmarks-title').textContent = selection ? 'Bookmark selection' : 'Bookmarks';
