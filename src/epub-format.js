@@ -20,28 +20,57 @@ export async function formatEpub(bytes, { removeLinks, spaceHeadings }, signal) 
     if (doc.querySelector('parsererror')) throw new Error('Could not parse an EPUB document. The original is unchanged.');
     return doc;
   }
-  // Work only on spine documents. Leave metadata, navigation and resources
-  // alone, including the EPUB 3 navigation document when it is in the spine.
+  // The EPUB navigation manifest still needs working targets for the
+  // reading app's own contents menu. Give a visible TOC its own inert copy.
   const container = await xml('META-INF/container.xml');
   const path = container.querySelector('rootfile')?.getAttribute('full-path');
   if (!path) throw new Error('Missing EPUB package.');
   const opf = await xml(path);
   const fixed = opf.querySelector('meta[property="rendition:layout"]')?.textContent.trim() === 'pre-paginated';
   const items = new Map(Array.from(opf.querySelectorAll('manifest item'), item => [item.getAttribute('id'),item]));
-  const visited = new Set();
+  const refs = new Map();
   for (const ref of opf.querySelectorAll('spine itemref')) {
-    const item = items.get(ref.getAttribute('idref'));
-    if (!item || item.getAttribute('media-type') !== 'application/xhtml+xml' || /\bnav\b/u.test(item.getAttribute('properties'))) continue;
+    const id = ref.getAttribute('idref');
+    if (!refs.has(id)) refs.set(id, []);
+    refs.get(id).push(ref);
+  }
+  let changedPackage = false;
+  for (const [id, item] of items) {
+    const media = item.getAttribute('media-type'), spine = refs.get(id);
+    const svg = media === 'image/svg+xml', nav = /\bnav\b/u.test(item.getAttribute('properties'));
+    if (media !== 'application/xhtml+xml' && !svg) continue;
+    if (nav && !spine) continue;
+    if (!removeLinks && (!spine || nav || svg)) continue;
     const name = pathOf(path,item.getAttribute('href'));
-    if (!name || visited.has(name)) continue;
-    visited.add(name);
-    const doc = await xml(name,'application/xhtml+xml');
-    const body = doc.querySelector('body');
+    if (!name || (!spine && !zip.file(name))) continue;
+    const doc = await xml(name,media);
+    const body = svg ? doc.documentElement : doc.querySelector('body');
     if (!body) continue;
     const links = removeLinks && removeBookLinks(body);
-    const headings = spaceHeadings && !fixed && !ref.getAttribute('properties')?.includes('pre-paginated') && spaceChapterHeadings(body);
-    if (links || headings) zip.file(name,new XMLSerializer().serializeToString(doc),{createFolders:false});
+    const headings = spaceHeadings && spine && !nav && !svg && !fixed &&
+      !spine.some(ref => ref.getAttribute('properties')?.includes('pre-paginated')) && spaceChapterHeadings(body);
+    if (!links && !headings) continue;
+    let output = name;
+    if (nav) {
+      const original = item.getAttribute('href');
+      let suffix = 0, copyId, href;
+      do {
+        copyId = 'langy-contents-' + ++suffix;
+        href = original.slice(0, original.lastIndexOf('/') + 1) + copyId + '.xhtml';
+        output = pathOf(path, href);
+      } while (items.has(copyId) || zip.file(output));
+      const copy = item.cloneNode(false);
+      copy.setAttribute('id', copyId); copy.setAttribute('href', href);
+      const properties = copy.getAttribute('properties').split(/\s+/u).filter(p => p && p !== 'nav');
+      if (properties.length) copy.setAttribute('properties', properties.join(' '));
+      else copy.removeAttribute('properties');
+      item.parentNode.append(copy);
+      for (const ref of spine) ref.setAttribute('idref', copyId);
+      changedPackage = true;
+    }
+    zip.file(output,new XMLSerializer().serializeToString(doc),{createFolders:false});
   }
+  if (changedPackage) zip.file(path,new XMLSerializer().serializeToString(opf),{createFolders:false});
   signal?.throwIfAborted();
   // Retain the original compressed resources in a conforming EPUB. Avoid
   // inflating all the images into memory just to repackage a few XHTML files.

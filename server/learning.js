@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { textWords } from '../shared/reading-text.js';
 import { RequestError } from './books.js';
-import { extractBook, languageChunks } from './book-text.js';
+import { extractBook, languageChunks, readEpubSections } from './book-text.js';
 import { pdfTranscripts } from './pdf-transcript.js';
 import { epubNarration } from './epub-narration.js';
 import { chapterHeadingCandidates, spokenHeadings } from '../shared/epub-headings.js';
@@ -98,6 +98,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   if (languageUpgrade) db.exec("UPDATE analyses SET state='queued',error=NULL WHERE state='ready'");
   if (!db.prepare('PRAGMA table_info(chapters)').all().some(({ name }) => name === 'speechBlocks')) db.exec("ALTER TABLE chapters ADD COLUMN speechBlocks TEXT NOT NULL DEFAULT '[]'");
   if (!db.prepare('PRAGMA table_info(analyses)').all().some(({ name }) => name === 'textVersion')) db.exec('ALTER TABLE analyses ADD COLUMN textVersion INTEGER NOT NULL DEFAULT 0');
+  if (!db.prepare('PRAGMA table_info(analyses)').all().some(({ name }) => name === 'epubTitleVersion')) db.exec('ALTER TABLE analyses ADD COLUMN epubTitleVersion INTEGER NOT NULL DEFAULT 0');
   if (!db.prepare('PRAGMA table_info(analyses)').all().some(({ name }) => name === 'contentRevision')) db.exec("ALTER TABLE analyses ADD COLUMN contentRevision TEXT NOT NULL DEFAULT ''");
   if (!db.prepare('PRAGMA table_info(analyses)').all().some(({ name }) => name === 'languageSelection')) {
     db.exec("ALTER TABLE analyses ADD COLUMN languageSelection TEXT NOT NULL DEFAULT '[]'");
@@ -333,7 +334,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         for (const [ordinal, section] of sections.entries()) save.run(book.id, section.key, ordinal, section.title, section.text,
           hash(section.text), JSON.stringify(section.markers || [{ title: section.title, from: 0 }]), JSON.stringify(section.languages || []), JSON.stringify(section.speechBlocks || []), section.pdfSourceText ?? null);
         vocabulary.saveBookCounts(book, sections);
-        db.prepare('UPDATE analyses SET textVersion=1 WHERE book=?').run(book.id);
+        db.prepare('UPDATE analyses SET textVersion=1,epubTitleVersion=1 WHERE book=?').run(book.id);
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }
       vocabulary.reindexReading(book);
@@ -398,6 +399,30 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const job = textJobs.get(book.id);
     if (job?.state === 'cancelled') return { state: 'error', error: 'PDF text extraction was cancelled. Retry analysis to reopen the editor.' };
     return { state: job?.state === 'error' ? 'error' : 'indexing', error: job?.error?.message || null };
+  }
+
+  // Upgrade an older index only when its labels are requested. The title
+  // triggers invalidate the lists, while source offsets, hashes, recordings
+  // and the user's selected sections remain untouched.
+  const titleJobs = new Map();
+  async function refreshEpubTitles(book) {
+    if (book.format !== 'epub' || !indexed(book)) return;
+    const old = db.prepare('SELECT 1 FROM analyses WHERE book=? AND epubTitleVersion=0');
+    if (!old.get(book.id)) return;
+    if (titleJobs.has(book.id)) return titleJobs.get(book.id);
+    const job = readEpubSections(book, library.filePath(book), { titlesOnly: true }).then(sections => {
+      if (!indexed(book) || !old.get(book.id)) return;
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const setTitle = db.prepare('UPDATE chapters SET title=? WHERE book=? AND key=? AND title<>?');
+        for (const { key, title } of sections) setTitle.run(title, book.id, key, title);
+        db.prepare('UPDATE analyses SET epubTitleVersion=1 WHERE book=?').run(book.id);
+        db.exec('COMMIT');
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
+    }, () => { /* Keep the existing index usable if the source file is temporarily unavailable. */ })
+      .finally(() => titleJobs.delete(book.id));
+    titleJobs.set(book.id, job);
+    return job;
   }
 
   function epubAudioText(book, key) {
@@ -945,8 +970,13 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       const uploaded = db.prepare('SELECT id FROM recordings WHERE book=?').all(book).flatMap(({ id }) => ['.source', '.mp3', '.transcript.json', '.chapters'].map((suffix) => join(folder, id + suffix)));
       return [...audio, ...complete, ...uploaded];
     },
-    settings, save, voices, info, ensure, unit, chapters, remove, audioFile, prune, cancel, cancelProcess, pdfReview, savePdfReview, epubRevision, epubText, epubAudioText,
+    settings, save, voices, info, ensure, unit, chapters, remove, audioFile, prune, cancel, cancelProcess, pdfReview, savePdfReview, epubRevision, epubText, epubAudioText, refreshEpubTitles,
     epubReaderOptions: narrationSelection.readerOptions,
+    difficulty(book, visitor) {
+      const selection = selectionForAnalysis(book);
+      if (selection?.error) throw new RequestError(409, selection.error);
+      return vocabulary.difficulty(book, visitor, selection?.included);
+    },
     saveEpubAudioText(book, body) {
       if (!indexed(book)) throw new RequestError(409, 'Wait until the EPUB text has been indexed.');
       const result = narrationSelection.save(book, body);

@@ -1,16 +1,16 @@
 import { readFile } from 'node:fs/promises';
-import { posix } from 'node:path';
 import { DOMParser } from '@xmldom/xmldom';
 import { XMLParser } from 'fast-xml-parser';
 import yauzl from 'yauzl';
 import { readingText, readingBlocks } from '../shared/reading-text.js';
+import { isChapterHeading } from '../shared/epub-headings.js';
 import { languageSpans, bookLanguages } from '../shared/language.js';
 import { RequestError } from './books.js';
 
 const xml = new XMLParser({ ignoreAttributes: false, removeNSPrefix: true, parseTagValue: false, processEntities: false });
 const list = (value) => value == null ? [] : [value].flat();
 const parser = new DOMParser({ onError() {} });
-const elements = (root, tag) => Array.from(root.getElementsByTagName(tag));
+const elements = (root, tag) => Array.from(root.getElementsByTagNameNS('*', tag));
 const label = (node) => node?.textContent?.replace(/\s+/gu, ' ').trim().slice(0, 150);
 
 function archiveTarget(href, base) {
@@ -68,6 +68,28 @@ export async function extractBook(book, path, languageCall, layoutPages) {
     return data.chapters.map((section) => ({ ...section, languages: languageSpans({ text: section.text,
       runs: [{ start: 0, end: section.text.length, node: null }] }, book.language, bookLanguages(book)) }));
   }
+  return readEpubSections(book, path);
+}
+
+// A spine item and a TOC entry are different things. Match by resolved path,
+// never by entry number. Several chapter anchors may share one spine item.
+const genericName = /^(?:(?:section|chapter|part|page|sección|capítulo)\s*)?\d+\.?$|^(?:untitled|untitled document)$/iu;
+function sectionName(doc, book, tocTitle, fallback) {
+  if (tocTitle && !genericName.test(tocTitle)) return tocTitle;
+  const body = elements(doc, 'body')[0];
+  const heading = body && elements(body, '*').find(node =>
+    (/^h[1-6]$/u.test(node.localName) || node.getAttribute('role') === 'heading') && label(node));
+  const headingTitle = label(heading);
+  const first = body && elements(body, 'p')[0];
+  const line = label(first);
+  const documentTitle = label(elements(doc, 'head')[0]?.getElementsByTagNameNS('*', 'title')[0]);
+  const names = [tocTitle, headingTitle, line && isChapterHeading(line, false) && line,
+    documentTitle !== book.title && documentTitle].filter(Boolean);
+  return names.find(name => !genericName.test(name))
+    || names[0] || fallback;
+}
+
+export async function readEpubSections(book, path, { titlesOnly = false } = {}) {
   const zip = await yauzl.openPromise(path, { autoClose: false });
   try {
     const entries = new Map();
@@ -88,49 +110,57 @@ export async function extractBook(book, path, languageCall, layoutPages) {
     const manifest = new Map(list(packageDoc.manifest.item).map((item) => [item['@_id'], item]));
     const targets = [];
     const nav = [...manifest.values()].find((item) => item['@_properties']?.split(/\s/u).includes('nav'));
-    const ncx = [...manifest.values()].find((item) => item['@_media-type'] === 'application/x-dtbncx+xml');
-    const navigation = nav || ncx;
-    if (navigation) {
-      const navPath = posix.join(posix.dirname(opf), decodeURIComponent(navigation['@_href']));
+    const ncx = manifest.get(packageDoc.spine['@_toc']) || [...manifest.values()].find((item) => item['@_media-type'] === 'application/x-dtbncx+xml');
+    for (const navigation of [nav, ncx]) {
+      if (!navigation || targets.length) continue;
       try {
+        const navPath = archiveTarget(navigation['@_href'], opf)?.file;
         const doc = parser.parseFromString(await text(navPath), 'application/xml');
-        if (nav) {
+        if (navigation === nav) {
           const toc = elements(doc, 'nav').find((node) => (node.getAttribute('epub:type') || '').split(/\s/u).includes('toc')
             || node.getAttribute('role') === 'doc-toc') || elements(doc, 'nav')[0];
           for (const link of toc ? elements(toc, 'a') : []) {
-            const target = archiveTarget(link.getAttribute('href'), navPath);
+            const target = link.hasAttribute('href') && archiveTarget(link.getAttribute('href'), navPath);
             if (target && label(link)) targets.push({ ...target, title: label(link) });
           }
         } else {
           for (const point of elements(doc, 'navPoint')) {
-            const content = elements(point, 'content')[0];
-            const target = content && archiveTarget(content.getAttribute('src'), navPath);
-            const title = label(elements(point, 'navLabel')[0]);
+            const children = Array.from(point.childNodes);
+            const content = children.find(node => node.localName === 'content');
+            const target = content?.hasAttribute('src') && archiveTarget(content.getAttribute('src'), navPath);
+            const title = label(children.find(node => node.localName === 'navLabel'));
             if (target && title) targets.push({ ...target, title });
           }
         }
       } catch { /* Missing navigation falls back to the book's own headings. */ }
     }
-    const chapters = [];
+    const chapters = [], byFile = Map.groupBy(targets, target => target.file);
     for (const [index, reference] of list(packageDoc.spine.itemref).entries()) {
       if (reference['@_linear'] === 'no') continue;
       const item = manifest.get(reference['@_idref']);
       if (!item?.['@_href']) continue;
-      const file = posix.join(posix.dirname(opf), decodeURIComponent(item['@_href'].split('#')[0]));
+      const file = archiveTarget(item['@_href'], opf)?.file;
+      const links = byFile.get(file) || [];
+      const tocTitle = (links.find(link => !link.fragment) || links[0])?.title;
+      const key = 'epub:' + index, fallback = 'Section ' + (index + 1);
+      if (titlesOnly && tocTitle && !genericName.test(tocTitle)) {
+        chapters.push({ key, title: tocTitle });
+        continue;
+      }
       if (item['@_media-type']?.startsWith('image/') || /\.(?:png|jpe?g|gif|webp|svg|avif)$/iu.test(file)) {
-        chapters.push({ key: `epub:${index}`, title: `Section ${index + 1}`, text: '', languages: [], markers: [] });
+        chapters.push({ key, title: tocTitle || fallback, text: '', languages: [], markers: [] });
         continue;
       }
       const doc = parser.parseFromString(await text(file), 'application/xhtml+xml');
-      const body = doc.getElementsByTagName('body')[0] || doc.getElementsByTagNameNS('*', 'body')[0];
-      const heading = ['h1', 'h2', 'h3'].flatMap((tag) => Array.from(doc.getElementsByTagName(tag)))[0];
-      const title = label(heading) || `Section ${index + 1}`;
+      const title = sectionName(doc, book, tocTitle, fallback);
+      if (titlesOnly) { chapters.push({ key, title }); continue; }
+      const body = elements(doc, 'body')[0];
       const content = readingText(body);
       chapters.push({
-        key: `epub:${index}`, title, text: content.text,
+        key, title, text: content.text,
         speechBlocks: readingBlocks(content),
         languages: languageSpans(content, book.language, bookLanguages(book)),
-        markers: chapterMarkers(doc, body, content, targets.filter((target) => target.file === file), title),
+        markers: chapterMarkers(doc, body, content, links, title),
       });
     }
     return chapters;

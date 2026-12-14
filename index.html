@@ -410,10 +410,6 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <p id="sentence-meaning" data-user-content dir="auto"></p>
           <p class="field-note" id="sentence-progress" role="status"></p>
         </div>
-        <div class="sentence-word-row">
-          <span id="sentence-word-label">Word meaning</span>
-          <div id="sentence-word" aria-labelledby="sentence-word-label"><span class="sentence-word-hint">Tap a word</span></div>
-        </div>
       </aside>
       <div class="reading-main">
         <div id="viewer" class="viewer" tabindex="0" aria-label="Current page"></div>
@@ -663,6 +659,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     <div class="phrase-actions">
       <button type="button" data-bookmark-selection class="icon-button" aria-label="Bookmark selection" title="Bookmark selection"><i data-lucide="bookmark" aria-hidden="true"></i></button>
       <button type="button" data-explain-phrase class="icon-button" aria-label="Explain phrase" title="Explain phrase" aria-expanded="false" aria-controls="phrase-answer"><i data-lucide="sparkles" aria-hidden="true"></i></button>
+      <button type="button" data-report-text class="icon-button" aria-label="Report text error" title="Report text error" aria-haspopup="dialog" aria-controls="text-error-dialog" hidden><i data-lucide="flag" aria-hidden="true"></i></button>
       <button type="button" data-search-phrase class="button quiet small" hidden>Search the web</button>
     </div>
     <div class="phrase-response" tabindex="0" aria-label="Phrase explanation" hidden>
@@ -1427,6 +1424,25 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         </details>
       </section>
       <section id="learning-words" role="tabpanel" aria-labelledby="learning-tab-vocabulary" tabindex="0" hidden>
+        <section id="difficulty" aria-labelledby="difficulty-title" hidden>
+          <div class="difficulty-head">
+            <strong id="difficulty-title">Reading difficulty</strong>
+            <select id="difficulty-language" aria-label="Language" hidden></select>
+          </div>
+          <p class="field-note" id="difficulty-note" role="status"></p>
+          <div id="difficulty-graph" hidden>
+            <div class="difficulty-plot" dir="ltr">
+              <div aria-hidden="true" class="difficulty-scale"><span>100%</span><span>50%</span><span>0%</span></div>
+              <div class="difficulty-bars">
+                <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path/><rect/></svg>
+                <input type="range" min="0" step="1" id="difficulty-cursor" aria-label="Reading difficulty" aria-describedby="difficulty-note">
+              </div>
+            </div>
+            <div class="difficulty-detail">
+              <span id="difficulty-location"></span><span id="difficulty-value"></span>
+            </div>
+          </div>
+        </section>
         <div id="learning-vocabulary"></div>
         <button class="button secondary small" id="open-book-vocabulary" type="button" disabled>Words below threshold</button>
         <p class="field-note">“Not yet seen” counts unique lemmas or Mandarin characters absent from your reading catalogue; it does not mean you cannot understand them.</p>
@@ -1599,9 +1615,36 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <label class="field">Note (optional) <textarea name="note" maxlength="2000" rows="3"></textarea></label>
         <button id="bookmark-save" class="button secondary" type="submit">Save this reading position</button>
         <button id="bookmark-export" class="button quiet" type="button" disabled><i data-lucide="download" aria-hidden="true"></i><span>Export bookmarks (.txt)</span></button>
+        <details id="text-reports" class="setting-fold" hidden>
+          <summary><i data-lucide="flag" aria-hidden="true"></i><span>Text errors</span> <span id="text-report-count"></span></summary>
+          <div id="text-report-list"></div>
+        </details>
         <div id="bookmark-list" class="form-stack"></div><p id="bookmark-error" class="form-error" role="alert" hidden></p>
       </div>
       <footer class="modal-footer"><button type="button" class="button quiet" data-close>Close</button></footer>
+    </form>
+  </dialog>
+  <dialog class="modal" id="text-error-dialog" aria-labelledby="text-error-title">
+    <form id="text-error-form">
+      <header class="modal-header">
+        <h2 id="text-error-title">Report text error</h2>
+        <button class="icon-button" type="button" data-close aria-label="Close"><i data-lucide="x"></i></button>
+      </header>
+      <div class="modal-body form-stack">
+        <p class="field-note" id="text-error-page" hidden></p>
+        <blockquote id="text-error-quote" dir="auto" data-user-content></blockquote>
+        <label class="field">Suggested correction
+          <textarea id="text-error-replacement" maxlength="2000" rows="3" dir="auto" data-user-content></textarea>
+        </label>
+        <label class="checkbox-row"><input type="checkbox" id="text-error-remove">Remove selected text</label>
+        <p class="field-note" id="text-error-info"></p>
+        <p class="field-note" id="text-error-status" role="status" hidden></p>
+        <p id="text-error-problem" class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="modal-footer">
+        <button id="text-error-save" class="button secondary" type="button">Save for later</button>
+        <button id="text-error-apply" class="button primary" type="submit" hidden>Apply correction</button>
+      </footer>
     </form>
   </dialog>
   <script type="module" src="/src/entry.js"></script>
@@ -1632,7 +1675,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <label class="checkbox-row"><input type="checkbox" id="epub-detect-headings" disabled> Detect chapter headings for audio</label>
         <label class="checkbox-row"><input type="checkbox" id="epub-space-headings" disabled> Add space after detected chapter headings in the EPUB</label>
         <label class="checkbox-row"><input type="checkbox" id="epub-remove-links" aria-describedby="epub-remove-links-note" disabled> Remove all hyperlinks</label>
-        <p class="field-note" id="epub-remove-links-note" hidden>Link labels stay readable. Langy disables links in the reader and skips web addresses in audio and analysis. The original EPUB stays unchanged.</p>
+        <p class="field-note" id="epub-remove-links-note" hidden>Save the selection to disable links in Langy. The formatted EPUB also keeps all text and URLs as plain text. The original file is unchanged. Narration and analysis skip web addresses.</p>
         <div id="epub-format-actions" hidden>
           <button class="button secondary small" type="button" id="epub-formatted-download">Download formatted EPUB</button>
           <p class="field-note">The copy includes spacing and link changes only. Audio exclusions do not remove book text.</p>

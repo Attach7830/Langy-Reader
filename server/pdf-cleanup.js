@@ -158,5 +158,7 @@ export function openPdfCleanup(dir, { library, accounts, learning, scheduler, ai
     json_extract(draft,'$.wordsOnly') AS wordsOnly,
     EXISTS(SELECT 1 FROM suggestions WHERE job=jobs.id) AS changed FROM jobs`).all();
   for (const job of db.prepare("SELECT id,created FROM jobs WHERE state='queued'").all()) schedule(job);
-  return { queue, get, list, stop, forget, cleanPage, close: () => db.close() };
+  // An unedited PDF can have the empty string as its revision.
+  const hasReview = (book, revision) => typeof revision === 'string' && find(book)?.revision === revision;
+  return { queue, get, list, stop, forget, cleanPage, hasReview, close: () => db.close() };
 }

@@ -281,7 +281,8 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
   try {
     await book.open(archive, 'binary');
     signal.throwIfAborted();
-    const navigation = epubContents(book), comparePosition = new ePub.CFI();
+    const comparePosition = new ePub.CFI();
+    let navigation = epubContents(book);
     spineSizes = book.spine.spineItems.map((section) => {
       try {
         const path = decodeURIComponent(archiveURL(section.url).pathname.slice(1));
@@ -350,7 +351,7 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
         heading = pdfSource.contents.find(entry => entry.target === activePdfPage)?.label;
       }
       const origin = activePdfPage;
-      heading ||= section.document?.querySelector('h1,h2,h3')?.textContent?.replace(/\s+/gu, ' ').trim()
+      heading ||= section.document?.querySelector('h1,h2,h3,h4,h5,h6,[role="heading"]')?.textContent?.replace(/\s+/gu, ' ').trim()
         || (origin ? `Page ${origin}` : `Section ${start.index + 1}`);
       const count = book.spine.length;
       const percent = (start.index + page / total) / count;
@@ -361,6 +362,13 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       });
     }
     rendition.on('relocated', report);
+    // epub.js may finish opening the spine before the contents document.
+    // Don't hold up the first page for a missing or damaged TOC.
+    if (!pdfSource && !navigation.length) void book.loaded.navigation.then(() => {
+      if (disposed || signal.aborted) return;
+      navigation = epubContents(book);
+      if (navigation.length && lastTarget) report();
+    });
     let resumedTarget;
     if (typeof position === 'string' && position.startsWith('epubcfi(')) {
       try { await display(position); resumedTarget = position; }

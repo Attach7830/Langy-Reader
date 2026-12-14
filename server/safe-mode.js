@@ -6,7 +6,7 @@ const allowed = {
     /^\/api\/(?:library|categories|reading-time|proficiency|settings\/reader|vocabulary(?:\/settings)?|fonts)$/u,
     /^\/api\/fonts\/[^/]+\/file$/u,
     /^\/api\/books\/[^/]+\/(?:file|download\.epub|cover|progress|bookmarks(?:\.txt)?|learning|search|narration|epub-text|chapters\/[^/]+|audio\/[^/]+)$/u,
-    /^\/api\/books\/[^/]+\/vocabulary\/(?:below-threshold|sections\/[^/]+)$/u,
+    /^\/api\/books\/[^/]+\/vocabulary\/(?:below-threshold|difficulty|sections\/[^/]+)$/u,
   ],
   POST: [
     /^\/api\/account\/password$/u,

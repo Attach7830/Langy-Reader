@@ -14,16 +14,21 @@ export function epubLinkTarget(href, section, spine) {
 export function removeBookLinks(body) {
   let count = 0;
   for (const node of body.querySelectorAll('a,area')) {
-    if (node.closest('nav,[role="doc-toc"]') || !(node.hasAttribute('href') || node.hasAttribute('xlink:href'))) continue;
+    const xlink = 'http://www.w3.org/1999/xlink';
+    if (!node.hasAttribute('href') && !node.hasAttributeNS(xlink, 'href') && !node.hasAttribute('xlink:href')) continue;
     count++;
     if (node.namespaceURI === 'http://www.w3.org/2000/svg') {
       node.removeAttribute('href');
-      node.removeAttributeNS('http://www.w3.org/1999/xlink','href');
+      node.removeAttributeNS(xlink, 'href');
+      node.removeAttribute('xlink:href');
+      node.removeAttribute('role');
+      node.removeAttribute('tabindex');
+      node.removeAttribute('onclick');
       continue;
     }
     const label = node.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml', 'span');
     for (const attr of node.attributes) {
-      if (!['href', 'target', 'rel', 'download', 'role', 'tabindex', 'ping'].includes(attr.localName.toLowerCase())) {
+      if (!/^on/iu.test(attr.localName) && !['href', 'xlink:href', 'target', 'rel', 'download', 'role', 'tabindex', 'ping'].includes(attr.localName.toLowerCase())) {
         label.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
       }
     }

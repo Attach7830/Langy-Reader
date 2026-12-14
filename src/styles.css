@@ -1608,7 +1608,7 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
   min-width: 0; background: var(--surface); border-bottom: 1px solid var(--border); color: var(--muted);
   font-size: 13px; overflow-wrap: anywhere; overscroll-behavior: contain;
 }
-.sentence-heading, .sentence-word-row { display: flex; align-items: center; gap: 10px; padding-inline: var(--inset); }
+.sentence-heading { display: flex; align-items: center; gap: 10px; padding-inline: var(--inset); }
 .sentence-heading { min-height: 36px; }
 #sentence-visibility { margin-inline-start: auto; color: var(--brand); }
 #sentence-estimated { font-size: 12px; }
@@ -1617,30 +1617,15 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
   color: var(--ink); font-size: clamp(17px, 1.4vw, 22px); line-height: 1.42;
 }
 #sentence-progress { margin: 0; }
-.sentence-word-row { border-top: 1px solid var(--border); height: clamp(48px, 7dvh, 64px); }
-#sentence-word-label { flex: none; max-width: 32%; line-height: 1.15; }
-#sentence-word { overflow: auto; overscroll-behavior: contain; min-width: 0; max-height: 100%; flex: 1; }
-#sentence-word:has(.word-help:not([hidden])) .sentence-word-hint { display: none; }
-#sentence-word .word-help {
-  position: static; background: none; box-shadow: none; border: none; padding: 4px 0; border-radius: 0;
-  width: 100%; max-width: none; max-height: none; overflow: visible; display: flex; gap: 10px; align-items: baseline;
-}
-#sentence-word .word-help strong { color: var(--brand); max-width: 38%; }
-#sentence-word :is(.word-mode,.word-sense-source) { display: none; }
-#sentence-word .word-answer { min-width: 0; margin: 0; line-height: 1.4; }
-#sentence-word :is(.mandarin-pronunciation,.mandarin-definition) { display: inline; font-size: 15px; }
-#sentence-word .mandarin-pronunciation { margin-inline-end: 8px; }
 #sentence-toggle[aria-expanded="true"] { background: var(--brand-soft); }
 ::highlight(langy-sentence) { background-color: #6da68f45; }
 .auto-hide-docks .sentence-open #sentence-panel { margin-top: var(--top-dock-height); }
 .auto-hide-docks.docks-hidden .sentence-open #sentence-panel { transform: translateY(calc(-1 * var(--top-dock-height))); }
 @media (max-height: 530px) {
   #sentence-display { height: 36px; font-size: 16px; }
-  .sentence-word-row { height: 36px; }
 }
 @media (max-width: 760px) {
-  .sentence-heading, .sentence-word-row { gap: 6px; }
-  .sentence-heading { font-size: 12px; }
+  .sentence-heading { gap: 6px; font-size: 12px; }
 }
 
 .pdf-ai { margin-block: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 9px; }

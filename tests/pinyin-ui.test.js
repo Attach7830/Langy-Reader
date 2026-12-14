@@ -1,3 +1,4 @@
+import { sentenceReader } from '../src/sentence-reader.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -164,4 +165,39 @@ test('Spanish attached pronouns are displayed separately and dictionary lookup u
   await until(() => document.querySelector('[data-word-answer]').textContent === 'acercar');
   assert.equal(document.querySelector('[data-word-lemma]').textContent, 'Lemma · aproximar · Pronouns: se + le');
   help.clear();
+});
+
+test('sentence mode leaves word help floating on hover and touch, while audio keeps the active sentence', async t => {
+  const dom = new JSDOM(await readFile(new URL('../index.html',import.meta.url),'utf8'),{url:'https://langy.test',pretendToBeVisual:true});
+  globals(t,dom);
+  const root=document.querySelector('#viewer'), bubble=document.querySelector('#word-help'), home=bubble.parentElement;
+  root.textContent='Hola. Adiós.';
+  const node=root.firstChild, words=[{},{}];
+  const track=()=>({match:()=>new Map(words.entries()),visible:()=>true,at:(_,offset)=>({word:words[offset<6?0:1]})});
+  const strip=sentenceReader({book:()=>({id:'book',language:'es',sentenceTranslation:{target:'en'}}),
+    renderer:()=>({vocabularyPages:()=>[{key:'epub:0',root,track}]}), closeSummary(){},
+    request:async()=>({job:{state:'ready',target:'en'},text:node.data,pairs:[{from:0,to:5,translation:'Hello.'},{from:6,to:12,translation:'Goodbye.'}]})});
+  const help=wordHelp({preferences:()=>({...defaults,mode:'translation'}),onPoint:strip.point,sentenceOpen:strip.isOpen,request:async()=>({text:'farewell'})});
+  const unbind=help.bind(root,'es',()=>root.textContent);
+  t.after(()=>{unbind();help.clear();strip.close();});
+  document.caretPositionFromPoint=()=>({offsetNode:node,offset:8});
+  dom.window.Range.prototype.getClientRects=()=>[{left:0,top:0,right:90,bottom:25,width:90,height:25}];
+  strip.available(true);strip.open();
+  const sentence=()=>document.querySelector('#sentence-meaning').textContent;
+  await until(()=>sentence()==='Hello.');
+  assert.equal(document.querySelector('#sentence-word'),null);
+  root.dispatchEvent(new dom.window.MouseEvent('pointermove',{clientX:10,clientY:10,bubbles:true}));
+  await until(()=>!bubble.hidden && sentence()==='Goodbye.');
+  assert.equal(bubble.parentElement,home);
+  assert.ok(bubble.style.left && bubble.style.top);
+  assert.match(bubble.textContent,/farewell/);
+  help.clear();
+  Object.defineProperty(document.querySelector('#narration-audio'),'paused',{value:false,configurable:true});
+  strip.sync({key:'epub:0',from:0});
+  const tap=new dom.window.MouseEvent('pointerup',{clientX:10,clientY:10,bubbles:true});
+  Object.defineProperty(tap,'pointerType',{value:'touch'});
+  root.dispatchEvent(tap);
+  await until(()=>!bubble.hidden);
+  assert.equal(sentence(),'Hello.');
+  assert.match(bubble.textContent,/farewell/);
 });

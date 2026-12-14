@@ -3,7 +3,20 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { setTimeout as delay } from 'node:timers/promises';
 import { locationHistory } from '../src/location-history.js';
-import { epubLinkTarget, bindBookLinks, pdfLinkLayer } from '../src/book-links.js';
+import { epubLinkTarget, bindBookLinks, pdfLinkLayer, removeBookLinks } from '../src/book-links.js';
+
+test('reader removes page links including inline navigation, image maps and SVG without losing content or targets', t => {
+  const dom = new JSDOM('<nav><a id="index" href="#note"><b>Index</b></a></nav><div role="doc-toc"><a href="https://example.org">https://example.org</a></div><map><area href="other.xhtml" alt="Map"></map><svg><a xlink:href="other.xhtml"><text>Image</text></a></svg><p id="note">Note</p>');
+  t.after(() => dom.window.close());
+  const { body } = dom.window.document, original = body.textContent;
+  assert.equal(removeBookLinks(body), 4);
+  assert.equal(removeBookLinks(body), 0);
+  assert.equal(body.textContent, original);
+  assert.equal(body.querySelector('[role=doc-toc]').textContent, 'https://example.org');
+  assert.equal(body.querySelectorAll('a[href], area[href]').length, 0);
+  assert.equal(body.querySelector('#index b').textContent, 'Index');
+  assert.equal(body.querySelector('#note').textContent, 'Note');
+});
 
 test('EPUB footnotes resolve against their source section and returning restores the previous CFI', async (t) => {
   const dom = new JSDOM('<a href="notes.xhtml#n%C3%B1"><span>Note</span></a><a href="https://external.example/">External</a>', { url: 'https://langy.test' }); t.after(() => dom.window.close());

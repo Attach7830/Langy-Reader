@@ -29,6 +29,19 @@ async function fixture(t) {
   return { dir, calls, services };
 }
 
+test('a pending cleanup blocks quick corrections even on an original PDF with an empty revision', async t => {
+  const { dir, services } = await fixture(t);
+  const review = services.learning.pdfReview;
+  services.learning.pdfReview = (...args) => ({ ...review(...args), revision:'' });
+  const worker = openPdfCleanup(dir, { ...services, scheduler:{ run:async () => {} } });
+  t.after(worker.close);
+  assert.equal(worker.hasReview(book, ''), false);
+  worker.queue(book, { ...input, revision:'' });
+  assert.equal(worker.hasReview(book, ''), true);
+  assert.equal(worker.hasReview(book, 'new'), false);
+  assert.equal(worker.hasReview({ ...book, owner:'other' }, ''), false);
+});
+
 test('cleanup resumes at the next included page after yielding and restarting', async t => {
   const { dir, calls, services } = await fixture(t);
   let task;

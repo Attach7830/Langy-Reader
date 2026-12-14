@@ -1,3 +1,5 @@
+import { difficultyPreview } from '../src/difficulty-preview.js';
+import { textReports } from '../src/text-errors.js';
 import { translationPanel } from '../src/ui-translation.js';
 import { sentenceReader } from '../src/sentence-reader.js';
 import { adjustEpubTiming } from '../src/epub-timing.js';
@@ -1733,4 +1735,81 @@ test('blocked PDF save opens only this book’s active audio jobs and keeps the 
   $('#open-process-queue').click();
   assert.ok($('#process-back').hidden);
   assert.ok($('[data-process="recording:two"]') && $('[data-process="analysis:one"]'));
+});
+
+test('difficulty shows unseen fractions by language, blank pages and no stale results across books', async t => {
+  const dom = await browser(t), $ = id => document.querySelector(id);
+  let calls = 0, finish;
+  const item = {language:'es', unit:'lemmas', unseen:1, total:4};
+  const chart = difficultyPreview(async path => {
+    calls++;
+    if (path.includes('/old/')) return new Promise(resolve => { finish = resolve; });
+    if (path.includes('/none/')) return { sections:[] };
+    return { sections:[
+      { number:1, title:'El río', byLanguage:[item] },
+      { number:2, title:'Otra', byLanguage:[] },
+      { number:3, title:'La luna', byLanguage:[{ language:'zh', unit:'characters', unseen:3, total:6 }] },
+    ] };
+  });
+  const book = {id:'current', language:'es', format:'epub'}, analysis = {state:'ready'};
+  const stale = chart.show({...book,id:'old'}, analysis);
+  await chart.show(book,analysis);
+  finish({sections:[]}); await stale;
+  assert.equal($('#difficulty').hidden,false);
+  assert.match($('#difficulty-location').textContent,/El río/);
+  assert.match($('#difficulty-value').textContent,/1 \/ 4 · 25%/);
+  $('#difficulty-cursor').value = '1';
+  $('#difficulty-cursor').dispatchEvent(new dom.window.Event('input'));
+  assert.equal($('#difficulty-value').textContent, '—');
+  await chart.show(book,analysis);
+  assert.equal(calls,2);
+  assert.equal($('#difficulty-cursor').value,'1');
+  $('#difficulty-language').value = 'zh';
+  $('#difficulty-language').dispatchEvent(new dom.window.Event('change'));
+  assert.match($('#difficulty-location').textContent,/La luna/);
+  assert.match($('#difficulty-value').textContent,/50%/);
+  for (let i=0; i<2; i++) await chart.show({...book,id:'none'},analysis);
+  assert.equal($('#difficulty').hidden,true);
+  await chart.show(book,{...analysis,nativeExcluded:true});
+  await chart.show(book,analysis,true);
+  assert.equal(calls,3);
+});
+
+test('report dialog restricts PDF edits to unique passages and keeps a suggestion if narration blocks saving', async t => {
+  const dom = await browser(t), $ = id => document.querySelector(id);
+  const book = { id:'one', format:'pdf', canEdit:true };
+  const requests = [], notices = [];
+  const reports = textReports({book:()=>book,available:()=>true,locate:()=>2,notify:s=>notices.push(s),
+    request:async(path,opts) => {
+      if (!opts.method) return { state:'ready', revision:'r', sourceRevision:'', excluded:[1], page:{number:2,text:'Ella co-\n mienza aquí. Ella lee.'} };
+      requests.push({path,...opts});
+      if (opts.method==='PUT') throw Object.assign(new Error(),{details:{code:'BOOK_AUDIO_BUSY'}});
+    }});
+  t.after(reports.reset);
+  assert.equal(reports.open(null,'Ella'),true);
+  await until(() => $('#text-error-status').textContent.includes('unique'));
+  assert.equal($('#text-error-apply').hidden,true);
+  $('#text-error-dialog').close();
+  reports.open(null,'co- mienza');
+  await until(() => !$('#text-error-apply').hidden);
+  assert.equal($('#text-error-quote mark').textContent,'co-\n mienza');
+  const input=$('#text-error-replacement');
+  input.value='comienza';input.dispatchEvent(new dom.window.Event('input'));
+  $('#text-error-apply').click();
+  await until(()=>$('#text-error-problem').textContent.includes('audio'));
+  assert.deepEqual(requests[0].body,{fromReader:true,revision:'r',excluded:[1],edits:[{page:2,text:'Ella comienza aquí. Ella lee.'}]});
+  assert.equal(input.value,'comienza');
+  $('#text-error-save').click();
+  await until(()=>!$('#text-error-dialog').open);
+  assert.equal(requests[1].path,'/api/books/one/text-errors');
+  assert.deepEqual(requests[1].body,{target:2,excerpt:'co- mienza',revision:'',suggestion:'comienza'});
+  book.canEdit=false;
+  reports.open(null,'Ella');
+  assert.equal($('#text-error-apply').hidden,true);
+  assert.equal($('#text-error-save').textContent,'Send to book owner');
+  $('#text-error-remove').click();
+  $('#text-error-save').click();
+  await until(()=>!$('#text-error-dialog').open);
+  assert.equal(requests[2].body.suggestion,null);
+  assert.equal(requests[2].method,'POST');
 });
