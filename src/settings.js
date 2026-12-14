@@ -34,6 +34,7 @@ export const shortcuts = {
   playback: 'Play or pause narration',
   audioToolbar: 'Show or hide audio toolbar',
   pinyin: 'Show or hide pinyin',
+  sentenceTranslation: 'Sentence translations',
   returnLocation: 'Back to previous location',
   rewindAudio: 'Rewind audio 10 seconds',
   forwardAudio: 'Fast forward audio 10 seconds',

@@ -15,6 +15,13 @@ test('number patterns retain ordinary numbers and treat delimiters literally', (
   assert.deepEqual(match('x[4][5]y'), [[1, 4], [4, 7]]);
 });
 
+test('clean previews join Han text across notes while retaining printed spaces and heading breaks', () => {
+  const text = '2 车老师\n\n第二天[33]，来了一个小学[34]老师。甲[2][3]乙 甲 [4]乙';
+  const ranges = patternMatcher(['[number]'])(text);
+  assert.equal(withoutMatches(text, ranges), '2 车老师\n\n第二天，来了一个小学老师。甲乙 甲 乙');
+  assert.equal(maskMatches(text, ranges).length, text.length);
+});
+
 test('patterns are bounded, deduplicated and cleared without changing unfiltered text', () => {
   assert.deepEqual(normalizePatterns([' [number] ', '', '[number]']), ['[number]']);
   for (const input of [null, ['x'.repeat(101)], ['a\nb'], [123], Array(21).fill('x')]) assert.equal(normalizePatterns(input), null);

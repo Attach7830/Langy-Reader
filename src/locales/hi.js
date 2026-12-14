@@ -1,5 +1,9 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Tap or press Space to fly": "उड़ने के लिए टैप करें या स्पेस दबाएँ",
+  "Collect the stars": "तारे इकट्ठा करें",
+  "Stars": "तारे",
+  "Play again": "फिर से खेलें",
   "Reading difficulty": "पढ़ने की कठिनाई",
   "Report text error": "पाठ में गलती की सूचना दें",
   "Text errors": "पाठ की गलतियाँ",

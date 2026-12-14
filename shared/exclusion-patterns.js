@@ -99,5 +99,17 @@ export function maskMatches(text, matches) {
 
 export function withoutMatches(text, matches) {
   if (!matches?.length) return text;
-  return maskMatches(text, matches).replace(/[ \t]+/gu, ' ').replace(/ +(?=[.,!?;:，。！？、])/gu, '').trim();
+  const parts = [];
+  let cursor = 0;
+  for (let i = 0; i < matches.length; i++) {
+    let [from, to] = matches[i];
+    while (matches[i + 1]?.[0] === to) to = matches[++i][1];
+    parts.push(text.slice(cursor, from));
+    // A removed note in 小学[34]老师 must not introduce a word boundary.
+    if (!/\p{Script=Han}$/u.test(text.slice(Math.max(0, from - 2), from)) ||
+        !/^\p{Script=Han}/u.test(text.slice(to, to + 2))) parts.push(' ');
+    cursor = to;
+  }
+  parts.push(text.slice(cursor));
+  return parts.join('').replace(/[ \t]+/gu, ' ').replace(/ +(?=[.,!?;:，。！？、])/gu, '').trim();
 }

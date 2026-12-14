@@ -295,7 +295,9 @@ export async function openEpub({ host, url, archive, pdfSource, position, langua
       if (body) annotateSyncPaths(body, section.index);
       unscript(doc);
       if (body && removeLinks) removeBookLinks(body);
-      if (body && spaceHeadings && !fixed) spaceChapterHeadings(body);
+      if (body && spaceHeadings && !fixed && !section.properties?.includes('pre-paginated')) {
+        spaceChapterHeadings(body, navigation.find(entry => entry.target?.index === section.index)?.label);
+      }
       const rules = doc.createElementNS('http://www.w3.org/1999/xhtml', 'style');
       rules.id = 'langy-reader-styles';
       rules.textContent = stylesheet(preferences, fixed);

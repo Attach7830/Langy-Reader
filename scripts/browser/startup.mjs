@@ -244,9 +244,15 @@ try {
       assert.equal(await page.locator('#library-screen').isVisible(), false);
       assert.equal(await page.locator('#startup-progress').getAttribute('value'), null);
       assert.ok(await page.locator('#library-screen').evaluate((node) => node.getBoundingClientRect().width) > 0, 'the overlay must preserve layout for direct book opens');
+      const flight = page.locator('#startup-flight button');
+      await flight.locator('canvas').waitFor();
+      if (mode === 'desktop') await page.keyboard.press('Space');
+      else await flight.tap();
+      assert.equal(await flight.getAttribute('data-state'), 'playing');
       await page.screenshot({ path: `browser-results/startup-${mode}.png`, animations: 'disabled' });
     } finally { held.release(); }
     await navigating; await page.locator('#startup-loading').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('.flight-slot canvas').count(), 0);
     await page.locator(`[data-book="${books[0].id}"]`).waitFor(); await page.unroute('**/api/library', hold);
     results.push({ name: `${mode} shows startup until the library is ready`, pass: true });
     const syncedLibrary = await (await context.request.get(base + '/api/library')).json();

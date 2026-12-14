@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { chmodSync } from 'node:fs';
 import { join } from 'node:path';
+import { spanishRegionalHints } from './reading-lexicon.js';
 
 // Increment when the generation instructions or output contract change.
 const version = 1;
@@ -36,6 +37,8 @@ export function openAICache(dir, { policy, identity }) {
     const model = identity(), epoch = epochs.get(scope.owner) || 0;
     // Refresh changed prompts without discarding translations or other saved work.
     const revision = name === 'cleanOCR' ? 'ocr-context-2'
+      : name === 'word' && /^es(?:-|$)/iu.test(source[0]?.language) && typeof source[0].word === 'string'
+        && spanishRegionalHints(source[0].word.slice(0, 100)).length ? 'word-mx-1'
       : name === 'word' && ['definition', 'context'].includes(source[0]?.mode) ? 'word-gloss-2' : version;
     const key = createHash('sha256').update(canonical([revision, model, name, source])).digest('hex');
     prune();

@@ -1,5 +1,9 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Tap or press Space to fly": "轻触或按空格键飞行",
+  "Collect the stars": "收集星星",
+  "Stars": "星星",
+  "Play again": "再玩一次",
   "Reading difficulty": "阅读难度",
   "Report text error": "报告文本错误",
   "Text errors": "文本错误",

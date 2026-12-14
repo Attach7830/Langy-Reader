@@ -8,7 +8,7 @@ const pathOf = (base, href) => {
   return url.origin === 'https://epub.invalid' ? decodeURIComponent(url.pathname.slice(1)) : null;
 };
 
-export async function formatEpub(bytes, { removeLinks, spaceHeadings }, signal) {
+export async function formatEpub(bytes, { removeLinks, spaceHeadings, titles }, signal) {
   const zip = await JSZip.loadAsync(bytes);
   async function xml(path, type = 'application/xml') {
     signal?.throwIfAborted();
@@ -28,9 +28,10 @@ export async function formatEpub(bytes, { removeLinks, spaceHeadings }, signal) 
   const opf = await xml(path);
   const fixed = opf.querySelector('meta[property="rendition:layout"]')?.textContent.trim() === 'pre-paginated';
   const items = new Map(Array.from(opf.querySelectorAll('manifest item'), item => [item.getAttribute('id'),item]));
-  const refs = new Map();
-  for (const ref of opf.querySelectorAll('spine itemref')) {
+  const refs = new Map(), labels = new Map();
+  for (const [index, ref] of opf.querySelectorAll('spine itemref').entries()) {
     const id = ref.getAttribute('idref');
+    if (titles?.has('epub:' + index)) labels.set(id, titles.get('epub:' + index));
     if (!refs.has(id)) refs.set(id, []);
     refs.get(id).push(ref);
   }
@@ -48,7 +49,7 @@ export async function formatEpub(bytes, { removeLinks, spaceHeadings }, signal) 
     if (!body) continue;
     const links = removeLinks && removeBookLinks(body);
     const headings = spaceHeadings && spine && !nav && !svg && !fixed &&
-      !spine.some(ref => ref.getAttribute('properties')?.includes('pre-paginated')) && spaceChapterHeadings(body);
+      !spine.some(ref => ref.getAttribute('properties')?.includes('pre-paginated')) && spaceChapterHeadings(body, labels.get(id));
     if (!links && !headings) continue;
     let output = name;
     if (nav) {

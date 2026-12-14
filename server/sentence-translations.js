@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { RequestError } from './books.js';
 import { PROCESS_YIELD } from './process-scheduler.js';
 import { baseLanguage } from '../shared/language.js';
+import { spanishRegionalHints } from './reading-lexicon.js';
 
 // Use original UTF-16 offsets so bookmarks, audio, vocabulary and the source
 // edition all continue to refer to exactly the same text.
@@ -21,6 +22,28 @@ export function sentences(section, language) {
     }
   }
   return result;
+}
+
+// A short sentence can omit its subject and refer back several sentences.
+// Keep neighbouring prose separate from the single span that owns the cue.
+export function spanishContext(text, plan, index, target) {
+  function nearby(direction, count, limit) {
+    const parts = [];
+    for (let n = 1; n <= count && limit > 0; n++) {
+      const part = plan[index + n * direction];
+      if (!part || baseLanguage(part.source) !== 'es') break;
+      const span = text.slice(part.from, part.to);
+      if (!/\p{L}/u.test(span)) break;
+      const fragment = direction < 0 ? span.slice(-limit) : span.slice(0, limit);
+      parts.push(fragment.toWellFormed());
+      limit -= fragment.length + 1; // Account for the joining space.
+    }
+    return (direction < 0 ? parts.reverse() : parts).join(' ');
+  }
+  const before = nearby(-1, 4, 480), after = nearby(1, 1, 180);
+  const { from, to } = plan[index];
+  const senses = spanishRegionalHints([text.slice(from, to), before, after].join(' '), target);
+  return { before, after, possibleMexicanSenses: senses };
 }
 
 // A separate translated EPUB does not carry sentence IDs. Reuse only
@@ -77,7 +100,8 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
     const { id, state, complete, total, error } = job;
     return { id, state, target, complete, total, error };
   };
-  const commit = db.prepare('INSERT INTO sentence_parts VALUES(?,?,?,?,?,?)');
+  const commit = db.prepare('INSERT OR REPLACE INTO sentence_parts VALUES(?,?,?,?,?,?)');
+  const stored = db.prepare('SELECT start FROM sentence_parts WHERE job=? AND section=? AND digest=?');
   const advance = db.prepare('UPDATE sentence_jobs SET complete=? WHERE id=?');
   function start(job) {
     const valid = () => db.prepare("SELECT 1 FROM sentence_jobs WHERE id=? AND state='queued'").get(job.id);
@@ -101,15 +125,19 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
       const sections = await learning.sentenceSections(source);
       check();
       const config = connection();
-      const signature = createHash('sha256').update(JSON.stringify([source.language, target, config.baseUrl, config.model,
+      const baseSignature = createHash('sha256').update(JSON.stringify([source.language, target, config.baseUrl, config.model,
         sections.map(s => [s.key, s.sentenceDigest ?? s.digest, s.languages, s.blocks])])).digest('hex');
+      const plan = sections.map(section => sentences(section, source.language));
+      const spanish = baseLanguage(target) !== 'es' && plan.some(list => list.some(part => baseLanguage(part.source) === 'es'));
+      const signature = spanish ? 'es-context-1:' + baseSignature : baseSignature;
       const previous = lookup.get(book, target);
       let completed = previous.complete;
       if (previous.signature !== signature) {
-        db.prepare('DELETE FROM sentence_parts WHERE job=?').run(id);
+        // On the first refresh of an older Spanish job, keep good pairs and
+        // replace only recognised regional passages, after a successful reply.
+        if (previous.signature !== baseSignature) db.prepare('DELETE FROM sentence_parts WHERE job=?').run(id);
         completed = 0;
       }
-      const plan = sections.map(section => sentences(section, source.language));
       const total = plan.reduce((sum, list) => sum + list.length, 0);
       if (!total) throw new RequestError(422, 'No selectable sentences found. Run OCR first, then retry.');
       db.prepare('UPDATE sentence_jobs SET signature=?,total=?,complete=? WHERE id=?').run(signature,total,completed,id);
@@ -119,7 +147,8 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
       for (const [index, section] of sections.entries()) {
         if (ordinal + plan[index].length <= completed) { ordinal += plan[index].length; continue; }
         const reuse = copies?.[index] && alignedTranslations(section, plan[index], copies[index], target);
-        for (const part of plan[index]) {
+        const saved = new Set(stored.all(id, section.key, section.digest).map(row => row.start));
+        for (const [position, part] of plan[index].entries()) {
           if (++ordinal <= completed) continue;
           check();
           if (scheduler.shouldYield()) {
@@ -130,12 +159,18 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
           // Preserve checkpoint ordinals from older jobs without asking
           // the model to translate a chapter number such as "1".
           if (!/\p{L}/u.test(original)) { advance.run(ordinal,id); continue; }
+          const contextual = spanish && baseLanguage(part.source) === 'es';
+          const regional = contextual && spanishRegionalHints(original).length > 0;
+          if (saved.has(part.from) && !regional) continue;
           const output = [];
           if (baseLanguage(part.source) === baseLanguage(target)) output.push(original);
-          else if (reuse?.has(part.from)) output.push(reuse.get(part.from));
-          else for (const chunk of chunks(original, part.source)) {
-            output.push(await translate(config, part.source, target, chunk, controller.signal));
-            check();
+          else if (!regional && reuse?.has(part.from)) output.push(reuse.get(part.from));
+          else {
+            const context = contextual ? spanishContext(section.text, plan[index], position, target) : undefined;
+            for (const chunk of chunks(original, part.source)) {
+              output.push(await translate(config, part.source, target, chunk, controller.signal, context));
+              check();
+            }
           }
           db.exec('BEGIN IMMEDIATE');
           try {
@@ -144,7 +179,7 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
           } catch (error) { db.exec('ROLLBACK'); throw error; }
         }
       }
-      db.prepare("UPDATE sentence_jobs SET state='ready' WHERE id=?").run(id);
+      db.prepare("UPDATE sentence_jobs SET state='ready',complete=total WHERE id=?").run(id);
     } catch (error) {
       db.prepare("UPDATE sentence_jobs SET state='error',error=? WHERE id=?").run(error instanceof RequestError ? error.message :
         'Sentence translation stopped. Check the connection and retry.', id);

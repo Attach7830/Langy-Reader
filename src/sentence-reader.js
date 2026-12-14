@@ -166,8 +166,14 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
     visibility(true);
     refresh();
   }
-  toggle.addEventListener('click', () => panel.hidden ? open() : close());
+  function toggleTranslations() {
+    if (toggle.hidden) return;
+    if (panel.hidden) open();
+    else if (display.hidden) visibility(true);
+    else close();
+  }
+  toggle.addEventListener('click', toggleTranslations);
   all.addEventListener('click', () => visibility(display.hidden));
   $('#sentence-close').addEventListener('click', () => { close(); toggle.focus(); });
-  return { open, close, isOpen: () => !panel.hidden, refresh, point, sync, available(value) { toggle.hidden = !value; if (!value) close(); } };
+  return { open, close, toggle: toggleTranslations, isOpen: () => !panel.hidden, refresh, point, sync, available(value) { toggle.hidden = !value; if (!value) close(); } };
 }

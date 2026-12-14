@@ -9,7 +9,7 @@ export const defaults = {
   languageDefaultsMode: 'shared', languageDefaults: {},
   uiLanguage: 'en', nativeLanguage: '', cacheAI: true, cacheCovers: true,
   progressSyncEnabled: true, syncDeviceName: 'Langy browser',
-  keys: { previous: 'ArrowLeft', next: 'ArrowRight', alternate: 'Space', fullscreen: 'f', summary: 's', playback: 'p', audioToolbar: 'a', pinyin: 'y', returnLocation: 'b', rewindAudio: '[', forwardAudio: ']', bookmarks: 'm', bookmarkSelection: 'k', explainSelection: 'e' },
+  keys: { previous: 'ArrowLeft', next: 'ArrowRight', alternate: 'Space', fullscreen: 'f', summary: 's', playback: 'p', audioToolbar: 'a', pinyin: 'y', sentenceTranslation: 't', returnLocation: 'b', rewindAudio: '[', forwardAudio: ']', bookmarks: 'm', bookmarkSelection: 'k', explainSelection: 'e' },
   autoHideDocks: false, fillScreenBackground: true,
   tapToTurn: true, swipeToTurn: true, tapCenterFullscreen: true,
   doubleTapToTurn: true,

@@ -1,10 +1,31 @@
+// Optional loading entertainment. Never wait for a download or a game round.
+export function offerFlight(slot, signal) {
+  if (!slot?.ownerDocument.defaultView?.requestAnimationFrame || signal?.aborted) return;
+  let stopped = false, dispose;
+  const timer = setTimeout(async () => {
+    try {
+      const { mountFlight } = await import('./page-flight.js');
+      if (!stopped && slot.isConnected) dispose = mountFlight(slot);
+    } catch { /* The reader and its recovery controls work without the game. */ }
+  }, 450);
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+    dispose?.();
+  }
+  signal?.addEventListener('abort', stop, { once: true });
+  return stop;
+}
+
 // Shared by the browser and Android WebView, including the saved offline shell.
 export function startupScreen({ document = globalThis.document, now = Date.now, reload = () => globalThis.location.reload() } = {}) {
   const root = document?.getElementById('startup-loading');
   if (!root) return { start() {}, report() {}, finish() {}, fail() {} };
   const find = (id) => document.getElementById(id);
   const progress = find('startup-progress'), count = find('startup-count'), elapsed = find('startup-elapsed');
-  let active = false, started, timer;
+  let active = false, started, timer, stopFlight;
   try {
     const theme = JSON.parse(globalThis.localStorage?.getItem('langy-settings-v1') || '{}').theme;
     if (['paper', 'sepia', 'dark', 'dusk', 'midnight'].includes(theme)) document.documentElement.dataset.theme = theme;
@@ -31,6 +52,7 @@ export function startupScreen({ document = globalThis.document, now = Date.now, 
     // Count the initial module download, but exclude time spent on the login form.
     if (!active) {
       started = root.stopStartupGuard?.() ?? now();
+      stopFlight = offerFlight(find('startup-flight'));
       timer = setInterval(tick, 1000); timer.unref?.();
     }
     active = true; root.hidden = false;
@@ -42,11 +64,13 @@ export function startupScreen({ document = globalThis.document, now = Date.now, 
     progress.hidden = false; report({ label });
   }
   function finish() {
+    stopFlight?.();
     active = false; clearInterval(timer); root.hidden = true;
     root.setAttribute('aria-busy', 'false'); document.body.dataset.startup = 'ready';
   }
   function fail(error) {
     if (!active) return;
+    stopFlight?.();
     active = false; clearInterval(timer); root.setAttribute('aria-busy', 'false');
     find('startup-title').textContent = 'Your library could not be opened';
     find('startup-stage').textContent = 'Connect to your Langy server and try again.';

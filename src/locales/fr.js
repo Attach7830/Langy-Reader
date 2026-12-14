@@ -1,5 +1,9 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Tap or press Space to fly": "Touchez ou appuyez sur Espace pour voler",
+  "Collect the stars": "Attrapez les étoiles",
+  "Stars": "Étoiles",
+  "Play again": "Rejouer",
   "Reading difficulty": "Difficulté de lecture",
   "Report text error": "Signaler une erreur dans le texte",
   "Text errors": "Erreurs dans le texte",

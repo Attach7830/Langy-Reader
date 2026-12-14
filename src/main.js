@@ -3,7 +3,7 @@ import { yearReviews } from './year-reviews.js';
 import { cancelDialog, dismissPopups } from './dialog-backdrop.js';
 import { aboutPage } from './about.js';
 import { proficiencyPage } from './proficiency.js';
-import { startup } from './startup.js';
+import { offerFlight, startup } from './startup.js';
 import { readerModule, readerModuleReady } from './reader-module.js';
 import { languageHelpPreferences } from '../shared/language-defaults.js';
 import '@fontsource/dm-sans/latin-400.css';
@@ -107,7 +107,7 @@ const pageTurns = pageTurnQueue({ perform: performMove, busy(value) {
   if (!value && activeBook && summaryQueued) { summaryQueued = false; summarize(); }
 } });
 const pageGestures = pageNavigation({ host: $('.reading-main'), managedSelection: androidApp,
-  enabled: () => Boolean(activeBook && renderer && !document.querySelector('dialog[open]')),
+  enabled: () => Boolean(activeBook && renderer && $('#book-flight').hidden && !document.querySelector('dialog[open]')),
   canSwipe: () => settings.swipeToTurn !== false && !viewer.classList.contains('pdf-panning'),
   canTap: () => settings.tapToTurn === true,
   canDoubleTap: () => settings.doubleTapToTurn !== false,
@@ -312,6 +312,10 @@ function applyAppearance() {
   if (settings.mode === 'off') $('#word-mode-label').textContent = 'Word help off';
   $('.word-settings').setAttribute('aria-label', `Word help: ${$('#word-mode-label').textContent}`);
   $('#summarize').title = settings.keys.summary ? `Summarize page (${keyLabel(settings.keys.summary)})` : 'Summarize page';
+  const toggle = $('#sentence-toggle'), key = settings.keys.sentenceTranslation;
+  toggle.title = key ? `Sentence translations (${keyLabel(key)})` : 'Sentence translations';
+  if (key) toggle.setAttribute('aria-keyshortcuts', key);
+  else toggle.removeAttribute('aria-keyshortcuts');
   $('#previous').title = settings.keys.previous ? `Previous page (${keyLabel(settings.keys.previous)})` : 'Previous page';
   $('#next').title = settings.keys.next ? `Next page (${keyLabel(settings.keys.next)})` : 'Next page';
   $('#bookmarks-button').title = settings.keys.bookmarks ? `Bookmarks (${keyLabel(settings.keys.bookmarks)})` : 'Bookmarks';
@@ -755,6 +759,7 @@ async function openBook(book, textEdition = readingPdfEpub && activeBook?.id ===
   zoom = 1;
   viewer.classList.toggle('pdf-viewer', isPdf);
   readerMessage('Opening book…');
+  const stopFlight = document.body.dataset.startup === 'loading' ? null : offerFlight($('#book-flight'), signal);
   try {
     const open = isPdf ? (await readerModule(() => import('./pdf.js'), signal)).openPdf : (await readerModule(() => import('./epub.js'), signal)).openEpub;
     if (!isPdf) try { await userFonts.ensure(settings.font); } catch { toast('Imported font unavailable. Using the built-in fallback.'); }
@@ -809,7 +814,10 @@ async function openBook(book, textEdition = readingPdfEpub && activeBook?.id ===
   } catch (error) {
     finishOpening(signal.aborted ? signal.reason : error);
     if (!signal.aborted) reportError(error);
-  } finally { finishOpening(signal.aborted ? signal.reason : undefined); }
+  } finally {
+    stopFlight?.();
+    finishOpening(signal.aborted ? signal.reason : undefined);
+  }
 }
 
 function openSettings(tab = 'reading') {
@@ -1004,6 +1012,7 @@ function keydown(event) {
   else if (action === 'bookmarkSelection') phrases.bookmark();
   else if (action === 'explainSelection') void phrases.explain();
   else if (action === 'audioToolbar') toggleAudioToolbar();
+  else if (action === 'sentenceTranslation') sentences.toggle();
   else if (action === 'pinyin' && !safeMode && !activeBook?.l1Folder) { applySettings({ ...settings, showPinyin: !settings.showPinyin }); toast(settings.showPinyin ? 'Pinyin shown' : 'Pinyin hidden'); }
   else if (action === 'returnLocation') void returnHistory.back();
   else if (action === 'summary' && !safeMode) {

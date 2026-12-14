@@ -35,11 +35,22 @@
       <p class="startup-note" hidden><span>Elapsed</span> · <span id="startup-elapsed" data-user-content></span></p>
       <a id="startup-recover" class="button secondary" href="/?reader-retry=1#library">Reload reader</a>
       <p id="startup-slow" class="startup-note" hidden>Large libraries can take longer to open. Keep Langy open while loading finishes.</p>
+      <div id="startup-flight" class="flight-slot" hidden></div>
       <p id="startup-error" class="startup-error" role="alert" hidden></p>
       <button id="startup-retry" class="button secondary" type="button" hidden>Try again</button>
       <noscript><p>Enable JavaScript to open Langy Reader.</p></noscript>
     </div>
   </section>
+  <template id="page-flight-template">
+    <button type="button" class="flight-play" aria-keyshortcuts="Space">
+      <canvas width="256" height="136" aria-hidden="true"></canvas>
+      <span class="flight-caption">
+        <span class="sr-only">Page Flight</span>
+        <span class="flight-hint">Tap or press Space to fly</span>
+        <span class="flight-score"><span aria-hidden="true">★</span><span class="sr-only">Stars</span> <b>0</b></span>
+      </span>
+    </button>
+  </template>
   <script id="startup-guard">
     // The entry module and all its imports must load before startup.js can run.
     (() => {
@@ -400,7 +411,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       <aside id="sentence-panel" aria-label="Sentence translations" hidden>
         <div class="sentence-heading">
           <span id="sentence-label">Sentence meaning</span>
-          <span id="sentence-estimated" hidden>Approximate timing</span>
+          <span id="sentence-estimated" title="Approximate timing" hidden><span aria-hidden="true">≈</span><span class="sr-only">Approximate timing</span></span>
           <button class="button quiet small" id="sentence-visibility" type="button" aria-controls="sentence-display" aria-expanded="true">Hide</button>
           <button class="icon-button small" id="sentence-close" type="button" aria-label="Close" title="Close"><i data-lucide="x"></i></button>
         </div>
@@ -411,6 +422,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       </aside>
       <div class="reading-main">
         <div id="viewer" class="viewer" tabindex="0" aria-label="Current page"></div>
+        <div id="book-flight" class="flight-slot" hidden></div>
         <div id="reader-message" class="reader-message" role="status" hidden></div>
         <output id="text-size-feedback" class="text-size-feedback" role="status" hidden></output>
       </div>

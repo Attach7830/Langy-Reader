@@ -1,5 +1,6 @@
 import { $ } from './ui.js';
 import { normalizePatterns, patternMatcher, withoutMatches } from '../shared/exclusion-patterns.js';
+import { markHeadingBreaks } from '../shared/epub-headings.js';
 
 export function exclusionPatterns(form, changed) {
   const host = $('.exclusion-patterns', form);
@@ -35,7 +36,7 @@ export function exclusionPatterns(form, changed) {
     },
     get valid() { return error.hidden; },
     get values() { return patterns; },
-    preview(text, removeLinks = false) {
+    preview(text, removeLinks = false, headings) {
       const matches = removeLinks ? patternMatcher(patterns, true)(text) : match(text);
       count.hidden = !patterns.length && !removeLinks;
       $('span', count).textContent = String(matches.length);
@@ -45,7 +46,7 @@ export function exclusionPatterns(form, changed) {
         sample.textContent = text.slice(from, to);
         return sample;
       }));
-      return withoutMatches(text, matches);
+      return withoutMatches(headings ? markHeadingBreaks(text, headings) : text, matches);
     },
   };
 }

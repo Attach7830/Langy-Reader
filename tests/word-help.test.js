@@ -29,6 +29,23 @@ async function fixture(t, answers, provider = 'ollama') {
   return { calls, word: (body) => ai.word(body, new AbortController().signal) };
 }
 
+test('regional Mexican dictionary forms work without a lemma or AI, and word help receives the sense', async t => {
+  const lookup = openThesaurus();
+  for (const [word, equivalent] of [['esculcar', 'registrar'], ['Esculcó', 'registró'], ['esculqué', 'registré'],
+    ['esculquen', 'registren'], ['esculcando', 'registrando'], ['esculcaban', 'registraban']]) {
+    const [sense] = lookup({ language: 'es-MX', word }).senses;
+    assert.equal(sense.lemma, 'esculcar');
+    assert.equal(sense.terms[0], equivalent);
+    assert.match(sense.url, /asale.org\/damer\/esculcar/);
+  }
+  assert.equal(lookup({ language: 'es', word: 'petaca' }).senses[0].terms[0], 'maleta');
+  assert.equal(lookup({ language: 'es', word: 'esculpió' }).senses?.some(s => s.lemma === 'esculcar') ?? false, false);
+  const f = await fixture(t, ['rummaged through']);
+  await f.word({ language: 'es', word: 'esculcó', mode: 'translation', context: 'La esculcó.' });
+  assert.match(JSON.stringify(f.calls), /registró/);
+  assert.match(JSON.stringify(f.calls), /rummage through/);
+});
+
 test('Portuguese reading note preserves the hovered form and distinguishes size from ripeness', () => {
   const lookup = openThesaurus();
   for (const [word, term] of [['inchada','mais cheia'], ['inchado','mais cheio'], ['inchadas','mais cheias'], ['inchados','mais cheios']]) {
