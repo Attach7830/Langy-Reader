@@ -15,7 +15,7 @@
 :is(.settings-page, #learning-dialog) :is(.field, .form-stack) > :is(select, input:not([type=checkbox],[type=radio])) {
   min-width: 0; min-height: var(--target); max-width: 100%; padding-block: 6px;
 }
-:is(.settings-page, #learning-dialog) .sr-only {
+.sr-only {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 :is(.settings-page .tabs, #learning-dialog .dialog-tabs, #ocr-dialog .dialog-tabs) {
@@ -58,6 +58,14 @@
 .setting-fold > :last-child:not(summary) { margin-bottom: 15px; }
 .setting-fold > .fold-content { padding-inline: 31px; }
 .setting-fold .form-stack > .button { justify-self: start; }
+.language-add-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px; }
+.language-add-row .button { min-height: 38px; }
+.voice-selection { margin-bottom: 16px; }
+.settings-page :is([data-settings-panel=language], [data-settings-panel=narration]) .field-note { font-size: 13px; line-height: 1.5; }
+@media (max-width: 520px) {
+  .language-add-row { grid-template-columns: minmax(0,1fr); }
+  .language-add-row .button { justify-self: start; }
+}
 .setup-help { font-size: 13px; color: var(--muted); line-height: 1.5; }
 .setup-help > summary, #learning-evidence > summary { cursor: pointer; font-weight: 600; }
 .setup-help > :not(summary) { margin-block-start: 8px; }

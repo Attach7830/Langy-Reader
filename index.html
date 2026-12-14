@@ -195,7 +195,7 @@
               <button type="button" class="button quiet small" id="mobile-edit-category" data-full-access disabled>Edit selected collection</button>
             </div>
             <div class="view-preferences">
-              <label class="field">Library layout<select id="library-layout"><option value="auto">Automatic</option><option value="1">1 column</option><option value="2">2 columns</option><option value="3">3 columns</option><option value="4">4 columns</option><option value="5">5 columns</option><option value="6">6 columns</option><option value="list">List</option></select></label>
+              <label class="field">Library layout<select id="library-layout"><option value="auto">Automatic</option><option value="3">3 columns</option><option value="4">4 columns</option><option value="5">5 columns</option><option value="6">6 columns</option><option value="7">7 columns</option><option value="8">8 columns</option><option value="list">List</option></select></label>
               <label class="checkbox-row library-sidebar-option"><input id="library-show-sidebar" type="checkbox" aria-controls="library-rail" checked> Show sidebar</label>
               <label class="checkbox-row"><input id="library-covers-only" type="checkbox"> Covers only</label>
               <label id="shared-books-control" class="checkbox-row shared-books-toggle" hidden><input id="show-shared-books" type="checkbox" checked> Show shared books</label>
@@ -254,67 +254,88 @@
     </section>
   </main>
 
-  <main id="about-screen" class="about-page editorial-page" aria-labelledby="about-title" hidden>
+  <main id="about-screen" class="about-page editorial-page" aria-label="About" hidden>
     <nav class="document-nav" aria-label="Project pages"><a href="#library">← Library</a><a href="#howto">Set up Langy <span aria-hidden="true">↗</span></a><a href="https://github.com/Attach7830/Langy-Reader" target="_blank" rel="noopener noreferrer">Source code <span aria-hidden="true">↗</span></a></nav>
-    <header class="editorial-hero">
-      <p class="eyebrow">The purpose of Langy</p>
-      <h1 id="about-title" tabindex="-1">A world of stories.<br><em>More ways in.</em></h1>
-      <p class="editorial-deck">Language belongs to everyone. Langy brings reading and listening into one open workspace, so more people can spend more time absorbed in a story they understand.</p>
-      <div class="editorial-tags"><span>Open source</span><span>Self hosted</span><span>Built around the reader</span></div>
-    </header>
-    <div class="editorial-layout">
-      <aside class="editorial-index" aria-label="On this page"><p class="eyebrow">Our story</p><button type="button" data-document-section="about-access">01 · The distance to a book</button><button type="button" data-document-section="about-story">02 · A personal turning point</button><button type="button" data-document-section="about-research">03 · Ideas and references</button><button type="button" data-document-section="about-reading">04 · A place to keep reading</button><button type="button" data-document-section="about-open">05 · Open by design</button><button type="button" data-document-section="about-workflow">06 · A connected library</button></aside>
-      <div class="editorial-body">
-        <section id="about-access" class="editorial-chapter"><p class="chapter-number">01 / Access</p><h2>The distance to a book is not the same for everyone.</h2>
-          <p>We live among more digital texts than any earlier generation. Access to reading remains profoundly unequal. UNESCO estimates that <strong>739 million adults lacked basic literacy skills in 2024</strong>. Language, income and the availability of suitable material still shape who gets to participate. <a class="reference-link" href="https://www.unesco.org/sites/default/files/medias/fichiers/2025/09/ild-2025-factsheet.pdf" target="_blank" rel="noopener noreferrer" aria-label="Source 1: UNESCO literacy factsheet">[1]</a></p>
-          <p>For someone reading in another language, opening a book can introduce another set of obstacles. An unfamiliar expression breaks the thread. Finding a definition means leaving the page. Audio lives in a different app. A subscription adds one more expense.</p>
-          <p>Langy’s purpose is to lower those barriers: to promote multilingualism and literacy globally, with particular concern for readers whose opportunities are limited by income. Software alone cannot resolve unequal education or access to technology. It can make the tools for reading more accessible, adaptable and shareable.</p>
-        </section>
-        <section id="about-story" class="editorial-chapter personal-story"><p class="chapter-number">02 / Why this exists</p><h2>When the message became the point.</h2><p class="story-caption">A note from the project’s creator</p>
-          <p>I wanted to learn foreign languages from the time I was a kid. In high school, I kept returning to apps like Duolingo, hoping that this time I would finally get somewhere. The games gave me things to complete, but I was missing sustained, meaningful encounters with language in context. I was paying attention to how well I was doing, without making the progress I wanted.</p>
-          <p>The turning point came when I started reading and listening for the message. I chose things I could understand and actually wanted to know about. My attention moved to what was happening in the story. As I stopped constantly judging my performance, I finally began making the progress I had wanted for years.</p>
-          <p>I am now a Spanish teacher completing my MA in Spanish. I have come a long way through this approach. It has made learning enjoyable and sustainable for me, and I believe many others can find that same pleasure. Reading a few pages or listening during an ordinary day can fit around work and family. Progress can be substantial; the pace will differ for each person. Langy exists to make it easier to begin, and easier to keep wanting to return.</p>
-        </section>
-        <section id="about-research" class="editorial-chapter"><p class="chapter-number">03 / Foundations and references</p><h2>Make understanding easier.<br>Let interest lead.</h2>
-          <p>These ideas inform Langy’s design. They come from distinct research traditions, and they do not amount to a clinical or educational evaluation of this app.</p>
-          <p><a href="#about-freire">Read Paulo Freire on reading the world ↓</a></p>
-          <div class="research-note"><h3>Stephen Krashen · Compelling input</h3><p>Krashen proposes that understandable input becomes especially valuable when the message is compelling enough to absorb our attention. Langy puts the book first and offers help where comprehension breaks down. The aim is sustained contact with meaningful language, without turning every unfamiliar word into an assignment. <a class="reference-link" href="https://sdkrashen.com/content/articles/the_compelling_input_hypothesis.pdf" target="_blank" rel="noopener noreferrer">[2]</a></p></div>
-          <div class="research-note"><h3>Beniko Mason &amp; Ken Smith · Reading by choice</h3><p>Their account of Guided Self-Selected Reading emphasizes choosing understandable, enjoyable material and receiving guidance toward independent reading. In Langy, you can follow an interest, choose an easier book, or set a book aside without a penalty. Large amounts of reading become a possibility when returning to a book feels inviting. <a class="reference-link" href="https://www.beniko-mason.net/content/articles/2021-steady-path-to-independent-reading.pdf" target="_blank" rel="noopener noreferrer">[3]</a></p></div>
-          <div class="research-note"><h3>Bill VanPatten · Attention to meaning</h3><p>VanPatten’s experiment on attending to form and content found limits on learners’ ability to process both simultaneously, particularly at earlier stages. This informs our decision to keep assistance brief and close to the passage. It does not mean that explicit instruction has no value; it means protecting the reader’s opportunity to understand the message. <a class="reference-link" href="https://www.cambridge.org/core/journals/studies-in-second-language-acquisition/article/attending-to-form-and-content-in-the-input/EC741DE39397CD612270D60735849F0A" target="_blank" rel="noopener noreferrer">[4]</a></p></div>
-          <div class="research-note"><h3>Mihaly Csikszentmihalyi &amp; Jeanne Nakamura · Flow</h3><p>Their account of flow describes deep involvement in the activity itself. Langy aims to reduce interruptions: help appears near the text, narration follows the page, and controls can disappear while you read. These are design choices intended to support absorption; the app cannot guarantee a flow state. <a class="reference-link" href="https://doi.org/10.1093/oso/9780195135336.003.0007" target="_blank" rel="noopener noreferrer">[5]</a></p></div>
-          <div class="research-note"><h3>Alfie Kohn · The pleasure of the activity</h3><p>Kohn argues that controlling rewards and constant evaluation can shift readers’ attention away from reading itself. Langy’s home view keeps reading statistics out of the way unless you ask for them. A book may be unfinished. A reading day need not become a score. <a class="reference-link" href="https://www.alfiekohn.org/article/create-nonreaders/" target="_blank" rel="noopener noreferrer">[6]</a></p></div>
-          <div class="research-note"><h3>Richard Ryan &amp; Edward Deci · Autonomy and motivation</h3><p>Self-determination theory connects motivation to autonomy, competence and relatedness. For Langy, that suggests giving readers meaningful choices and enough support to understand what interests them. Progress information should serve a reader’s decisions, with no obligation to keep watching it. <a class="reference-link" href="https://selfdeterminationtheory.org/SDT/documents/2000_RyanDeci_SDT.pdf" target="_blank" rel="noopener noreferrer">[7]</a></p></div>
-          <div class="research-note" id="about-freire" tabindex="-1">
-            <h3>Paulo Freire · Reading the word and the world</h3>
-            <p lang="pt-BR">“Refiro-me a que a leitura do mundo precede sempre a leitura da palavra e a leitura desta implica a continuidade da leitura daquele.”</p>
-            <p>Paulo Freire, <cite lang="pt-BR">A importância do ato de ler: em três artigos que se completam</cite>, 23rd ed. (1989), p. 13. <a class="reference-link" href="https://educacaointegral.org.br/wp-content/uploads/2014/10/importancia_ato_ler.pdf#page=13" target="_blank" rel="noopener noreferrer" aria-label="Read Paulo Freire’s book in Portuguese, page 13">[8]</a></p>
-            <p lang="en">“Reading the world always precedes reading the word, and reading the word implies continually reading the world.” <a href="https://mail.serendipstudio.org/exchange/files/freire.pdf#page=6" target="_blank" rel="noopener noreferrer">English translation by Loretta Slover</a></p>
-          </div>
-          <div class="evidence-note"><h3>What the evidence does—and does not—say</h3><p>Jeon and Day’s 2016 meta-analysis found benefits of extensive reading for reading proficiency across the studies they examined. Outcomes varied with the setting and program. <a class="reference-link" href="https://www.nflrc.hawaii.edu/rfl/item/354" target="_blank" rel="noopener noreferrer">[9]</a> Research on rewards also needs care: Deci, Koestner and Ryan found that some tangible rewards reduced intrinsic motivation, while positive feedback could enhance it. <a class="reference-link" href="https://selfdeterminationtheory.org/wp-content/uploads/2014/04/1999_DeciKoestnerRyan_Meta.pdf" target="_blank" rel="noopener noreferrer">[10]</a></p><p>These findings do not establish that every paid or gamified app fails, or that metrics inevitably harm learning. Langy chooses a different emphasis: sustained enjoyment, reader autonomy, and attention to what you are reading. It makes no promise of a particular proficiency level or rate of progress.</p></div>
-        </section>
-        <section id="about-reading" class="editorial-chapter"><p class="chapter-number">04 / The reading experience</p><h2>One place for the book.<br>Help when you need it.</h2>
-          <p>Read an EPUB or PDF. Tap a word for help, listen alongside the text, ask a question about the current page, or request a brief explanation. Pick the language of that assistance. Keep your books and recordings together, and take downloaded book packs offline.</p>
-          <p>Langy is intended to grow with a reader, from first accessible stories to demanding literature. Beginners may need short texts, graded readers or familiar stories with substantial support. More experienced readers may prefer authentic novels with occasional help. An authentic book is not automatically comprehensible, and an AI explanation is not a substitute for choosing material you can comfortably follow.</p>
-          <p>Choose the amount of support that lets you enjoy the message. Vocabulary estimates and exposure counts are optional planning aids. They are not tests of your ability, and a recorded exposure is not proof that a word has been acquired.</p>
-        </section>
-        <section id="about-open" class="editorial-chapter"><p class="chapter-number">05 / Shared possibilities</p><h2>More languages.<br>Fewer barriers.</h2>
-          <p>Langy’s software is open source under the MIT license. You can run it on your own server, inspect it, change it and share improvements. There is no compulsory Langy subscription. Hosting, electricity and any paid AI provider you choose can still have costs; the included local model does not require a paid AI service.</p>
-          <p>Literature deserves broad availability across languages. Public-domain texts and openly licensed books can be preserved, translated and adapted more freely, within their respective terms. UNESCO’s recommendation on Open Educational Resources supports access and reuse through open licensing. A book’s availability on the web does not itself give it an open license. Supporting authors, translators and libraries belongs alongside widening access. <a class="reference-link" href="https://www.unesco.org/en/legal-affairs/recommendation-open-educational-resources-oer" target="_blank" rel="noopener noreferrer">[11]</a></p>
-          <p>Langy can work alongside Anna’s Archive through optional search and import tools, connecting book discovery with a place to read. <strong>Langy is an independent project, with no official affiliation or endorsement.</strong> The integration is optional; your own files and other book sources work too.</p>
-          <p>Our commitment is to global multilingualism and literacy: more people able to encounter ideas and stories beyond the languages or circumstances they were born into. A reader’s curiosity should be enough reason to open a book.</p>
-        </section>
-        <section id="about-workflow" class="editorial-chapter"><p class="chapter-number">06 / Your library workflow</p><h2>Your library, connected.</h2>
-          <p>Langy is designed to fit into the library you already use. Integrations with Anna’s Archive and Audiobookshelf, together with OPDS and KOSync, connect book discovery with reading and listening across your devices. The aim is a smooth library workflow that leaves more attention for the book itself.</p>
-          <div class="research-note"><h3>Anna’s Archive · Find your next book</h3><p>Optional search and import tools connect discovery to your Langy library. Choose an edition, bring in its EPUB or PDF, and begin reading with the support you need. Your own files and other book sources work alongside this integration.</p></div>
-          <div class="research-note"><h3>Audiobookshelf · Keep reading and listening together</h3><p>Import an existing audiobook and align it with your text, or export a complete Langy recording with its book and cover to the appropriate library folder. When both apps use the same recording, listening-position sync helps you continue between them.</p></div>
-          <div class="research-note"><h3>OPDS · Bring your library to your reader</h3><p>Langy publishes an OPDS catalog for compatible reading apps and devices. Browse categories and download books from the same personal collection, with no need to maintain a separate library for each reader.</p></div>
-          <div class="research-note"><h3>KOSync · Return to your place</h3><p>Built-in KOReader Sync functionality exchanges reading positions with compatible readers, including supported CrossPoint devices. Your place can follow you between Langy and an e-reader, so a change of device need not interrupt a story.</p></div>
-          <div class="research-note"><h3>Android APK · Take your books offline</h3><p>A <a href="https://github.com/Attach7830/Langy-Reader/actions/workflows/android.yml" target="_blank" rel="noopener noreferrer">downloadable Android APK</a> lets you install Langy as an app. Connect it to your instance and save book packs, including audio if you want to listen, before going offline. Downloaded books, saved dictionary help and synchronized audio remain available without a live connection. New AI answers and other server tasks require a connection.</p></div>
-          <p>These connections make Langy an adaptable part of your own reading environment. Use the tools and devices that suit your day, with fewer steps between finding a book and enjoying it. The <a href="#howto">setup guide</a> explains how to connect them.</p>
-        </section>
-        <footer class="editorial-invitation"><p class="eyebrow">Make room for a story</p><h2>Start with something<br>you want to understand.</h2><div class="document-actions"><a class="button primary" href="#library">Open your library</a><a class="button secondary" href="#howto">Set up your own instance</a></div><p>Research links above lead to original papers, author publications and institutional sources. They explain the foundations of the project; their authors do not endorse Langy.</p></footer>
+    <div id="about-pages" class="editorial-body" tabindex="-1">
+      <div id="about-intro">
+        <header class="editorial-hero">
+          <p class="eyebrow">The purpose of Langy</p>
+          <h1 id="about-title" tabindex="-1">A world of stories.<br><em>More ways in.</em></h1>
+          <p class="editorial-deck">Language belongs to everyone. Langy brings reading and listening into one open workspace, so more people can spend more time absorbed in a story they understand.</p>
+          <div class="editorial-tags"><span>Open source</span><span>Self hosted</span><span>Built around the reader</span></div>
+        </header>
+        <aside class="editorial-index" aria-label="On this page"><p class="eyebrow">Our story</p>
+          <button type="button" id="about-access-link" data-about-section="about-access">01 · The distance to a book</button>
+          <button type="button" id="about-story-link" data-about-section="about-story">02 · A personal turning point</button>
+          <button type="button" id="about-research-link" data-about-section="about-research">03 · Ideas and references</button>
+          <button type="button" id="about-reading-link" data-about-section="about-reading">04 · A place to keep reading</button>
+          <button type="button" id="about-open-link" data-about-section="about-open">05 · Open by design</button>
+          <button type="button" id="about-workflow-link" data-about-section="about-workflow">06 · A connected library</button>
+        </aside>
       </div>
+      <section id="about-access" hidden class="editorial-chapter"><p class="chapter-number">01 · The distance to a book</p><h2>The distance to a book is not the same for everyone.</h2>
+        <p>We live among more digital texts than any earlier generation. Access to reading remains profoundly unequal. UNESCO estimates that <strong>739 million adults lacked basic literacy skills in 2024</strong>. Language, income and the availability of suitable material still shape who gets to participate. <a class="reference-link" href="https://www.unesco.org/sites/default/files/medias/fichiers/2025/09/ild-2025-factsheet.pdf" target="_blank" rel="noopener noreferrer" aria-label="Source 1: UNESCO literacy factsheet">[1]</a></p>
+        <p>For someone reading in another language, opening a book can introduce another set of obstacles. An unfamiliar expression breaks the thread. Finding a definition means leaving the page. Audio lives in a different app. A subscription adds one more expense.</p>
+        <p>Langy’s purpose is to lower those barriers: to promote multilingualism and literacy globally, with particular concern for readers whose opportunities are limited by income. Software alone cannot resolve unequal education or access to technology. It can make the tools for reading more accessible, adaptable and shareable.</p>
+      </section>
+      <section id="about-story" hidden class="editorial-chapter personal-story"><p class="chapter-number">02 · A personal turning point</p><h2>When the message became the point.</h2><p class="story-caption">A note from the project’s creator</p>
+        <p>I wanted to learn foreign languages from the time I was a kid. In high school, I kept returning to apps like Duolingo, hoping that this time I would finally get somewhere. The games gave me things to complete, but I was missing sustained, meaningful encounters with language in context. I was paying attention to how well I was doing, without making the progress I wanted.</p>
+        <p>The turning point came when I started reading and listening for the message. I chose things I could understand and actually wanted to know about. My attention moved to what was happening in the story. As I stopped constantly judging my performance, I finally began making the progress I had wanted for years.</p>
+        <p>I am now a Spanish teacher completing my MA in Spanish. I have come a long way through this approach. It has made learning enjoyable and sustainable for me, and I believe many others can find that same pleasure. Reading a few pages or listening during an ordinary day can fit around work and family. Progress can be substantial; the pace will differ for each person. Langy exists to make it easier to begin, and easier to keep wanting to return.</p>
+      </section>
+      <section id="about-research" hidden class="editorial-chapter"><p class="chapter-number">03 · Ideas and references</p><h2>Make understanding easier.<br>Let interest lead.</h2>
+        <p>These ideas inform Langy’s design. They come from distinct research traditions, and they do not amount to a clinical or educational evaluation of this app.</p>
+        <div class="research-note"><h3>Stephen Krashen · Compelling input</h3><p>Krashen proposes that understandable input becomes especially valuable when the message is compelling enough to absorb our attention. Langy puts the book first and offers help where comprehension breaks down. The aim is sustained contact with meaningful language, without turning every unfamiliar word into an assignment. <a class="reference-link" href="https://sdkrashen.com/content/articles/the_compelling_input_hypothesis.pdf" target="_blank" rel="noopener noreferrer">[2]</a></p></div>
+        <div class="research-note"><h3>Beniko Mason &amp; Ken Smith · Reading by choice</h3><p>Their account of Guided Self-Selected Reading emphasizes choosing understandable, enjoyable material and receiving guidance toward independent reading. In Langy, you can follow an interest, choose an easier book, or set a book aside without a penalty. Large amounts of reading become a possibility when returning to a book feels inviting. <a class="reference-link" href="https://www.beniko-mason.net/content/articles/2021-steady-path-to-independent-reading.pdf" target="_blank" rel="noopener noreferrer">[3]</a></p></div>
+        <div class="research-note"><h3>Bill VanPatten · Attention to meaning</h3><p>VanPatten’s experiment on attending to form and content found limits on learners’ ability to process both simultaneously, particularly at earlier stages. This informs our decision to keep assistance brief and close to the passage. It does not mean that explicit instruction has no value; it means protecting the reader’s opportunity to understand the message. <a class="reference-link" href="https://www.cambridge.org/core/journals/studies-in-second-language-acquisition/article/attending-to-form-and-content-in-the-input/EC741DE39397CD612270D60735849F0A" target="_blank" rel="noopener noreferrer">[4]</a></p></div>
+        <div class="research-note"><h3>Mihaly Csikszentmihalyi &amp; Jeanne Nakamura · Flow</h3><p>Their account of flow describes deep involvement in the activity itself. Langy aims to reduce interruptions: help appears near the text, narration follows the page, and controls can disappear while you read. These are design choices intended to support absorption; the app cannot guarantee a flow state. <a class="reference-link" href="https://doi.org/10.1093/oso/9780195135336.003.0007" target="_blank" rel="noopener noreferrer">[5]</a></p></div>
+        <div class="research-note"><h3>Alfie Kohn · The pleasure of the activity</h3><p>Kohn argues that controlling rewards and constant evaluation can shift readers’ attention away from reading itself. Langy’s home view keeps reading statistics out of the way unless you ask for them. A book may be unfinished. A reading day need not become a score. <a class="reference-link" href="https://www.alfiekohn.org/article/create-nonreaders/" target="_blank" rel="noopener noreferrer">[6]</a></p></div>
+        <div class="research-note"><h3>Richard Ryan &amp; Edward Deci · Autonomy and motivation</h3><p>Self-determination theory connects motivation to autonomy, competence and relatedness. For Langy, that suggests giving readers meaningful choices and enough support to understand what interests them. Progress information should serve a reader’s decisions, with no obligation to keep watching it. <a class="reference-link" href="https://selfdeterminationtheory.org/SDT/documents/2000_RyanDeci_SDT.pdf" target="_blank" rel="noopener noreferrer">[7]</a></p></div>
+        <div class="research-note" id="about-freire" tabindex="-1">
+          <h3>Paulo Freire · Reading the word and the world</h3>
+          <p lang="pt-BR">“Refiro-me a que a leitura do mundo precede sempre a leitura da palavra e a leitura desta implica a continuidade da leitura daquele.”</p>
+          <p>Paulo Freire, <cite lang="pt-BR">A importância do ato de ler: em três artigos que se completam</cite>, 23rd ed. (1989), p. 13. <a class="reference-link" href="https://educacaointegral.org.br/wp-content/uploads/2014/10/importancia_ato_ler.pdf#page=13" target="_blank" rel="noopener noreferrer" aria-label="Read Paulo Freire’s book in Portuguese, page 13">[8]</a></p>
+          <p lang="en">“Reading the world always precedes reading the word, and reading the word implies continually reading the world.” <a href="https://mail.serendipstudio.org/exchange/files/freire.pdf#page=6" target="_blank" rel="noopener noreferrer">English translation by Loretta Slover</a></p>
+        </div>
+        <div class="evidence-note"><h3>What the evidence does—and does not—say</h3><p>Jeon and Day’s 2016 meta-analysis found benefits of extensive reading for reading proficiency across the studies they examined. Outcomes varied with the setting and program. <a class="reference-link" href="https://www.nflrc.hawaii.edu/rfl/item/354" target="_blank" rel="noopener noreferrer">[9]</a> Research on rewards also needs care: Deci, Koestner and Ryan found that some tangible rewards reduced intrinsic motivation, while positive feedback could enhance it. <a class="reference-link" href="https://selfdeterminationtheory.org/wp-content/uploads/2014/04/1999_DeciKoestnerRyan_Meta.pdf" target="_blank" rel="noopener noreferrer">[10]</a></p><p>These findings do not establish that every paid or gamified app fails, or that metrics inevitably harm learning. Langy chooses a different emphasis: sustained enjoyment, reader autonomy, and attention to what you are reading. It makes no promise of a particular proficiency level or rate of progress.</p></div>
+      </section>
+      <section id="about-reading" hidden class="editorial-chapter"><p class="chapter-number">04 · A place to keep reading</p><h2>One place for the book.<br>Help when you need it.</h2>
+        <p>Read an EPUB or PDF. Tap a word for help, listen alongside the text, ask a question about the current page, or request a brief explanation. Pick the language of that assistance. Keep your books and recordings together, and take downloaded book packs offline.</p>
+        <p>Langy is intended to grow with a reader, from first accessible stories to demanding literature. Beginners may need short texts, graded readers or familiar stories with substantial support. More experienced readers may prefer authentic novels with occasional help. An authentic book is not automatically comprehensible, and an AI explanation is not a substitute for choosing material you can comfortably follow.</p>
+        <p>Choose the amount of support that lets you enjoy the message. Vocabulary estimates and exposure counts are optional planning aids. They are not tests of your ability, and a recorded exposure is not proof that a word has been acquired.</p>
+      </section>
+      <section id="about-open" hidden class="editorial-chapter"><p class="chapter-number">05 · Open by design</p><h2>More languages.<br>Fewer barriers.</h2>
+        <p>Langy’s software is open source under the MIT license. You can run it on your own server, inspect it, change it and share improvements. There is no compulsory Langy subscription. Hosting, electricity and any paid AI provider you choose can still have costs; the included local model does not require a paid AI service.</p>
+        <p>Literature deserves broad availability across languages. Public-domain texts and openly licensed books can be preserved, translated and adapted more freely, within their respective terms. UNESCO’s recommendation on Open Educational Resources supports access and reuse through open licensing. A book’s availability on the web does not itself give it an open license. Supporting authors, translators and libraries belongs alongside widening access. <a class="reference-link" href="https://www.unesco.org/en/legal-affairs/recommendation-open-educational-resources-oer" target="_blank" rel="noopener noreferrer">[11]</a></p>
+        <p>Langy can work alongside Anna’s Archive through optional search and import tools, connecting book discovery with a place to read. <strong>Langy is an independent project, with no official affiliation or endorsement.</strong> The integration is optional; your own files and other book sources work too.</p>
+        <p>Our commitment is to global multilingualism and literacy: more people able to encounter ideas and stories beyond the languages or circumstances they were born into. A reader’s curiosity should be enough reason to open a book.</p>
+      </section>
+      <section id="about-workflow" hidden class="editorial-chapter"><p class="chapter-number">06 · A connected library</p><h2>Your library, connected.</h2>
+        <p>Langy is designed to fit into the library you already use. Integrations with Anna’s Archive and Audiobookshelf, together with OPDS and KOSync, connect book discovery with reading and listening across your devices. The aim is a smooth library workflow that leaves more attention for the book itself.</p>
+        <div class="research-note"><h3>Anna’s Archive · Find your next book</h3><p>Optional search and import tools connect discovery to your Langy library. Choose an edition, bring in its EPUB or PDF, and begin reading with the support you need. Your own files and other book sources work alongside this integration.</p></div>
+        <div class="research-note"><h3>Audiobookshelf · Keep reading and listening together</h3><p>Import an existing audiobook and align it with your text, or export a complete Langy recording with its book and cover to the appropriate library folder. When both apps use the same recording, listening-position sync helps you continue between them.</p></div>
+        <div class="research-note"><h3>OPDS · Bring your library to your reader</h3><p>Langy publishes an OPDS catalog for compatible reading apps and devices. Browse categories and download books from the same personal collection, with no need to maintain a separate library for each reader.</p></div>
+        <div class="research-note"><h3>KOSync · Return to your place</h3><p>Built-in KOReader Sync functionality exchanges reading positions with compatible readers, including supported CrossPoint devices. Your place can follow you between Langy and an e-reader, so a change of device need not interrupt a story.</p></div>
+        <div class="research-note"><h3>Android APK · Take your books offline</h3><p>A <a href="https://github.com/Attach7830/Langy-Reader/actions/workflows/android.yml" target="_blank" rel="noopener noreferrer">downloadable Android APK</a> lets you install Langy as an app. Connect it to your instance and save book packs, including audio if you want to listen, before going offline. Downloaded books, saved dictionary help and synchronized audio remain available without a live connection. New AI answers and other server tasks require a connection.</p></div>
+        <p>These connections make Langy an adaptable part of your own reading environment. Use the tools and devices that suit your day, with fewer steps between finding a book and enjoying it. The <a href="#howto">setup guide</a> explains how to connect them.</p>
+
+        <footer class="editorial-invitation"><p class="eyebrow">Make room for a story</p><h2>Start with something<br>you want to understand.</h2><div class="document-actions"><a class="button primary" href="#library">Open your library</a><a class="button secondary" href="#howto">Set up your own instance</a></div><p>Research links above lead to original papers, author publications and institutional sources. They explain the foundations of the project; their authors do not endorse Langy.</p></footer>
+      </section>
     </div>
+    <output id="about-position" aria-live="polite" aria-atomic="true"></output>
+    <nav class="about-pager" aria-label="On this page">
+      <button type="button" class="icon-button" id="about-prev" aria-label="Previous page" aria-keyshortcuts="ArrowLeft"><i data-lucide="chevron-left" aria-hidden="true"></i></button>
+      <div>
+        <button type="button" data-about-section="about-intro" aria-label="Overview"><i data-lucide="book-open" aria-hidden="true"></i></button>
+        <button type="button" data-about-section="about-access" aria-labelledby="about-access-link">01</button>
+        <button type="button" data-about-section="about-story" aria-labelledby="about-story-link">02</button>
+        <button type="button" data-about-section="about-research" aria-labelledby="about-research-link">03</button>
+        <button type="button" data-about-section="about-reading" aria-labelledby="about-reading-link">04</button>
+        <button type="button" data-about-section="about-open" aria-labelledby="about-open-link">05</button>
+        <button type="button" data-about-section="about-workflow" aria-labelledby="about-workflow-link">06</button>
+      </div>
+      <button type="button" class="icon-button" id="about-next" aria-label="Next page" aria-keyshortcuts="ArrowRight"><i data-lucide="chevron-right" aria-hidden="true"></i></button>
+    </nav>
   </main>
 
   <main id="howto-screen" class="about-page editorial-page guide-page" aria-labelledby="howto-title" hidden>
@@ -625,41 +646,73 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
   </aside>
   <dialog class="modal" id="account-reset-dialog"><header class="modal-header"><h2>Reset password for <span id="account-reset-name" data-user-content></span></h2><button class="icon-button" data-close type="button" aria-label="Close">×</button></header><form class="modal-body form-stack" id="account-reset-form"><label class="field">New password<input type="password" name="password" autocomplete="new-password" minlength="15" maxlength="256" required></label><p class="field-note">This ends the account’s existing sessions.</p><p class="form-error" id="account-reset-error" hidden></p><button class="button secondary" type="submit">Reset password</button></form></dialog>
   <main id="proficiency-screen" class="proficiency-page" hidden aria-labelledby="proficiency-title">
-    <header class="proficiency-heading"><div><p class="proficiency-eyebrow">A view of your reading life</p><h1 id="proficiency-title" tabindex="-1">Language grows with stories.</h1><p>Explore what you have encountered, with room for the learning that happens beyond Langy. This page is here when you want it.</p></div><a class="button quiet" href="#library">Back to library</a></header>
-    <button type="button" class="button secondary" data-year-archive hidden>Year in Review archive</button>
+    <header class="proficiency-heading">
+      <a class="icon-button" aria-label="Back to library" title="Back to library" href="#library"><i data-lucide="arrow-left" aria-hidden="true"></i></a>
+      <h1 id="proficiency-title" tabindex="-1">Reading profile</h1>
+      <button type="button" class="button quiet small" data-year-archive title="Year in Review archive" hidden><i data-lucide="history" aria-hidden="true"></i><span>Year in Review archive</span></button>
+    </header>
     <p id="proficiency-status" class="field-note" role="status" hidden></p><p id="proficiency-empty" class="field-note" hidden>Choose your target reading languages in <a href="#settings/reading">Settings</a>, or start reading a book. Your native language is excluded from this page.</p>
-    <div id="proficiency-content" hidden><div class="proficiency-controls"><label class="field">Target language<select id="proficiency-language"></select></label><p>Your L1 stays outside this profile.</p></div>
-    <section class="proficiency-chart-card"><div class="proficiency-chart-heading"><div><p class="proficiency-eyebrow" id="proficiency-language-title"></p><h2 id="proficiency-chart-label">Vocabulary encountered</h2></div><label class="field"><span class="sr-only">Chart measure</span><select id="proficiency-metric"><option value="seen">Encountered vocabulary</option><option value="known">Likely familiar vocabulary</option><option value="hours">Input hours</option><option value="fresh">New vocabulary per day</option><option value="time">Reading minutes per day</option></select></label></div><div class="profile-period" role="group" aria-label="Time period">
-      <button type="button" data-period="all" aria-pressed="true">All time</button>
-      <button type="button" data-period="year">Year</button><button type="button" data-period="month">Month</button>
-      <button type="button" data-period="week">Week</button><button type="button" data-period="day">Day</button>
-    </div>
-    <div id="period-browser" hidden>
-      <div class="button-row"><button type="button" class="button quiet" id="period-prev" aria-label="Previous period">←</button>
-        <input type="date" id="period-date" aria-label="Date in period" min="0001-01-01">
-        <button type="button" class="button quiet" id="period-next" aria-label="Next period">→</button>
-        <button type="button" class="button quiet" id="period-now">Today</button>
+    <div id="proficiency-content" hidden>
+      <div class="proficiency-controls">
+        <label class="field"><span class="sr-only">Target language</span><select id="proficiency-language"></select></label>
+        <div class="profile-tabs" role="group" aria-label="Reading profile">
+          <button type="button" aria-controls="profile-overview" aria-pressed="true"><i data-lucide="library-big" aria-hidden="true"></i>Overview</button>
+          <button type="button" aria-controls="profile-trends" aria-pressed="false"><i data-lucide="chart-no-axes-combined" aria-hidden="true"></i>Trends</button>
+          <button type="button" aria-controls="profile-assessment" aria-pressed="false"><i data-lucide="pencil" aria-hidden="true"></i>Self-assessment</button>
+        </div>
       </div>
-      <strong id="period-heading"></strong><div id="period-totals" aria-live="polite"></div>
-      <p class="field-note">Includes partially read books. Earlier reading time without dates stays in all-time totals.</p>
+      <div id="profile-overview">
+        <section class="profile-lifetime" aria-labelledby="lifetime-heading">
+          <h2 id="lifetime-heading">All-time totals</h2>
+          <section class="proficiency-metrics" aria-label="Exposure record"><article><strong id="proficiency-seen">0</strong><span id="proficiency-seen-unit">lemmas encountered</span></article><article><strong id="proficiency-known">0</strong><span id="proficiency-known-label">Likely familiar lemmas</span></article><article><strong id="proficiency-hours">0</strong><span>hours of input</span></article><article><strong id="proficiency-books">0</strong><span>books encountered</span></article></section>
+        </section>
+        <section class="profile-calendar" aria-labelledby="reading-calendar-title">
+          <header>
+            <h2 id="reading-calendar-title">Reading minutes per day</h2>
+            <select id="reading-year" aria-label="Reading year"></select>
+          </header>
+          <div id="reading-days" role="group" data-user-content></div>
+          <footer><output id="reading-day-label"></output><span id="reading-scale" aria-hidden="true"></span></footer>
+        </section>
+        <details class="proficiency-method">
+          <summary>Details</summary>
+          <div class="form-stack">
+            <p class="field-note">Your L1 stays outside this profile.</p>
+            <p class="field-note" id="proficiency-threshold"></p><p class="field-note" id="proficiency-exposure-note"></p>
+            <div id="proficiency-familiarity" class="proficiency-familiarity" hidden><p id="proficiency-familiarity-caption" class="field-note"></p><meter id="proficiency-familiarity-meter" min="0" max="100" aria-label="Logged encounters involving likely familiar vocabulary"></meter></div>
+          </div>
+        </details>
+      </div>
+      <div id="profile-trends" hidden>
+        <section class="proficiency-chart-card"><div class="proficiency-chart-heading"><div><p class="proficiency-eyebrow" id="proficiency-language-title"></p><h2 id="proficiency-chart-label">Vocabulary encountered</h2></div><label class="field"><span class="sr-only">Chart measure</span><select id="proficiency-metric"><option value="seen">Encountered vocabulary</option><option value="known">Likely familiar vocabulary</option><option value="hours">Input hours</option><option value="fresh">New vocabulary per day</option><option value="time">Reading minutes per day</option></select></label></div><div class="profile-period" role="group" aria-label="Time period">
+          <button type="button" data-period="all" aria-pressed="true">All time</button>
+          <button type="button" data-period="year">Year</button><button type="button" data-period="month">Month</button>
+          <button type="button" data-period="week">Week</button><button type="button" data-period="day">Day</button>
+        </div>
+        <div id="period-browser" hidden>
+          <div class="button-row"><button type="button" class="button quiet" id="period-prev" aria-label="Previous period">←</button>
+            <input type="date" id="period-date" aria-label="Date in period" min="0001-01-01">
+            <button type="button" class="button quiet" id="period-next" aria-label="Next period">→</button>
+            <button type="button" class="button quiet" id="period-now">Today</button>
+          </div>
+          <strong id="period-heading"></strong><div id="period-totals" aria-live="polite"></div>
+          <p class="field-note">Includes partially read books. Earlier reading time without dates stays in all-time totals.</p>
+        </div>
+        <div id="proficiency-chart"></div><p class="field-note" id="proficiency-chart-note"></p><details class="proficiency-data"><summary>View observations as a table</summary><table><thead><tr><th>Date</th><th>Value</th></tr></thead><tbody id="proficiency-history"></tbody></table></details></section>
+      </div>
+      <div id="profile-assessment" hidden>
+        <section class="proficiency-estimates"><article><p class="proficiency-eyebrow">Reading</p><h2 id="proficiency-reading-range">Not estimated yet</h2><p id="proficiency-reading-basis" class="field-note"></p></article><article><p class="proficiency-eyebrow">Listening</p><h2 id="proficiency-listening-range">Not estimated yet</h2><p id="proficiency-listening-basis" class="field-note"></p></article></section>
+        <form id="proficiency-form" class="proficiency-input-card form-stack">
+          <h2>Input hours</h2>
+          <label class="field">Estimated outside input hours<input id="proficiency-input-hours" type="number" min="0" max="100000" step="0.1" value="0" required></label>
+          <p id="proficiency-hours-detail" class="field-note"></p>
+          <h3>What feels comfortable without help?</h3>
+          <div class="form-grid"><label class="field">Reading comprehension<select id="proficiency-reading"></select></label><label class="field">Listening comprehension<select id="proficiency-listening"></select></label></div>
+          <button id="proficiency-save" class="button primary" type="submit">Save my input history</button>
+        </form>
+        <details class="proficiency-method"><summary>How this estimate works</summary><div class="form-stack"><p class="field-note">Add a cumulative estimate of input <strong>outside Langy</strong>: listening, watching, conversations you understood, and reading elsewhere. Exclude time already recorded here so it is counted once.</p><p class="field-note">Choose the most complex material you understand consistently across several unfamiliar examples. Consider the message and relevant details, rather than recognizing a few words. These optional checks are broad self-estimates.</p><p>Encountered vocabulary, repetition, active reading time and estimated outside hours describe your exposure. The tentative ranges use your comprehension checks and broad ACTFL skill descriptions. Input hours add context; they do not automatically award a level. More exposure does not guarantee comprehension or retention.</p><p>Mandarin uses distinct Han characters; other languages use lemmas. These are different units, and they are never combined. English word-family thresholds are not interchangeable with either measure. Your exposure threshold is a personal setting, not a validated mastery cutoff.</p><p>The graph uses saved first encounters and daily observations. Changing a threshold changes the familiar-vocabulary measure. Correcting estimated hours can move the hours line downward. Activity is a record of pages viewed or books marked read; it does not test attention. <span id="proficiency-authors"></span>.</p><p>Reading and listening can develop at different rates. This is not a formal ACTFL assessment, a CEFR certificate, or an estimate of speaking and writing ability.</p><p>Research and framework: <a href="https://www.actfl.org/proficiency-guidelines-overview" target="_blank" rel="noopener noreferrer">ACTFL Proficiency Guidelines overview</a>; <a href="https://www.lextutor.ca/cover/papers/nation_2006.pdf" target="_blank" rel="noopener noreferrer">Nation (2006), vocabulary coverage in English</a>.</p></div></details>
+      </div>
     </div>
-    <div id="proficiency-chart"></div><p class="field-note" id="proficiency-chart-note"></p><details class="proficiency-data"><summary>View observations as a table</summary><table><thead><tr><th>Date</th><th>Value</th></tr></thead><tbody id="proficiency-history"></tbody></table></details></section>
-    <section class="profile-calendar" aria-labelledby="reading-calendar-title">
-      <header>
-        <h2 id="reading-calendar-title">Reading minutes per day</h2>
-        <select id="reading-year" aria-label="Reading year"></select>
-      </header>
-      <div id="reading-days" role="group" data-user-content></div>
-      <footer><output id="reading-day-label"></output><span id="reading-scale" aria-hidden="true"></span></footer>
-    </section>
-    <section class="profile-lifetime" aria-labelledby="lifetime-heading">
-    <h2 id="lifetime-heading">All-time totals</h2>
-    <section class="proficiency-metrics" aria-label="Exposure record"><article><strong id="proficiency-seen">0</strong><span id="proficiency-seen-unit">lemmas encountered</span></article><article><strong id="proficiency-known">0</strong><span id="proficiency-known-label">Likely familiar lemmas</span></article><article><strong id="proficiency-hours">0</strong><span>hours of input</span></article><article><strong id="proficiency-books">0</strong><span>books encountered</span></article></section><p class="field-note" id="proficiency-threshold"></p><p class="field-note" id="proficiency-exposure-note"></p>
-    <div id="proficiency-familiarity" class="proficiency-familiarity" hidden><p id="proficiency-familiarity-caption" class="field-note"></p><meter id="proficiency-familiarity-meter" min="0" max="100" aria-label="Logged encounters involving likely familiar vocabulary"></meter></div>
-    </section>
-    <section class="proficiency-estimates"><article><p class="proficiency-eyebrow">Reading</p><h2 id="proficiency-reading-range">Not estimated yet</h2><p id="proficiency-reading-basis" class="field-note"></p></article><article><p class="proficiency-eyebrow">Listening</p><h2 id="proficiency-listening-range">Not estimated yet</h2><p id="proficiency-listening-basis" class="field-note"></p></article></section>
-    <form id="proficiency-form" class="proficiency-input-card form-stack"><h2>The rest of your input matters, too.</h2><p class="field-note">Add a cumulative estimate of input <strong>outside Langy</strong>: listening, watching, conversations you understood, and reading elsewhere. Exclude time already recorded here so it is counted once.</p><label class="field">Estimated outside input hours<input id="proficiency-input-hours" type="number" min="0" max="100000" step="0.1" value="0" required></label><p id="proficiency-hours-detail" class="field-note"></p><h3>What feels comfortable without help?</h3><p class="field-note">Choose the most complex material you understand consistently across several unfamiliar examples. Consider the message and relevant details, rather than recognizing a few words. These optional checks are broad self-estimates.</p><div class="form-grid"><label class="field">Reading comprehension<select id="proficiency-reading"></select></label><label class="field">Listening comprehension<select id="proficiency-listening"></select></label></div><button id="proficiency-save" class="button primary" type="submit">Save my input history</button></form>
-    <details class="proficiency-method"><summary>How this estimate works</summary><div class="form-stack"><p>Encountered vocabulary, repetition, active reading time and estimated outside hours describe your exposure. The tentative ranges use your comprehension checks and broad ACTFL skill descriptions. Input hours add context; they do not automatically award a level. More exposure does not guarantee comprehension or retention.</p><p>Mandarin uses distinct Han characters; other languages use lemmas. These are different units, and they are never combined. English word-family thresholds are not interchangeable with either measure. Your exposure threshold is a personal setting, not a validated mastery cutoff.</p><p>The graph uses saved first encounters and daily observations. Changing a threshold changes the familiar-vocabulary measure. Correcting estimated hours can move the hours line downward. Activity is a record of pages viewed or books marked read; it does not test attention. <span id="proficiency-authors"></span>.</p><p>Reading and listening can develop at different rates. This is not a formal ACTFL assessment, a CEFR certificate, or an estimate of speaking and writing ability.</p><p>Research and framework: <a href="https://www.actfl.org/proficiency-guidelines-overview" target="_blank" rel="noopener noreferrer">ACTFL Proficiency Guidelines overview</a>; <a href="https://www.lextutor.ca/cover/papers/nation_2006.pdf" target="_blank" rel="noopener noreferrer">Nation (2006), vocabulary coverage in English</a>.</p></div></details></div>
   </main>
   <dialog id="kavita-dialog" class="modal kavita-modal" aria-labelledby="kavita-title"><header class="modal-header"><h2 id="kavita-title">Browse Kavita</h2><button type="button" class="icon-button" data-close aria-label="Close Kavita">×</button></header><div class="modal-body form-stack"><div class="download-actions"><button id="kavita-back" class="button quiet small" type="button" disabled>Back</button><button id="kavita-home" class="button quiet small" type="button">Home</button></div><h3 id="kavita-catalogue-title">Your catalogue</h3><div class="kavita-search"><input id="kavita-query" aria-label="Search Kavita" placeholder="Title or author"><button id="kavita-search" class="button secondary small" type="button">Search</button></div><div class="form-grid"><label class="field">Import into folder<select id="kavita-folder"><option value="">Uncategorized</option></select></label><label class="field">Book language<select id="kavita-language"><option value="">Detect automatically</option></select></label></div><p id="kavita-result" class="field-note" role="status" hidden></p><p id="kavita-error" class="form-error" role="alert" hidden></p><div id="kavita-entries" class="form-stack"></div><div id="kavita-navigation" class="download-actions"></div></div></dialog>
   <dialog class="modal" id="downloads-dialog" aria-labelledby="downloads-title">
@@ -815,54 +868,79 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         </div>
       </section>
       <section class="modal-body" data-settings-panel="language" hidden>
-        <label class="field">Interface language <select name="uiLanguage" data-user-content>
-          <option value="en" lang="en">English</option>
-          <option value="zh" lang="zh">中文</option>
-          <option value="hi" lang="hi">हिन्दी</option>
-          <option value="es" lang="es">Español</option>
-          <option value="ar" lang="ar" dir="rtl">العربية</option>
-          <option value="fr" lang="fr">Français</option>
-          <option value="bn" lang="bn">বাংলা</option>
-          <option value="pt" lang="pt">Português</option>
-          <option value="id" lang="id">Bahasa Indonesia</option>
-          <option value="ur" lang="ur" dir="rtl">اردو</option>
-          <option value="ru" lang="ru">Русский</option>
-        </select></label>
-        <label class="field">Native language (L1) <input name="nativeLanguage" list="languages" placeholder="Optional · e.g. English" autocomplete="off"></label>
-        <p class="field-note">Your L1 is excluded from vocabulary counts, unfamiliar-word lists and vocabulary-based recommendations. Book text, word counts, reading time and translation languages stay available. Leave blank to include all book languages.</p>
-        <h3>My reading languages</h3>
-        <p class="field-note">Choose the languages you read. Import book and bulk downloads will suggest this list; automatic detection remains available.</p>
-        <label class="field">Add a reading language <input id="reading-language-choice" list="languages" maxlength="70" placeholder="For example, Portuguese or Mandarin Chinese" autocomplete="off"></label>
-        <button id="reading-language-add" type="button" class="button secondary small">Add language</button>
-        <div id="reading-language-list" class="book-language-list"></div>
-        <label class="field">Word help on hover or tap <select name="mode" id="help-options"></select></label>
-        <label class="checkbox-row"><input name="synonymContextHelp" type="checkbox"> Explain missing synonym entries with AI</label>
-        <label class="checkbox-row"><input name="showPinyin" type="checkbox"> Show pinyin above Chinese text</label>
-        <label class="checkbox-row"><input name="cacheAI" type="checkbox" checked> Save and reuse AI answers</label>
-        <p class="field-note">On by default for your account. Identical requests reuse saved answers across sessions and devices. A different model, language, question or passage gets a new answer. Turning this off clears saved answers and stops saving new ones. Book analysis results remain part of your library.</p>
-        <button class="button quiet small" type="button" id="clear-ai-cache">Clear saved AI answers</button>
-        <p class="field-note" id="ai-cache-status" role="status" hidden></p>
-        <p class="field-note">Default pinyin hotkey: Y, customizable under Hotkeys. Reading preferences are saved on this browser across sessions. Hover pronunciation remains available when inline pinyin is off.</p>
-        <label class="field">Translation and summary defaults<select id="language-defaults-mode"><option value="shared">Same defaults for all reading languages</option><option value="per-language">Choose defaults for each reading language</option></select></label>
         <div class="form-grid">
-          <label class="field">Shared translation language
-            <input name="translationLanguage" list="languages" maxlength="70" autocomplete="off" required>
-          </label>
-          <label class="field">Shared summary language
-            <input name="summaryLanguage" list="languages" maxlength="70" autocomplete="off" required>
-          </label>
+          <label class="field">Interface language <select name="uiLanguage" data-user-content>
+            <option value="en" lang="en">English</option>
+            <option value="zh" lang="zh">中文</option>
+            <option value="hi" lang="hi">हिन्दी</option>
+            <option value="es" lang="es">Español</option>
+            <option value="ar" lang="ar" dir="rtl">العربية</option>
+            <option value="fr" lang="fr">Français</option>
+            <option value="bn" lang="bn">বাংলা</option>
+            <option value="pt" lang="pt">Português</option>
+            <option value="id" lang="id">Bahasa Indonesia</option>
+            <option value="ur" lang="ur" dir="rtl">اردو</option>
+            <option value="ru" lang="ru">Русский</option>
+          </select></label>
+          <label class="field">Native language (L1) <input name="nativeLanguage" list="languages" placeholder="Optional · e.g. English" autocomplete="off"></label>
         </div>
-        <div id="language-defaults-panel" class="form-stack" hidden>
-          <label class="field">Reading language<select id="language-default-language"></select></label>
-          <div class="form-grid">
-            <label class="field">Translation language<input id="language-translation-default" list="languages" maxlength="70" placeholder="Use shared default" autocomplete="off"></label>
-            <label class="field">Summary language<input id="language-summary-default" list="languages" maxlength="70" placeholder="Use shared default" autocomplete="off"></label>
-          </div>
-          <p class="field-note">Leave a language blank to use the shared default. Word and phrase translations follow the passage’s language; summaries follow the book’s primary language. These preferences sync with your account.</p>
+        <label class="field">Word help on hover or tap <select name="mode" id="help-options"></select></label>
+        <div class="fold-list">
+          <details class="setting-fold" id="language-list-options">
+            <summary><i data-lucide="languages" aria-hidden="true"></i><span>My reading languages</span></summary>
+            <div class="fold-content form-stack">
+              <div id="reading-language-list" class="book-language-list"></div>
+              <div class="language-add-row">
+                <label class="field">Add a reading language <input id="reading-language-choice" list="languages" maxlength="70" placeholder="For example, Portuguese or Mandarin Chinese" autocomplete="off"></label>
+                <button id="reading-language-add" type="button" class="button secondary small">Add language</button>
+              </div>
+              <p class="field-note">Choose the languages you read. Import book and bulk downloads will suggest this list; automatic detection remains available.</p>
+              <p class="field-note">Your L1 is excluded from vocabulary counts, unfamiliar-word lists and vocabulary-based recommendations. Book text, word counts, reading time and translation languages stay available. Leave blank to include all book languages.</p>
+            </div>
+          </details>
+          <details class="setting-fold" id="language-outputs">
+            <summary><i data-lucide="file-text" aria-hidden="true"></i><span>Translation and summary defaults</span></summary>
+            <div class="fold-content form-stack">
+              <select aria-label="Translation and summary defaults" id="language-defaults-mode"><option value="shared">Same defaults for all reading languages</option><option value="per-language">Choose defaults for each reading language</option></select>
+              <div class="form-grid">
+                <label class="field">Shared translation language
+                  <input name="translationLanguage" list="languages" maxlength="70" autocomplete="off" required>
+                </label>
+                <label class="field">Shared summary language
+                  <input name="summaryLanguage" list="languages" maxlength="70" autocomplete="off" required>
+                </label>
+              </div>
+              <div id="language-defaults-panel" class="form-stack" hidden>
+                <label class="field">Reading language<select id="language-default-language"></select></label>
+                <div class="form-grid">
+                  <label class="field">Translation language<input id="language-translation-default" list="languages" maxlength="70" placeholder="Use shared default" autocomplete="off"></label>
+                  <label class="field">Summary language<input id="language-summary-default" list="languages" maxlength="70" placeholder="Use shared default" autocomplete="off"></label>
+                </div>
+                <p class="field-note">Leave a language blank to use the shared default. Word and phrase translations follow the passage’s language; summaries follow the book’s primary language. These preferences sync with your account.</p>
+              </div>
+            </div>
+          </details>
+          <details class="setting-fold" id="language-dictionary">
+            <summary><i data-lucide="book-open" aria-hidden="true"></i><span>Dictionaries and pinyin</span></summary>
+            <div class="fold-content form-stack">
+              <label class="checkbox-row"><input name="synonymContextHelp" type="checkbox"> Explain missing synonym entries with AI</label>
+              <label class="checkbox-row"><input name="showPinyin" type="checkbox"> Show pinyin above Chinese text</label>
+              <p class="field-note">Default pinyin hotkey: Y, customizable under Hotkeys. Reading preferences are saved on this browser across sessions. Hover pronunciation remains available when inline pinyin is off.</p>
+              <p class="field-note">Definitions and synonyms use the passage’s language, guided by EPUB language tags and automatic detection. The optional AI explanation uses the surrounding passage when the dictionaries have no entry.</p>
+              <p class="field-note">Dictionary data from <a href="https://es.wiktionary.org/" target="_blank" rel="noopener noreferrer">Wiktionary contributors</a> under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>.</p>
+              <p class="field-note">Mandarin word and character meanings: <a href="https://www.mdbg.net/chinese/dictionary?page=cc-cedict" target="_blank" rel="noopener noreferrer">CC-CEDICT</a> (CC BY-SA 4.0) and <a href="https://www.unicode.org/reports/tr38/" target="_blank" rel="noopener noreferrer">Unicode Unihan</a>. Pinyin: pinyin-pro (MIT).</p>
+            </div>
+          </details>
+          <details class="setting-fold" id="language-ai">
+            <summary><i data-lucide="sparkles" aria-hidden="true"></i><span>Saved AI answers</span></summary>
+            <div class="fold-content form-stack">
+              <label class="checkbox-row"><input name="cacheAI" type="checkbox" checked> Save and reuse AI answers</label>
+              <p class="field-note">On by default for your account. Identical requests reuse saved answers across sessions and devices. A different model, language, question or passage gets a new answer. Turning this off clears saved answers and stops saving new ones. Book analysis results remain part of your library.</p>
+              <button class="button quiet small" type="button" id="clear-ai-cache">Clear saved AI answers</button>
+              <p class="field-note" id="ai-cache-status" role="status" hidden></p>
+            </div>
+          </details>
         </div>
-        <p class="field-note">Definitions and synonyms use the passage’s language, guided by EPUB language tags and automatic detection. The optional AI explanation uses the surrounding passage when the dictionaries have no entry.</p>
-        <p class="field-note">Dictionary data from <a href="https://es.wiktionary.org/" target="_blank" rel="noopener noreferrer">Wiktionary contributors</a> under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>.</p>
-        <p class="field-note">Mandarin word and character meanings: <a href="https://www.mdbg.net/chinese/dictionary?page=cc-cedict" target="_blank" rel="noopener noreferrer">CC-CEDICT</a> (CC BY-SA 4.0) and <a href="https://www.unicode.org/reports/tr38/" target="_blank" rel="noopener noreferrer">Unicode Unihan</a>. Pinyin: pinyin-pro (MIT).</p>
       </section>
       <section class="modal-body" data-settings-panel="shortcuts" hidden>
         <div class="shortcut-intro">
@@ -895,41 +973,61 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <p class="field-note" id="model-result" aria-live="polite" hidden></p>
       </section>
       <section class="modal-body" data-settings-panel="narration" hidden>
-        <p class="field-note">Open the headphones button in the reader to use narration. Show or hide the audio toolbar with that button or A. Podcast mode and playback speed are controlled on the toolbar.</p>
         <label class="checkbox-row"><input name="audioHighlight" type="checkbox"> Highlight spoken words</label>
-        <p class="field-note">Pages always follow narration and scrubbing, including when word highlighting is off. Click a synchronized word or a chapter marker to seek while keeping the current play or pause state.</p>
-        <div class="settings-fields" id="translation-connection" hidden>
-          <h3>Book translation</h3>
-          <label class="checkbox-row"><input type="checkbox" id="translation-enabled"> Enable book translation</label>
-          <div class="form-grid">
-            <label class="field">Ollama URL <input type="url" id="translation-url" placeholder="http://ollama:11434"></label>
-            <label class="field">Model <input id="translation-model" maxlength="120" list="translation-models"></label>
-            <datalist id="translation-models"><option value="translategemma:4b"></option><option value="translategemma:12b"></option><option value="translategemma:27b"></option></datalist>
-          </div>
-          <label class="checkbox-row"><input type="checkbox" id="translation-members"> Allow other accounts to translate their own books</label>
-          <p class="field-note">Install the model in Ollama first. Preview and translation send book text to this server.</p>
-        </div>
         <p class="field-note" id="kokoro-managed" hidden>The demo owner manages the narration connection.</p>
-        <div id="kokoro-settings" class="settings-fields" hidden>
-          <h3>Kokoro connection</h3>
-          <label class="field">API base URL <input name="kokoro_baseUrl" type="url" placeholder="http://host.docker.internal:8880/v1"></label>
-          <div class="form-grid">
-            <label class="field">Voice <input name="kokoro_voice" list="narration-voices" maxlength="120"></label>
-            <label class="field">Model <input name="kokoro_model" maxlength="120"></label>
-            <label class="field">Generation speed <input name="kokoro_speed" type="number" min="0.5" max="2" step="0.1"></label>
+        <div class="fold-list">
+          <div id="kokoro-settings" hidden>
+            <div class="form-grid voice-selection">
+              <label class="field">Voice <input name="kokoro_voice" list="narration-voices" maxlength="120"></label>
+              <label class="field">Generation speed <input name="kokoro_speed" type="number" min="0.5" max="2" step="0.1"></label>
+            </div>
+            <datalist id="narration-voices"></datalist>
+            <details class="setting-fold" id="language-voices">
+              <summary><i data-lucide="languages" aria-hidden="true"></i><span>Voices by language</span></summary>
+              <div class="fold-content form-stack">
+                <label class="checkbox-row"><input name="kokoro_autoLanguages" type="checkbox"> Match Kokoro voices to passage languages</label>
+                <p class="field-note">Uses language-specific Kokoro voices for mixed books. Your TTS server must provide those voices. Set overrides below for your server; Portuguese voice presets use Brazilian Portuguese.</p>
+                <div class="form-grid">
+                  <label class="field">English voice <input name="kokoro_voice_en" list="narration-voices" maxlength="120" placeholder="Automatic"></label>
+                  <label class="field">Spanish voice <input name="kokoro_voice_es" list="narration-voices" maxlength="120" placeholder="ef_dora"></label>
+                  <label class="field">Mandarin voice <input name="kokoro_voice_zh" list="narration-voices" maxlength="120" placeholder="zf_xiaobei"></label>
+                  <label class="field">Portuguese voice <input name="kokoro_voice_pt" list="narration-voices" maxlength="120" placeholder="pf_dora"></label>
+                </div>
+              </div>
+            </details>
+            <details class="setting-fold" id="kokoro-connection">
+              <summary><i data-lucide="settings-2" aria-hidden="true"></i><span>Kokoro connection</span></summary>
+              <div class="fold-content form-stack">
+                <div class="form-grid">
+                  <label class="field">API base URL <input name="kokoro_baseUrl" type="url" placeholder="http://host.docker.internal:8880/v1"></label>
+                  <label class="field">Model <input name="kokoro_model" maxlength="120"></label>
+                </div>
+                <label class="field">API key <input name="kokoro_apiKey" type="password" autocomplete="new-password" maxlength="4096"></label>
+                <button class="button quiet small" id="kokoro-remove-key" type="button" hidden>Remove saved API key</button>
+                <button class="button secondary small" id="kokoro-voices" type="button">Save and find voices</button>
+              </div>
+            </details>
           </div>
-          <datalist id="narration-voices"></datalist>
-          <label class="checkbox-row"><input name="kokoro_autoLanguages" type="checkbox"> Match Kokoro voices to passage languages</label>
-          <p class="field-note">Uses language-specific Kokoro voices for mixed books. Your TTS server must provide those voices. Set overrides below for your server; Portuguese voice presets use Brazilian Portuguese.</p>
-          <div class="form-grid">
-            <label class="field">English voice <input name="kokoro_voice_en" list="narration-voices" maxlength="120" placeholder="Automatic"></label>
-            <label class="field">Spanish voice <input name="kokoro_voice_es" list="narration-voices" maxlength="120" placeholder="ef_dora"></label>
-            <label class="field">Mandarin voice <input name="kokoro_voice_zh" list="narration-voices" maxlength="120" placeholder="zf_xiaobei"></label>
-            <label class="field">Portuguese voice <input name="kokoro_voice_pt" list="narration-voices" maxlength="120" placeholder="pf_dora"></label>
-          </div>
-          <label class="field">API key <input name="kokoro_apiKey" type="password" autocomplete="new-password" maxlength="4096"></label>
-          <button class="button quiet small" id="kokoro-remove-key" type="button" hidden>Remove saved API key</button>
-          <button class="button secondary" id="kokoro-voices" type="button">Save and find voices</button>
+          <details class="setting-fold" id="translation-connection" hidden>
+            <summary><i data-lucide="book-open" aria-hidden="true"></i><span>Book translation</span></summary>
+            <div class="fold-content form-stack">
+              <label class="checkbox-row"><input type="checkbox" id="translation-enabled"> Enable book translation</label>
+              <div class="form-grid">
+                <label class="field">Ollama URL <input type="url" id="translation-url" placeholder="http://ollama:11434"></label>
+                <label class="field">Model <input id="translation-model" maxlength="120" list="translation-models"></label>
+                <datalist id="translation-models"><option value="translategemma:4b"></option><option value="translategemma:12b"></option><option value="translategemma:27b"></option></datalist>
+              </div>
+              <label class="checkbox-row"><input type="checkbox" id="translation-members"> Allow other accounts to translate their own books</label>
+              <p class="field-note">Install the model in Ollama first. Preview and translation send book text to this server.</p>
+            </div>
+          </details>
+          <details class="setting-fold" id="narration-help">
+            <summary><i data-lucide="headphones" aria-hidden="true"></i><span>Playback controls</span></summary>
+            <div class="fold-content form-stack">
+              <p class="field-note">Open the headphones button in the reader to use narration. Show or hide the audio toolbar with that button or A. Podcast mode and playback speed are controlled on the toolbar.</p>
+              <p class="field-note">Pages always follow narration and scrubbing, including when word highlighting is off. Click a synchronized word or a chapter marker to seek while keeping the current play or pause state.</p>
+            </div>
+          </details>
         </div>
         <p id="kokoro-result" class="field-note" role="status" hidden></p>
       </section>

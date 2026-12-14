@@ -30,3 +30,25 @@ test('disabled or unavailable cover storage falls back to normal image loading',
   assert.equal(await cache.source({ id: 'book', addedAt: 10 }), '/api/books/book/cover?revision=10&thumb=1');
   assert.equal(await cache.source({ id:'book', addedAt:10 },true), '/api/books/book/cover?revision=10&display=1&thumb=1');
 });
+
+test('a corrupt thumbnail can be replaced with its saved PNG or local artwork under the same revision', async () => {
+  const calls = [], files = new Map();
+  const cache = createCoverCache({ owner: () => 'user', enabled: () => true,
+    storage: () => ({ open: async () => ({
+      match: async key => files.get(key)?.clone(), delete: async key => files.delete(key),
+      put: async (key, value) => files.set(key, value), keys: async () => [],
+    }) }),
+    request: async url => {
+      calls.push(url);
+      return new Response(url.includes('thumb') ? 'broken' : 'saved', { headers:{ 'Content-Type':'image/png' } });
+    },
+  });
+  const book = { id:'a', updatedAt:11 };
+  assert.equal(await (await cache.source(book,true)).text(),'broken');
+  assert.equal(await (await cache.source(book,true,{original:true})).text(),'saved');
+  assert.equal(await (await cache.source(book,true)).text(),'saved');
+  assert.deepEqual(calls, ['/api/books/a/cover?revision=11&display=1&thumb=1','/api/books/a/cover?revision=11&display=1']);
+  await cache.source(book,true,{ render: () => new Blob(['local'], {type:'image/png'}) });
+  assert.equal(await (await cache.source(book,true)).text(),'local');
+  assert.equal(files.size,1);
+});

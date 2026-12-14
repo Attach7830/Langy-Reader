@@ -29,6 +29,12 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     finally { event.target.disabled = false; }
   });
   const form = $('#settings-form');
+  form.addEventListener('invalid', ({ target }) => {
+    const panel = target.closest('[data-settings-panel]');
+    if (panel?.hidden) section(panel.dataset.settingsPanel);
+    const fold = target.closest('.setting-fold');
+    if (fold) fold.open = true;
+  }, true);
   const fields = form.elements;
   const connection = $('#ai-connection-dialog'), home = form.parentElement;
   const saveButton = $('button[type="submit"]', form);
@@ -318,9 +324,15 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     const translationLanguage = parseLanguage(fields.translationLanguage.value);
     const nativeLanguage = fields.nativeLanguage.value.trim() ? parseLanguage(fields.nativeLanguage.value) : '';
     let preferredLanguages, outputDefaults;
-    try { preferredLanguages = readingLanguages.value(); outputDefaults = languageDefaults.value(); } catch (error) { section('language'); return message('#settings-error', error.message); }
+    try { preferredLanguages = readingLanguages.value(); outputDefaults = languageDefaults.value(); }
+    catch (error) {
+      section('language');
+      $(preferredLanguages ? '#language-outputs' : '#language-list-options').open = true;
+      return message('#settings-error', error.message);
+    }
     if (!summaryLanguage || !translationLanguage || fields.nativeLanguage.value.trim() && !nativeLanguage) {
       section('language');
+      if (!summaryLanguage || !translationLanguage) $('#language-outputs').open = true;
       return message('#settings-error', 'Choose a summary and translation language or enter valid language codes.');
     }
 

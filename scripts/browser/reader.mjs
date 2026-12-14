@@ -252,6 +252,41 @@ try {
       assert.deepEqual(await page.locator('#books .book-card').evaluateAll(cards => cards.map(card => card.dataset.book)), ids);
     } finally { for (const id of ids) await context.request.delete(base + '/api/books/' + id); await page.reload(); await page.locator(`[data-book="${book.id}"]`).waitFor(); }
   });
+  await check('unreadable shelf images recover as fixed PNGs and survive a grid change and reload', async () => {
+    const ids = [], calls = [];
+    const file = { name:'book.epub', mimeType:'application/epub+zip', buffer:await zip.generateAsync({type:'nodebuffer'}) };
+    const intercept = async route => {
+      const url = new URL(route.request().url()), id = url.pathname.split('/')[3];
+      if (!ids.includes(id)) return route.continue();
+      calls.push(url.href);
+      if (url.searchParams.has('thumb')) return route.fulfill({ contentType:'image/webp', body:'corrupt' });
+      return id === ids[0] ? route.continue() : route.fulfill({status:503,body:''});
+    };
+    try {
+      for (const title of ['The extraordinarily long voyage', 'El descubrimiento de las estrellas']) {
+        const response = await context.request.post(base + '/api/books', { multipart:{ title, language:'es', coverStyle:'forest', file } });
+        assert.equal(response.status(),201);
+        ids.push((await response.json()).id);
+      }
+      await page.route('**/api/books/*/cover?*', intercept);
+      const ready = () => page.waitForFunction(ids => ids.every(id => {
+        const cover = document.querySelector('[data-book="' + id + '"] .generated-cover');
+        const image = cover?.querySelector('img');
+        return image?.naturalWidth === 760 && image.naturalHeight === 1000 && !cover.querySelector('.cover-title');
+      }), ids);
+      await page.reload(); await ready();
+      assert.equal(calls.filter(url => url.includes('thumb=1')).length,2);
+      assert.equal(calls.length,4);
+      await page.locator('#books').evaluate(el=>{el.dataset.layout='8';});
+      await ready();
+      await page.reload(); await ready();
+      assert.equal(calls.length,4,'both repaired images should be reused');
+    } finally {
+      await page.unroute('**/api/books/*/cover?*', intercept);
+      for (const id of ids) await context.request.delete(base + '/api/books/' + id);
+      await page.reload(); await page.locator('[data-book="' + book.id + '"]').waitFor();
+    }
+  });
   await check('saved PNGs fit mobile covers and bulk cover edits follow selection order, skipping and saving once', async () => {
     const ids = [], titles = ['The Peach Colony — demo','La basura y el pensamiento'];
     const file = { name:'book.epub', mimeType:'application/epub+zip', buffer:await zip.generateAsync({type:'nodebuffer'}) };
@@ -465,8 +500,16 @@ try {
       assert.equal(await page.locator('#proficiency-language option[value=en]').count(),0);await page.locator('#proficiency-language').selectOption('es');
       assert.ok([365,366].includes(await page.locator('.reading-day').count()));
       assert.equal(await page.locator('.reading-day').evaluateAll(cells => new Set(cells.map(cell=>{const r=cell.getBoundingClientRect();return r.x+'-'+r.y;})).size===cells.length),true);
+      assert.equal(await page.locator('#proficiency-form').isVisible(),false);
+      await page.locator('.profile-tabs [aria-controls=profile-assessment]').click();
       await page.locator('#proficiency-input-hours').fill('125.5');await page.locator('#proficiency-reading').selectOption('3');await page.locator('#proficiency-listening').selectOption('2');await page.locator('#proficiency-save').click();await page.locator('#proficiency-status').filter({hasText:'saved to your account'}).waitFor();
-      assert.equal(await page.locator('#proficiency-reading-range').textContent(),'Intermediate–Advanced');await page.locator('#proficiency-metric').selectOption('hours');assert.equal(await page.locator('#proficiency-chart svg').count(),1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:output+'/reading-profile-mobile.png',fullPage:true});
+      assert.equal(await page.locator('#proficiency-reading-range').textContent(),'Intermediate–Advanced');
+      await page.locator('.profile-tabs [aria-controls=profile-trends]').click();
+      for (const period of ['year','month','week','day','all']) {
+        await page.locator('[data-period="' + period + '"]').click();
+        assert.equal(await page.locator('#period-browser').isVisible(),period !== 'all');
+      }
+      await page.locator('#proficiency-metric').selectOption('hours');assert.equal(await page.locator('#proficiency-chart svg').count(),1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:output+'/reading-profile-mobile.png',fullPage:true});
       await page.locator('#proficiency-language').selectOption('zh');await page.locator('#proficiency-metric').selectOption('seen');assert.match(await page.locator('#proficiency-chart-label').textContent(),/Han characters/);await page.reload();await page.locator('#proficiency-language').selectOption('es');assert.equal(await page.locator('#proficiency-input-hours').inputValue(),'125.5');
     }finally{const latest=await(await context.request.get(base+'/api/settings/reader')).json();await context.request.patch(base+'/api/settings/reader',{data:{revision:latest.revision,changes:{nativeLanguage:preferences.preferences.nativeLanguage||'',readingLanguages:preferences.preferences.readingLanguages||[]}}});await page.goto(base+'/#library');await page.reload();await page.locator(`[data-book="${book.id}"]`).waitFor();}
   });
@@ -518,7 +561,7 @@ try {
     const grid = page.locator('#books'), field = page.locator('#library-layout');
     const columns = await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
     await page.keyboard.press('[');
-    assert.equal(await field.inputValue(), String(columns % 6 + 1));
+    assert.equal(await field.inputValue(), String(columns === 8 ? 3 : columns + 1));
     await page.keyboard.press(']');
     assert.equal(await field.inputValue(), String(columns));
     await page.locator('#search').focus();
@@ -531,7 +574,8 @@ try {
   });
   await check('mobile library supports all column counts, list, covers only and a persistent queue dismissal delay', async () => {
     const options = page.locator('.library-view-options'); await options.locator('summary').click();
-    for (const layout of ['1', '2', '3', '4', '5', '6', 'list']) {
+    assert.deepEqual(await page.locator('#library-layout option').evaluateAll(options=>options.map(o=>o.value)), ['auto', '3', '4', '5', '6', '7', '8', 'list']);
+    for (const layout of ['3', '4', '5', '6', '7', '8', 'list']) {
       await page.locator('#library-layout').selectOption(layout);
       await page.waitForFunction((value) => document.querySelector('#books').dataset.layout === value, layout);
       const columns = await page.locator('#books').evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
@@ -1016,7 +1060,9 @@ try {
     await page.locator('#reader-more > summary').click(); await page.locator('#reader-more [data-settings="reading"]').click();
     await page.waitForURL('**/#settings/reading'); await page.locator('#settings').waitFor({ state: 'visible' });
     assert.equal(await page.locator('dialog#settings').count(), 0); assert.equal(await page.locator('#reader-screen').isVisible(), false);
-    await page.locator('[data-settings-tab="language"]').click(); await page.locator('[name="cacheAI"]').uncheck();
+    await page.locator('[data-settings-tab="language"]').click();
+    await page.locator('#language-ai > summary').click();
+    await page.locator('[name="cacheAI"]').uncheck();
     await page.locator('[data-settings-tab="reading"]').click(); await page.locator('[data-settings-tab="language"]').click();
     assert.equal(await page.locator('[name="cacheAI"]').isChecked(), false);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
@@ -1036,28 +1082,68 @@ try {
   });
   await check('About and How to are available to self-hosted readers and fit a phone screen', async () => {
     await page.goto(base + '/#about'); await page.locator('#about-title').waitFor({ state: 'visible' });
-    assert.equal(await page.getByText('A note from the project’s creator', { exact: true }).isVisible(), true);
-    assert.equal(await page.getByRole('heading', { name: 'Your library, connected.', exact: true }).isVisible(), true);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.screenshot({ path: output + '/about-mobile.png' });
+    assert.equal(await page.locator('a[href="#about-freire"]').count(), 0);
+    assert.ok(await page.locator('#about-title').evaluate(el => parseFloat(getComputedStyle(el).fontSize) <= 42));
+    await page.locator('.about-pager [data-about-section=about-story]').click();
+    assert.equal(await page.getByText('A note from the project’s creator', { exact: true }).isVisible(), true);
+    await page.locator('.about-pager [data-about-section=about-research]').click();
+    assert.equal(await page.locator('#about-story').isVisible(), false);
+    const scroll = () => page.locator('#about-pages').evaluate(el => el.scrollLeft);
+    await page.keyboard.press('ArrowRight');
+    assert.ok(await scroll() > 0);
+    await page.locator('#about-prev').click();
+    assert.equal(await scroll(), 0);
+    await page.locator('.about-pager [data-about-section=about-workflow]').click();
+    assert.equal(await page.getByRole('heading', { name: 'Your library, connected.', exact: true }).isVisible(), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight + 1), false);
+    await page.goto(base + '/#about-freire');
+    await page.locator('#about-freire').waitFor();
+    assert.ok(await page.locator('#about-freire').evaluate(el => {
+      const r = el.getBoundingClientRect(); return r.x >= 0 && r.x < innerWidth && r.y >= 0 && r.y < innerHeight;
+    }));
     await page.goto(base + '/#howto'); await page.locator('#howto-title').waitFor({ state: 'visible' });
+    assert.ok(await page.locator('#howto-title').evaluate(el => parseFloat(getComputedStyle(el).fontSize) <= 42));
+    assert.ok(await page.locator('#guide-install h2').evaluate(el => el.getBoundingClientRect().top < innerHeight));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await page.screenshot({ path: output + '/howto-mobile.png' });
+  });
+  await check('narration keeps frequently used controls visible and groups connection options', async () => {
+    await page.goto(base + '/#settings/narration');
+    await page.locator('[name=kokoro_voice]').waitFor();
+    assert.ok(await page.locator('[name=audioHighlight]').isVisible());
+    assert.ok(await page.locator('[name=kokoro_speed]').isVisible());
+    for (const [group, field] of [['language-voices', '[name=kokoro_voice_pt]'], ['kokoro-connection', '[name=kokoro_apiKey]'], ['translation-connection', '#translation-url']]) {
+      assert.equal(await page.locator(field).isVisible(), false);
+      await page.locator('#' + group + ' > summary').click();
+      assert.ok(await page.locator(field).isVisible());
+      assert.ok(await page.locator('#settings-form').evaluate(el => el.scrollWidth <= el.clientWidth));
+      await page.locator('#' + group + ' > summary').click();
+    }
   });
   await check('AI answer saving is on by default, can be disabled and persists across reloads', async () => {
     await page.goto(base + '/#library'); await page.locator('#mobile-navigation [data-settings]').click();
     await page.locator('[data-settings-tab="language"]').click();
     assert.equal(await page.locator('[name="cacheAI"]').isChecked(), true);
+    await page.locator('#language-ai > summary').click();
     await page.locator('[name="cacheAI"]').uncheck(); await page.locator('#settings-form button[type="submit"]').click();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('langy-settings-v1')).cacheAI === false);
     await delay(1000); await page.reload(); await page.locator('#mobile-navigation [data-settings]').click();
     await page.locator('[data-settings-tab="language"]').click(); assert.equal(await page.locator('[name="cacheAI"]').isChecked(), false);
+    await page.locator('#language-ai > summary').click();
     await page.locator('#clear-ai-cache').click(); await page.locator('#ai-cache-status').filter({ hasText: 'Saved AI answers cleared.' }).waitFor();
     await page.locator('#settings-back').click();
   });
   await check('shared or per-language output defaults persist to the account and control summaries and deeper explanations', async () => {
-    await page.goto(base + '/#settings/language');
     const mode = page.locator('#language-defaults-mode'), choice = page.locator('#language-default-language');
+    async function openDefaults() {
+      await page.goto(base + '/#settings/language');
+      const summary = page.locator('#language-outputs > summary');
+      await summary.waitFor();
+      if (!await mode.isVisible()) await summary.click();
+      await mode.waitFor();
+    }
+    await openDefaults();
     assert.equal(await mode.inputValue(), 'shared');
     assert.equal(await page.locator('#language-defaults-panel').isVisible(), false);
     await mode.selectOption('per-language');
@@ -1067,7 +1153,7 @@ try {
     await page.locator('#settings-form button[type=submit]').click();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('langy-settings-v1') || '{}').languageDefaultsMode === 'per-language');
     await page.waitForFunction(() => !Object.keys(JSON.parse(localStorage.getItem('langy-account-settings-v1') || '{}').pending || {}).length);
-    await page.reload(); await page.goto(base + '/#settings/language'); await page.locator('#settings').waitFor({ state: 'visible' });
+    await page.reload(); await openDefaults();
     assert.equal(await mode.inputValue(), 'per-language'); await choice.selectOption('zh'); assert.equal(await page.locator('#language-summary-default').inputValue(), 'es');
     const saved = (await (await context.request.get(base + '/api/settings/reader')).json()).preferences;
     assert.equal(saved.languageDefaults.pt.translationLanguage, 'es'); assert.equal(saved.languageDefaults.pt.summaryLanguage, 'pt'); assert.equal(saved.languageDefaults.zh.summaryLanguage, 'es');
@@ -1086,9 +1172,11 @@ try {
       await page.locator('#summary-detail-body').filter({ hasText: 'Una explicación del pasaje actual.' }).waitFor(); assert.equal(requests.at(-1).language, 'es');
       await page.locator('#close-summary').click();
     } finally { await page.unroute('**/api/ai/summary'); }
-    await page.goto(base + '/#settings/language'); await mode.selectOption('shared'); await page.locator('#settings-form button[type=submit]').click();
+    await openDefaults();
+    await mode.selectOption('shared'); await page.locator('#settings-form button[type=submit]').click();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('langy-settings-v1')).languageDefaultsMode === 'shared');
-    await page.goto(base + '/#settings/language'); await mode.selectOption('per-language'); await choice.selectOption('pt'); assert.equal(await page.locator('#language-summary-default').inputValue(), 'pt');
+    await page.locator('#settings').waitFor({state:'hidden'});
+    await openDefaults(); await mode.selectOption('per-language'); await choice.selectOption('pt'); assert.equal(await page.locator('#language-summary-default').inputValue(), 'pt');
     await page.locator('#settings-back').click(); await page.goto(base + '/#library');
   });
   await check('L1 Folder persists, disables comprehension help without AI requests and restores it without changing preferences', async () => {

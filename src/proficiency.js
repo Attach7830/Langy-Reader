@@ -27,6 +27,14 @@ export function proficiencyPage({ preferences }) {
   const preferenceKey = () => JSON.stringify([preferences().nativeLanguage,preferences().readingLanguages]);
   let clearChart, preferenceRevision, active = false, epoch = 0, result, controller, saving = false, timer;
   const language = $('#proficiency-language'), metric = $('#proficiency-metric'), form = $('#proficiency-form');
+  const tabs = [...document.querySelectorAll('.profile-tabs button')];
+  function selectTab(current) {
+    for (const tab of tabs) {
+      tab.setAttribute('aria-pressed', String(tab === current));
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = tab !== current;
+    }
+  }
+  for (const tab of tabs) tab.addEventListener('click', () => selectTab(tab));
   for (const id of ['reading','listening']) $('#proficiency-' + id).replaceChildren(...comprehensionLevels.map((level) => new Option(level.label, level.value)));
   const native = () => baseLanguage(preferences().nativeLanguage, '');
   const allowed = () => (result?.languages || []).filter((item) => baseLanguage(item.language, '') !== native());
@@ -84,7 +92,7 @@ export function proficiencyPage({ preferences }) {
     const kind = metric.value, hours = kind === 'hours';
     const points = (kind==='fresh' || kind==='time' ? totals.rows.map(row=>({date:row.date,value:kind==='time'?row.ms/60000:row.fresh})) : kind === 'seen' ? data.history.seen.map((point) => ({ date: point.date, value: point.seen })) : data.history.observations.filter((point) => hours || point.threshold === result.threshold).map((point) => ({ date: point.date, value: point[hours ? 'hours' : 'known'] }))).filter(point=>point.date>=bounds.start && point.date<bounds.end);
     const label = kind==='fresh' ? 'New vocabulary per day' : kind==='time' ? 'Reading minutes per day' : hours ? 'Input hours' : kind === 'known' ? `Likely familiar ${data.unit === 'characters' ? 'Han characters' : 'lemmas'}` : `Encountered ${data.unit === 'characters' ? 'Han characters' : 'lemmas'}`;
-    $('#proficiency-chart-label').textContent = label; clearChart?.(); if (points.length) clearChart=proficiencyChart($('#proficiency-chart'),compactHistory(points),{label,hours:hours || kind==='time'});
+    $('#proficiency-chart-label').textContent = label; clearChart?.(); if (points.length) clearChart=proficiencyChart($('#proficiency-chart'),compactHistory(points),{label:translateUI(label),locale:interfaceLanguage(),hours:hours || kind==='time'});
     else { clearChart=undefined; $('#proficiency-chart').replaceChildren(element('p','field-note','No observations for this measure in this period.')); }
     $('#proficiency-chart-note').textContent = kind==='fresh' || kind==='time' ? 'Daily totals for recorded activity dates.'
       : kind === 'seen' ? 'Vocabulary history uses recorded first encounters, including books you marked read. Lines connect actual records.'
@@ -116,6 +124,7 @@ export function proficiencyPage({ preferences }) {
   }
   return {
     async open() {
+      if (!active) selectTab(tabs[0]);
       clearInterval(timer);
       timer = setInterval(refresh, 5 * 60 * 1000);
       document.addEventListener('visibilitychange', refresh);

@@ -6,8 +6,8 @@ export function coverSizeShortcut(event, layout, grid) {
       || event.target?.closest?.('input, textarea, select, [contenteditable], [role="textbox"]')) return null;
   // Start from the number actually visible in Automatic. List has no grid.
   const columns = layout === 'auto' ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : Number(layout);
-  if (event.key === '[') return String(columns >= 1 && columns < 6 ? columns + 1 : 1);
-  return String(columns > 1 && columns <= 6 ? columns - 1 : 6);
+  if (event.key === '[') return String(columns >= 3 && columns < 8 ? columns + 1 : 3);
+  return String(columns > 3 && columns <= 8 ? columns - 1 : 8);
 }
 
 export function findShortcut(event) {

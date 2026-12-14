@@ -861,7 +861,7 @@ test('library format labels and every selected layout render independently of th
   };
   const ui = libraryScreen({ progress: {}, onRemove() {}, preferences: () => prefs, changePreferences(change) { prefs = { ...prefs, ...change }; } }); t.after(() => ui.dispose()); await ui.refresh();
   assert.deepEqual([...document.querySelectorAll('.book-format')].map((node) => node.textContent), ['EPUB', 'PDF']);
-  for (const layout of ['1', '2', '3', '4', '5', '6', 'list']) {
+  for (const layout of ['3', '4', '5', '6', '7', '8', 'list']) {
     const input = document.querySelector('#library-layout'); input.value = layout; input.dispatchEvent(new dom.window.Event('change'));
     assert.equal(document.querySelector('#books').dataset.layout, layout); assert.equal(prefs.libraryLayout, layout);
   }

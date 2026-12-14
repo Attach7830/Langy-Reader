@@ -24,11 +24,11 @@ test('Ctrl arrows skip sections while plain arrows, editing and shift selection 
   for (const values of [{ repeat: true }, { shiftKey: true }, { metaKey: true }, { target: { closest: () => true } }, { target: { ownerDocument: { getSelection: () => 'selected words' } } }]) assert.equal(readingShortcut(event(values), defaults), null);
 });
 
-test('brackets cycle one to six library columns and leave editing shortcuts alone', () => {
+test('brackets cycle three to eight library columns and leave editing shortcuts alone', () => {
   assert.equal(coverSizeShortcut({key:'['}, '3'), '4');
-  assert.equal(coverSizeShortcut({key:']'}, '3'), '2');
-  assert.equal(coverSizeShortcut({key:'['}, '6'), '1');
-  assert.equal(coverSizeShortcut({key:']'}, '1'), '6');
+  assert.equal(coverSizeShortcut({key:']'}, '3'), '8');
+  assert.equal(coverSizeShortcut({key:'['}, '8'), '3');
+  assert.equal(coverSizeShortcut({key:']'}, '7'), '6');
   for (const event of [{repeat:true},{ctrlKey:true},{altKey:true},{target:{closest:()=>true}},{isComposing:true}])
     assert.equal(coverSizeShortcut({key:'[',...event}, '3'), null);
 });

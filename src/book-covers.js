@@ -1,20 +1,61 @@
 import { bookCovers, validCoverStyle } from '../shared/book-covers.js';
-import { element, icon } from './ui.js';
+import { height, paintCover, width } from '../shared/cover-art.js';
+import { element } from './ui.js';
 import { coverCache } from './cover-cache.js';
+
+const faces = {
+  title: '"Instrument Serif", "Noto Sans SC", "Noto Sans TC", Georgia, serif',
+  author: '600 36px "DM Sans", "Noto Sans SC", "Noto Sans TC", sans-serif',
+};
+
+async function artwork(book, scale) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  if (!document.defaultView?.CanvasRenderingContext2D) return canvas;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  if (document.fonts) {
+    await Promise.allSettled([document.fonts.load('40px ' + faces.title, book.title), document.fonts.load(faces.author, book.author || '')]);
+  }
+  ctx.scale(scale, scale);
+  paintCover(ctx, book, faces);
+  return canvas;
+}
+
+async function display(image, source) {
+  if (!source) return false;
+  const object = typeof source !== 'string';
+  const url = object ? URL.createObjectURL(source) : source;
+  try {
+    image.src = url;
+    if (image.decode) await image.decode();
+    return true;
+  } catch { return false; }
+  finally { if (object) URL.revokeObjectURL(url); }
+}
 
 let visibleCovers;
 const coverRequests = new WeakMap();
 function loadCover(image, book, generated) {
   const load = async () => {
-    const source = await coverCache.source(book, generated);
-    if (!source || !image.isConnected) return;
-    if (typeof source === 'string') { image.src = source; return; }
-    // A shared fetch can serve several cards. Each image owns its own URL.
-    const url = URL.createObjectURL(source);
-    const release = () => URL.revokeObjectURL(url);
-    image.addEventListener('load', release, { once:true });
-    image.addEventListener('error', release, { once:true });
-    image.src = url;
+    for (const original of [false, true]) {
+      const source = await coverCache.source(book, generated, { original });
+      if (source === '' || !image.isConnected) return;
+      if (await display(image, source)) return;
+    }
+    if (!image.isConnected) return;
+    // Store a fixed PNG if this device can't retrieve either server image.
+    // Never cache a stand-in against an embedded or uploaded original.
+    if (generated) {
+      const source = await coverCache.source(book, true, { render: async () => {
+        const canvas = await artwork(book, 1);
+        return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      } });
+      if (source === '' || !image.isConnected || await display(image, source)) return;
+    }
+    image.parentElement?.classList.add('generated-cover');
+    image.replaceWith(await artwork(book, .5));
   };
   if (typeof IntersectionObserver === 'undefined') { load(); return; }
   visibleCovers ||= new IntersectionObserver((entries) => {
@@ -29,26 +70,18 @@ function loadCover(image, book, generated) {
 
 export function bookCover(book, { preview = false } = {}) {
   const style = validCoverStyle(book.coverStyle) ? book.coverStyle : 'auto';
-  const title = book.title || 'Your book';
-  const cover = element('div', `book-cover${book.id === 'sample' && style === 'auto' ? ' cover-sample' : ''}`);
-  cover.setAttribute('aria-hidden', 'true'); cover.dataset.cover = style;
-  cover.dataset.palette = book.id === 'sample' ? '0' : String(title.codePointAt(0) % 4);
-  function placeholder() {
-    cover.append(element('span', 'cover-format', (book.format || 'EPUB').toUpperCase()),
-      element('span', 'cover-title', title.length > 50 ? title.slice(0, 48) + '…' : title));
-    if (book.id === 'sample' && style === 'auto') cover.append(icon('coffee'));
-    else cover.append(element('span', 'cover-author', book.author || (preview ? 'Author' : '')), element('span', 'cover-decoration'));
-  }
-  // Unsaved style choices can change on every keystroke. Only a saved
-  // book should request a permanent title image.
   const generated = !book.thumbnailType || style !== 'auto';
-  if (!book.id || preview && generated) placeholder();
-  else {
+  const cover = element('div', 'book-cover');
+  cover.setAttribute('aria-hidden', 'true');
+  cover.dataset.cover = style;
+  if (generated) cover.classList.add('generated-cover');
+  if (!book.id || preview && generated) {
+    // Picker previews are transient. They never overwrite the saved artwork.
+    void artwork({ ...book, author: book.author || (preview ? 'Author' : '') }, .25).then(canvas => cover.prepend(canvas));
+  } else {
     const image = document.createElement('img'); image.alt = ''; image.decoding = 'async';
-    if (generated) cover.classList.add('generated-cover');
-    image.addEventListener('error', () => { image.remove(); placeholder(); }, { once:true });
     cover.append(image);
-    loadCover(image,book,generated);
+    loadCover(image, book, generated);
   }
   return cover;
 }

@@ -1,4 +1,4 @@
-import { defaults, shortcutDefaults } from '../shared/reader-preferences.js';
+import { defaults, migrateLibraryLayout, shortcutDefaults } from '../shared/reader-preferences.js';
 import { languageLabel } from './languages.js';
 export { defaults } from '../shared/reader-preferences.js';
 
@@ -54,7 +54,7 @@ function write(key, value) {
 
 export function getSettings() {
   const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-  const saved = object(read('langy-settings-v1', {}));
+  const saved = migrateLibraryLayout(object(read('langy-settings-v1', {})));
   return { ...defaults, ...saved, keys: shortcutDefaults(saved.keys), audioRecordings: { ...object(saved.audioRecordings) } };
 }
 

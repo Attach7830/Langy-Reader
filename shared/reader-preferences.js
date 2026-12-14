@@ -30,6 +30,10 @@ export function shortcutDefaults(saved) {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const maps = new Set(['keys', 'audioRecordings', 'languageDefaults']);
 export const accountPreferences = (value) => Object.fromEntries(accountFields.filter((key) => Object.hasOwn(value, key)).map((key) => [key, value[key]]));
+// Older devices may still have a one- or two-column shelf saved locally or on the account.
+export function migrateLibraryLayout(settings) {
+  return ['1', '2'].includes(settings?.libraryLayout) ? { ...settings, libraryLayout: '3' } : settings;
+}
 export function mergePreferences(base, changes) {
   const result = { ...base, ...changes };
   for (const key of maps) if (Object.hasOwn(changes, key)) result[key] = { ...base[key], ...changes[key] };
@@ -53,7 +57,7 @@ export function preferenceChanges(before, after) {
 export function validatePreferences(value) {
   if (!isObject(value) || Object.keys(value).some((key) => !accountFields.includes(key))) throw new Error('Unknown reader preference.');
   const enums = { mode: ['translation', 'definition', 'synonyms', 'off'], theme: ['paper', 'sepia', 'dark', 'dusk', 'midnight'],
-    background: ['grain', 'plain', 'linen', 'grid'], font: ['spectral', 'georgia', 'sans', 'mono', 'chinese'], width: ['narrow', 'balanced', 'wide'], uiLanguage: interfaceLanguages, libraryLayout: ['auto','1','2','3','4','5','6','list'], libraryFormat: ['', 'epub', 'pdf'], languageDefaultsMode: ['shared', 'per-language'] };
+    background: ['grain', 'plain', 'linen', 'grid'], font: ['spectral', 'georgia', 'sans', 'mono', 'chinese'], width: ['narrow', 'balanced', 'wide'], uiLanguage: interfaceLanguages, libraryLayout: ['auto','3','4','5','6','7','8','list'], libraryFormat: ['', 'epub', 'pdf'], languageDefaultsMode: ['shared', 'per-language'] };
   for (const [key, setting] of Object.entries(value)) {
     let valid = true;
     if (enums[key]) valid = enums[key].includes(setting) || key === 'font' && typeof setting === 'string' && /^custom-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(setting);

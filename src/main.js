@@ -1,6 +1,7 @@
 import { setEpubDownload } from './epub-download.js';
 import { yearReviews } from './year-reviews.js';
 import { cancelDialog, dismissPopups } from './dialog-backdrop.js';
+import { aboutPage } from './about.js';
 import { proficiencyPage } from './proficiency.js';
 import { startup } from './startup.js';
 import { readerModule, readerModuleReady } from './reader-module.js';
@@ -194,6 +195,7 @@ const library = libraryScreen({
   progress, readingLanguages: () => settings.readingLanguages, onSnapshot: (snapshot) => { processes?.setAccount(snapshot.readingTime?.accountId); readingTime.setAccount(snapshot.readingTime?.accountId); void setOfflineAccount(snapshot.readingTime?.accountId).catch(() => {}); updateActiveBook(snapshot); },
   onRemove(id) { delete progress[id]; saveProgress(progress); },
 });
+const about = aboutPage();
 const proficiency = proficiencyPage({ preferences: () => settings });
 const bookmarks = readingBookmarks({ book: () => activeBook, position: () => activePosition, go: (target) => returnHistory.follow(target), request: api });
 const settingsUI = settingsPage({ preferences: () => settings, apply: applySettings, navigate: openSettings, back: leaveSettings, safeMode });
@@ -801,7 +803,7 @@ async function route() {
   if (location.hash === '#proficiency') {
     if (activeBook) closeReader();
     await Promise.allSettled([readingTime.flush(),vocabulary.flush(),account.flush()]);
-    showScreen('proficiency'); document.title='Reading profile · Langy Reader';
+    showScreen('proficiency'); window.scrollTo(0, 0); document.title='Reading profile · Langy Reader';
     $('#proficiency-title').focus({preventScroll:true}); await proficiency.open(); return;
   }
   if (location.hash === '#discover' && safeMode) history.replaceState(null, '', '#library');
@@ -817,9 +819,9 @@ async function route() {
     const screen = location.hash === '#howto' ? 'howto' : 'about';
     showScreen(screen);
     document.title = `${screen === 'about' ? 'About' : 'How to'} · Langy Reader`;
-    const quote = location.hash === '#about-freire' && $('#about-freire');
-    (quote || $(`#${screen}-title`)).focus({ preventScroll: true });
-    if (quote) quote.scrollIntoView({ block: 'start' });
+    window.scrollTo(0, 0);
+    if (screen === 'about') about.open(location.hash === '#about-freire');
+    else $('#howto-title').focus({ preventScroll: true });
     return;
   }
   const match = /^#read\/([a-z0-9-]+)(?:\/(epub))?(?:\/(sentences))?$/i.exec(location.hash);
@@ -915,6 +917,7 @@ function contents() { words.clear(); contentsUI.open(); }
 for (const id of ['jump-page', 'page-label']) $(`#${id}`).addEventListener('click', () => { words.clear(); pageJump.open(); });
 
 function keydown(event) {
+  if (about.keydown(event)) return;
   if ((event.key === '[' || event.key === ']') && document.body.dataset.auth === 'ready'
       && !$('#library-screen').hidden && !document.querySelector('dialog[open]')) {
     const libraryLayout = coverSizeShortcut(event, settings.libraryLayout, $('#books'));

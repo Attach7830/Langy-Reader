@@ -154,3 +154,12 @@ test('existing account hotkeys take precedence over the new selection defaults',
   reader.change({ keys: { explainSelection: 'd', bookmarkSelection: 'j' } }); await reader.client.flush();
   assert.deepEqual(db.get().preferences.keys, { next: 'e', previous: 'k', explainSelection: 'd', bookmarkSelection: 'j' });
 });
+
+test('old one and two column shelves migrate to three without blocking other settings', async t => {
+  const { db } = await store(t);
+  for (const [revision, layout] of ['1', '2', '8'].entries()) {
+    const next = db.patch({ revision, changes: { libraryLayout: layout, coversOnly: true } });
+    assert.equal(next.preferences.libraryLayout, layout === '8' ? '8' : '3');
+    assert.equal(next.preferences.coversOnly, true);
+  }
+});
