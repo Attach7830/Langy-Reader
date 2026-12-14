@@ -141,6 +141,7 @@
   <main id="library-screen" class="library-layout">
     <aside id="library-rail" class="library-rail" aria-label="Library categories">
       <button id="library-rail-toggle" class="icon-button" type="button" aria-expanded="true" aria-controls="library-rail" aria-label="Hide sidebar"><i data-lucide="panel-left-close" aria-hidden="true"></i><i data-lucide="panel-left-open" aria-hidden="true"></i></button>
+      <span class="rail-label">Library</span>
       <nav class="library-nav">
         <button class="rail-item" type="button" id="all-books"><i data-lucide="library-big"></i><span>All books</span><span class="count" id="all-count"></span></button>
         <a class="rail-item" href="#proficiency"><i data-lucide="chart-no-axes-combined"></i><span>Reading profile</span></a>
@@ -381,6 +382,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <button class="button secondary" id="switch-format" type="button" hidden>Switch to EPUB</button>
         <button class="button quiet reader-primary-action" id="contents-button" type="button" title="Book sections" aria-label="Book sections" aria-controls="contents-dialog"><i data-lucide="list"></i><span>Sections</span></button>
         <button class="button quiet reader-primary-action" id="audio-toggle" type="button" title="Narration" aria-label="Narration" aria-pressed="false"><i data-lucide="headphones"></i><span>Audio</span></button>
+        <button type="button" class="icon-button reading-preferences" data-settings="reading" title="Reading settings" aria-label="Reading settings"><span class="type-icon" aria-hidden="true">Aa</span></button>
         <details id="reader-more" class="reader-more"><summary class="icon-button" aria-label="More reading tools" title="More reading tools">•••</summary><div class="reader-more-menu">
         <button class="icon-button" id="jump-page" type="button" title="Jump to page" aria-label="Jump to page" aria-controls="page-jump-dialog"><i data-lucide="book-open"></i></button>
         <button class="icon-button" id="sync-progress" type="button" title="Sync reading progress" aria-label="Sync reading progress" aria-controls="sync-position-dialog" hidden><i data-lucide="refresh-cw"></i></button>

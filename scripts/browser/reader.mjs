@@ -117,8 +117,15 @@ try {
     assert.equal(await page.locator('#library-filters').isVisible(), false);
     assert.equal(await page.locator('#library-pdf-tools').isVisible(), false);
     assert.equal(await page.locator('.library-view-options [aria-controls="pdf-picker"]').count(), 0);
-    assert.deepEqual(await page.locator('.book-card').first().locator('.book-card-controls button')
-      .evaluateAll(buttons => buttons.map(button => getComputedStyle(button).opacity)), ['0.5','0.5']);
+    const card = page.locator('.book-card').first();
+    const cover = await card.locator('.book-cover').boundingBox();
+    const controls = card.locator('.book-card-controls button');
+    assert.equal(await controls.count(), 2);
+    for (const control of await controls.all()) {
+      const bounds = await control.boundingBox();
+      assert.ok(bounds.y >= cover.y + cover.height && bounds.height >= 40, 'touch actions sit below the cover');
+      assert.equal(await control.evaluate(button => getComputedStyle(button).opacity), '1');
+    }
     assert.equal(await page.locator('.book-edit').first().isVisible(), false);
     await page.locator('.book-mobile-menu').first().click();
     await page.locator('#book-actions-dialog').waitFor({ state: 'visible' });
