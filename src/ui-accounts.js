@@ -9,14 +9,18 @@ function accessName(user) {
 }
 function accountState(label, user) {
   // Separate text nodes let the interface translate each status independently.
-  label.replaceChildren(accessName(user), ' · ', user.disabled ? 'Disabled' : 'Active');
-  if (user.safeMode) label.append(' · ', 'Safe mode');
+  const role = element('span', 'account-tier', accessName(user));
+  if (user.safeMode) role.append(' · ', 'Safe mode');
+  const status = element('span', 'account-status', user.disabled ? 'Disabled' : 'Active');
+  status.classList.toggle('disabled', Boolean(user.disabled));
+  label.replaceChildren(role, status);
 }
 
 export function accountPanel(session) {
   const user = session.user;
   if (!user) return;
   $('#account-name').textContent = user.username;
+  $('#account-avatar').textContent = user.username[0].toUpperCase();
   $('#account-role').textContent = accessName(user);
   if (user.safeMode) $('#account-role').append(' · ', 'Safe mode');
   if (user.accessLevel==='guest' || user.accessLevel==='priority') {
@@ -40,11 +44,22 @@ export function accountPanel(session) {
     loading = (async () => {
       try {
         const { users } = await api('/api/admin/users');
-        $('#account-users').replaceChildren(...users.map((item) => {
-          const row = element('article', 'account-user');
+        const list = $('#account-users');
+        const expanded = new Map([...list.children].filter(row => row.open)
+          .map(row => [row.dataset.user, row.querySelector('details').open]));
+        $('#user-total').textContent = users.length;
+        list.replaceChildren(...users.map((item) => {
+          const row = element('details', 'account-user');
+          row.dataset.user = item.id;
+          row.open = expanded.has(item.id);
+          const heading = element('summary', 'account-summary');
+          const avatar = element('span', 'account-avatar', item.username[0].toUpperCase());
+          avatar.setAttribute('aria-hidden', 'true');
+          avatar.setAttribute('data-user-content', '');
           const name = element('strong', '', item.username); name.setAttribute('data-user-content', '');
-          const state = element('span', 'field-note');
+          const state = element('span', 'account-state');
           accountState(state,item);
+          heading.append(avatar, name, state);
           const role = document.createElement('select'); role.setAttribute('aria-label', `Role for ${item.username}`);
           role.append(new Option('Reader', 'user', item.role === 'user', item.role === 'user'), new Option('Administrator', 'admin', item.role === 'admin', item.role === 'admin')); role.value = item.role; role.disabled = item.id === user.id;
           role.addEventListener('change', async () => {
@@ -112,8 +127,11 @@ export function accountPanel(session) {
             } catch (failure) { error(failure.message); }
             finally { save.disabled = false; }
           });
+          details.open = expanded.get(item.id) || false;
           details.append(summary, policy.root, save);
-          actions.append(role, reset, toggle, revoke); row.append(name, state, actions, details); return row;
+          actions.append(role, reset, toggle, revoke);
+          row.append(heading, actions, details);
+          return row;
         }));
       } catch (failure) { error(failure.message); }
       finally { loading = null; }
@@ -141,7 +159,7 @@ export function accountPanel(session) {
     const old = $('#account-old-password'), next = $('#account-new-own-password');
     if (!old.reportValidity() || !next.reportValidity()) return;
     event.target.disabled = true; message('#account-message');
-    try { await api('/api/account/password', { method: 'POST', body: { currentPassword: old.value, newPassword: next.value } }); old.value = next.value = ''; message('#account-message', 'Password changed. Other sessions have been signed out.'); }
+    try { await api('/api/account/password', { method: 'POST', body: { currentPassword: old.value, newPassword: next.value } }); old.value = next.value = ''; $('#password-options').open = false; message('#account-message', 'Password changed. Other sessions have been signed out.'); }
     catch (failure) { message('#account-message', failure.message); }
     finally { event.target.disabled = false; }
   });

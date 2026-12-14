@@ -5,7 +5,17 @@ import { coverCache } from './cover-cache.js';
 let visibleCovers;
 const coverRequests = new WeakMap();
 function loadCover(image, book, generated) {
-  const load = () => { void coverCache.source(book, generated).then((url) => { if (url) image.src = url; }); };
+  const load = async () => {
+    const source = await coverCache.source(book, generated);
+    if (!source || !image.isConnected) return;
+    if (typeof source === 'string') { image.src = source; return; }
+    // A shared fetch can serve several cards. Each image owns its own URL.
+    const url = URL.createObjectURL(source);
+    const release = () => URL.revokeObjectURL(url);
+    image.addEventListener('load', release, { once:true });
+    image.addEventListener('error', release, { once:true });
+    image.src = url;
+  };
   if (typeof IntersectionObserver === 'undefined') { load(); return; }
   visibleCovers ||= new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) {
@@ -34,7 +44,7 @@ export function bookCover(book, { preview = false } = {}) {
   const generated = !book.thumbnailType || style !== 'auto';
   if (!book.id || preview && generated) placeholder();
   else {
-    const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy';
+    const image = document.createElement('img'); image.alt = ''; image.decoding = 'async';
     if (generated) cover.classList.add('generated-cover');
     image.addEventListener('error', () => { image.remove(); placeholder(); }, { once:true });
     cover.append(image);

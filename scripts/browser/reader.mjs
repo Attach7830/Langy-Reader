@@ -139,11 +139,12 @@ try {
     await page.screenshot({ path: output + '/mobile-library.png', fullPage: true });
   });
   await check('cover cache defaults on, survives reload, clears on request and disables per account', async () => {
-    await page.waitForFunction((id) => document.querySelector(`[data-book="${id}"] .book-cover img`)?.src.startsWith('data:image/'), book.id);
+    await page.waitForFunction((id) => document.querySelector(`[data-book="${id}"] .book-cover img`)?.src.startsWith('blob:'), book.id);
     let requests = 0; const count = (request) => { if (new URL(request.url()).pathname.endsWith('/cover')) requests++; }; page.on('request', count);
-    await page.reload(); await page.waitForFunction((id) => document.querySelector(`[data-book="${id}"] .book-cover img`)?.src.startsWith('data:image/'), book.id);
+    await page.reload(); await page.waitForFunction((id) => document.querySelector(`[data-book="${id}"] .book-cover img`)?.src.startsWith('blob:'), book.id);
     assert.equal(requests, 0, 'cached images require no cover request after reload'); page.off('request', count);
     await page.locator('#mobile-navigation [data-settings]').click(); await page.locator('[data-settings-tab="reading"]').click();
+    await page.locator('#library-options > summary').click();
     assert.equal(await page.locator('[name=cacheCovers]').isChecked(), true);
     await page.locator('#clear-cover-cache').click(); await page.locator('#cover-cache-status').filter({ hasText: 'Cached cover images cleared.' }).waitFor();
     assert.equal(await page.evaluate(async () => (await caches.keys()).some((key) => key.startsWith('langy-covers-'))), false);
@@ -151,6 +152,7 @@ try {
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('langy-settings-v1')).cacheCovers === false);
     await page.waitForFunction(() => !Object.keys(JSON.parse(localStorage.getItem('langy-account-settings-v1') || '{}').pending || {}).length);
     await page.reload(); await page.locator('#mobile-navigation [data-settings]').click(); await page.locator('[data-settings-tab="reading"]').click();
+    await page.locator('#library-options > summary').click();
     assert.equal(await page.locator('[name=cacheCovers]').isChecked(), false);
     assert.equal((await (await context.request.get(base + '/api/settings/reader')).json()).preferences.cacheCovers, false);
     await page.locator('[name=cacheCovers]').check(); await page.locator('#settings-form button[type=submit]').click(); await page.locator('#books .book-card').first().waitFor();
@@ -162,6 +164,7 @@ try {
       await route.fulfill({ json: saved });
     });
     await page.locator('#mobile-navigation [data-settings]').click(); await page.locator('[data-settings-tab="devices"]').click();
+    await page.locator('#devices-ocr > summary').click();
     await page.locator('#ocr-service-controls').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#ocr-external-fields').isVisible(), false);
     await page.locator('#ocr-provider').selectOption('paddle'); await page.locator('#ocr-service-url').fill('http://ocr.test:8093'); await page.locator('#ocr-service-key').fill('browser-synthetic-ocr-key');
@@ -262,7 +265,7 @@ try {
         assert.equal(response.status(),201); ids.push((await response.json()).id);
       }
       await page.reload();
-      await page.waitForFunction(ids => ids.every(id => document.querySelector('[data-book="'+id+'"] .generated-cover img')?.naturalWidth === 760), ids);
+      await page.waitForFunction(ids => ids.every(id => document.querySelector('[data-book="'+id+'"] .generated-cover img')?.naturalWidth === 456), ids);
       await page.screenshot({path:output+'/default-covers.png'});
       await page.locator('.library-view-options summary').click();
       await page.locator('#select-books').click();
@@ -479,6 +482,7 @@ try {
   });
   await check('imported fonts render in EPUB pages, reload from the device cache and can be removed', async () => {
     await page.locator('#mobile-navigation [data-settings]').click(); await page.locator('[data-settings-tab=reading]').click();
+    await page.locator('#font-options-fold > summary').click();
     await page.locator('#font-file').setInputFiles({ name: 'reading.woff2', mimeType: 'font/woff2', buffer: await readFile('node_modules/@fontsource/spectral/files/spectral-latin-400-normal.woff2') });
     await page.locator('#font-import-name').fill('My reading font'); await page.locator('#import-font').click();
     await page.locator('#font-import-status').filter({ hasText: 'Font imported and selected.' }).waitFor(); const id = await page.locator('#font-options').inputValue(); assert.ok(id.startsWith('custom-'));
@@ -489,7 +493,9 @@ try {
     assert.equal(await page.evaluate(async (id) => Boolean(await (await caches.open('langy-fonts-' + localStorage.getItem('langy-offline-owner'))).match('/api/fonts/' + id.slice(7) + '/file')), id), true);
     await page.route('**/api/fonts**', (route) => route.abort()); await page.reload(); await page.locator('#viewer iframe').first().waitFor();
     await page.waitForFunction((family) => [...(document.querySelector('#viewer iframe')?.contentDocument?.fonts || [])].some((font) => font.family.replaceAll('"', '') === family && font.status === 'loaded'), family);
-    await page.unroute('**/api/fonts**'); await page.goto(base + '/#settings/reading'); await page.getByRole('button', { name: 'Remove font My reading font', exact: true }).click();
+    await page.unroute('**/api/fonts**'); await page.goto(base + '/#settings/reading');
+    await page.locator('#font-options-fold > summary').click();
+    await page.getByRole('button', { name: 'Remove font My reading font', exact: true }).click();
     await page.locator('#font-import-status').filter({ hasText: 'Font removed.' }).waitFor(); assert.equal(await page.locator('#font-options').inputValue(), 'spectral');
     await page.locator('#settings-form button[type=submit]').click(); await page.goto(base + '/#library');
   });

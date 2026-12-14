@@ -203,15 +203,13 @@
             </div>
           </div>
         </details>
-        <div class="library-filters" id="library-filters"><select id="book-format-filter" aria-label="Book format"><option value="">All formats</option><option value="epub">EPUB</option><option value="pdf">PDF</option></select><select id="reading-filter" aria-label="Estimated reading demand">
-          <option value="">Any level</option><option>Novice</option><option>Intermediate</option>
-          <option>Advanced</option><option>Superior</option><option>Distinguished</option>
-        </select>
+        <div class="library-filters" id="library-filters"><select id="book-format-filter" aria-label="Book format"><option value="">All formats</option><option value="epub">EPUB</option><option value="pdf">PDF</option></select>
         <select id="book-sort" aria-label="Sort books" title="Sort books">
           <option value="recent">Recent</option>
           <option value="author">Author A–Z</option>
           <option value="author-desc">Author Z–A</option>
           <option value="series">Series order</option>
+          <option value="distinct">Fewest distinct lemmas or characters</option>
           <option value="familiar" title="Fewest new words per 1,000 words. Mandarin counts characters.">Fewest new words</option>
         </select>
         <select id="book-series-filter" aria-label="Book series"><option value="">All series</option><option value="none">No series</option></select><select id="book-status-filter" aria-label="Reading status"><option value="shelf" selected>On shelf</option><option value="">All books</option><option value="unread">Unread</option><option value="read">Finished</option><option value="set-aside">Set aside</option></select></div>
@@ -339,7 +337,7 @@ READER_PORT=8088</code></pre><p>Start the stack:</p><pre><code>sudo docker compo
         <details class="guide-troubleshooting"><summary>If the connection fails</summary><ul><li><strong>Unauthorized:</strong> check the API key, billing and provider selection.</li><li><strong>Model not found:</strong> choose an exact model ID available to that account.</li><li><strong>Unavailable or timeout:</strong> check that the reader container can reach the URL, then try a smaller or faster model.</li><li><strong>Unsupported parameter or empty answer:</strong> choose a model that supports this provider’s Chat Completions interface. Provider compatibility varies.</li></ul></details>
       </section>
       <section id="guide-read" class="editorial-chapter"><p class="chapter-number">04 / Your first reading session</p><h2>Pick a book you want to return to.</h2><p>In Settings → Language help, choose your reading languages, native language and the languages for translations and summaries. Add an EPUB or PDF; title, author and language can be detected and edited afterward. Choose a collection, and mark a book Currently Reading to keep it near the front of your library.</p><p>On a touch screen, single-tap a word for help. Swipe left or right to turn a page; double-tap an outer edge if enabled. A blank-center tap toggles fullscreen. Double-tap a word to play audio from that word, or double-tap blank center space to play or pause. Swipe up to toggle the audio toolbar open or closed without pausing. Swipe down to hide open controls, or open sections and expandable bookmarks when controls are hidden. Select Audio to toggle playback controls. Pinch EPUB text on a touch screen or desktop trackpad to adjust that device’s font size. Phone/tablet and desktop sizes stay separate. After a hyperlink, use <strong>Back to text</strong>.</p><p>Select text and choose the bookmark or explain icon. Press <kbd>K</kbd> to bookmark the selection with an optional note or <kbd>E</kbd> for an explanation. Enter saves the bookmark. On a keyboard, arrows turn pages, <kbd>Ctrl</kbd> + Left/Right skips sections, <kbd>F</kbd> toggles fullscreen and <kbd>S</kbd> toggles the summary. With audio enabled, Space plays or pauses. Hotkeys can be changed in Settings. Ask a question in the summary panel when a passage needs more explanation.</p><h3>Your account and sharing</h3><p>The configured server login becomes the administrator after upgrading. In Settings → Users, administrators can add users and reset or disable accounts. Each user starts with a private library. Use <strong>Share with</strong> in Import book or Edit book details. Choose <strong>Selected users</strong> and check the accounts you want to share with, or choose <strong>Everyone on this server</strong>. To share several books at once, choose <strong>Select books</strong> in the library, tap the covers, then choose <strong>Actions → Share books with users</strong>. Check the recipients and choose <strong>Share</strong>. Existing readers keep access. The owner controls sharing and edits. Uncheck <strong>Show shared books</strong> in the library to hide received books. Your preferences, reading history, bookmarks and progress stay private. In the open book, choose <strong>Bookmarks → Export bookmarks (.txt)</strong> to download your saved passages and notes in one text file. Sign out from Account before another person uses your device.</p><h3>Listening and offline reading</h3><p>Use Audio in the reader to open playback controls. Upload your own audiobook files, including chapter recordings, and synchronize them with the book. In Import book, you can schedule automatic audiobook generation after a delay if no audiobook exists. To generate narration, connect a compatible Kokoro server under Settings → Narration; Kokoro itself is optional and is not included in this stack. Choose a voice that supports the book’s language.</p><p>Book packs download through a background queue. Completed packs show <strong>Downloaded</strong> in the library. Offline book packs are available in the Android APK. Download and open a book once in the app before going offline; include its recording if you want offline listening. AI generation still needs a reachable model server. Reading progress and supported queued changes synchronize when your instance becomes reachable again.</p><p>Open Process queue to see progress. Completed tasks disappear automatically; failed tasks remain available to retry. In the Android app, configure your instance under Settings → Devices. The app uses the same server; private network addresses need a VPN or another reachable route when you leave home.</p><h3>Bring in a book from the web</h3><p>Choose <strong>Import book → Web link / free book catalogues</strong>. Search Gutenberg by title or author, or paste a direct public HTTPS EPUB/PDF link from a source such as Standard Ebooks or OAPEN. Review its language, Langy folder and optional audiobook delay, then import. Processes shows the download while you continue reading.</p><h3>Covers and free fonts</h3><p>In Import book or Book details, <strong>Find covers automatically</strong> searches your title and author. Automatic cover search combines Open Library and Google Books without requiring a key. You can also choose either source directly. An optional Google Books key in Settings → Book sources → Cover search can provide your own Google quota. Covers from both sources can be saved with the book. The optional Amazon connector needs approved Creators API credentials and shows live previews linked to the source edition. In Settings → Appearance → Imported fonts, <strong>Download a free font</strong> searches Google Fonts through Fontsource, or accepts a direct font-file link from supported official sources. Choose the language subset you need, download, then save settings.</p><h3>Your folder, your audiobook destination</h3><p>Edit a Langy folder and link its Audiobookshelf library and folder. The link applies to books already there and future additions. Every export follows that book’s current link. Unmapped folders wait for a destination; they do not use an unrelated default. Old copies in ABS are preserved if you change a folder link.</p><p>Use a process’s small <strong>×</strong> to cancel pending work. Existing books and saved audio are retained. If an ABS upload’s outcome is uncertain, check it before retrying.</p></section>
-      <section class="editorial-chapter" aria-labelledby="guide-ocr-title"><p class="chapter-number">Reading tools / Scanned books</p><h2 id="guide-ocr-title">Make a scanned page readable.</h2><p>PDF books can gain searchable text without creating another library entry. Choose <strong>⋯ → PDF tools</strong> on the book. To search all PDFs, open <strong>PDF tools</strong> in the library sidebar or in the top <strong>⋯</strong> menu on a phone. Choose OCR languages under <strong>Scan</strong>. For Chinese, match the simplified or traditional script and select a vertical model only for vertical text. Use <strong>Layout</strong> to split or rotate scans and <strong>Cleanup</strong> to review text or fix broken words. The original file stays backed up.</p><p>Built-in OCR runs in the language service. For the optional Chinese-focused PaddleOCR service on the same host, run:</p><pre><code>docker compose -f compose.yaml -f compose.ocr.yaml up -d --build paddle-ocr</code></pre><p>In <strong>Settings → Devices → PDF OCR</strong>, choose <strong>PaddleOCR</strong>, enter <code>http://paddle-ocr:8000</code>, then save and test. This service uses CPU inference and local, verified models. Use a modern AVX-capable Linux machine with sufficient memory. Scans preserve the visible PDF; digital-text pages are retained.</p><p>On another machine, set <code>LANGY_OCR_BIND</code> to its private LAN/VPN address and set <code>LANGY_OCR_API_KEY</code> in its private <code>.env</code>. Start it with <code>docker compose -f compose.ocr.yaml up -d --build paddle-ocr</code>, then enter that machine’s reachable URL on port <code>8093</code> and the same key in Langy. Use the supplied PDF service, rather than a generic PaddleOCR JSON endpoint. The <a href="https://github.com/Attach7830/Langy-Reader#optional-paddleocr-pdf-service" target="_blank" rel="noopener noreferrer">README</a> covers limits and setup.</p><p>In <strong>Settings → Appearance</strong>, cover caching is on by default. It saves up to 120 covers per account on this device and refreshes changed covers. Clear the cache or turn it off whenever you like; signing out clears it too. Supporting browsers need HTTPS or localhost for this cache.</p></section>
+      <section class="editorial-chapter" aria-labelledby="guide-ocr-title"><p class="chapter-number">Reading tools / Scanned books</p><h2 id="guide-ocr-title">Make a scanned page readable.</h2><p>PDF books can gain searchable text without creating another library entry. Choose <strong>⋯ → PDF tools</strong> on the book. To search all PDFs, open <strong>PDF tools</strong> in the library sidebar or in the top <strong>⋯</strong> menu on a phone. Choose OCR languages under <strong>Scan</strong>. For Chinese, match the simplified or traditional script and select a vertical model only for vertical text. Use <strong>Layout</strong> to split or rotate scans and <strong>Cleanup</strong> to review text or fix broken words. The original file stays backed up.</p><p>Built-in OCR runs in the language service. For the optional Chinese-focused PaddleOCR service on the same host, run:</p><pre><code>docker compose -f compose.yaml -f compose.ocr.yaml up -d --build paddle-ocr</code></pre><p>In <strong>Settings → Devices → PDF OCR</strong>, choose <strong>PaddleOCR</strong>, enter <code>http://paddle-ocr:8000</code>, then save and test. This service uses CPU inference and local, verified models. Use a modern AVX-capable Linux machine with sufficient memory. Scans preserve the visible PDF; digital-text pages are retained.</p><p>On another machine, set <code>LANGY_OCR_BIND</code> to its private LAN/VPN address and set <code>LANGY_OCR_API_KEY</code> in its private <code>.env</code>. Start it with <code>docker compose -f compose.ocr.yaml up -d --build paddle-ocr</code>, then enter that machine’s reachable URL on port <code>8093</code> and the same key in Langy. Use the supplied PDF service, rather than a generic PaddleOCR JSON endpoint. The <a href="https://github.com/Attach7830/Langy-Reader#optional-paddleocr-pdf-service" target="_blank" rel="noopener noreferrer">README</a> covers limits and setup.</p><p>In <strong>Settings → Appearance</strong>, cover caching is on by default. It saves up to 300 covers per account on this device and refreshes changed covers. Clear the cache or turn it off whenever you like; signing out clears it too. Supporting browsers need HTTPS or localhost for this cache.</p></section>
       <section id="guide-care" class="editorial-chapter"><p class="chapter-number">05 / Ongoing care</p><h2>Keep the books.<br>Keep control.</h2><p>Back up the entire library data volume or bind-mounted data directory, plus your private <code>.env</code>. Stop the reader during a filesystem copy so SQLite databases and their journal files stay consistent. Keep API keys, passwords and Android signing keys out of Git.</p><p>For remote access, use a VPN or an HTTPS reverse proxy/tunnel with Langy’s login enabled. The optional Cloudflare connector joins the same Compose network; route the hostname to <code>http://reader:8080</code>. Follow the <a href="https://github.com/Attach7830/Langy-Reader#readme" target="_blank" rel="noopener noreferrer">tunnel instructions in the README</a> to store its token locally.</p><p>To update an existing reader without rebuilding language models:</p><pre><code>cd Langy-Reader
 git pull --ff-only
 sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the tunnel overlay, use the same Compose files and environment file you used to start it. Reload Langy afterward. Read <code>sudo docker compose logs --tail=80 reader</code> when an update fails.</p><p>The public demo is for trying Langy. Shared AI can be slow; connecting a capable personal AI server to your own installation improves responsiveness. Demo upload limits and expiry are shown in its library.</p><h3>Separate accounts and library limits</h3><p>Open <strong>Settings → Users</strong> as an administrator to create users, reset passwords or revoke browser sessions. Each user has a private library and can choose which books to share. Account permissions include a saved-media allowance, expiry, remembered-login duration, browser-session cap and OPDS/KOReader access. Limits preserve existing files when lowered. Readers can save a private Anna’s Archive membership key; shared-key access requires an administrator’s permission.</p></section>
@@ -693,7 +691,9 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <summary>Reading by language</summary>
         <div id="review-rows" aria-live="polite"></div>
       </details>
-      <p id="review-note" role="status"></p><img id="review-preview" hidden alt="">
+      <p id="review-note" role="status"></p>
+      <button id="review-retry" class="button secondary small" type="button" hidden>Retry image</button>
+      <img id="review-preview" hidden alt="">
     </div>
   </dialog>
   <dialog id="ai-connection-dialog" class="modal" aria-labelledby="ai-connection-heading">
@@ -714,18 +714,29 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <button type="button" data-settings-tab="ai" data-full-access hidden>AI connection</button>
       </nav>
       <section class="modal-body form-stack" data-settings-panel="account" id="account-panel" hidden>
-        <div><h2>Account</h2><p><strong id="account-name" data-user-content></strong> · <span id="account-role"></span></p><div class="button-row"><button class="button quiet small" type="button" data-sign-out>Log out</button><button class="button quiet small" type="button" data-sign-out data-switch-user>Switch user</button></div><p class="field-note">Use Switch user to add an account or open another signed-in library.</p><p class="field-note" id="account-offline-note" hidden>Connect to your server to manage accounts or change a password.</p></div>
-        <button type="button" class="button secondary" data-year-archive hidden>Year in Review archive</button>
-        <fieldset class="form-stack" id="account-password-fields"><legend>Change password</legend><label class="field">Current password<input id="account-old-password" type="password" autocomplete="current-password" required></label><label class="field">New password<input id="account-new-own-password" type="password" autocomplete="new-password" minlength="15" maxlength="256" required></label><button type="button" class="button secondary" id="account-change-password">Change password</button></fieldset>
+        <div class="account-identity">
+          <span class="account-avatar" id="account-avatar" data-user-content aria-hidden="true"></span>
+          <div><strong id="account-name" data-user-content></strong><p class="field-note"><span id="account-role"></span></p></div>
+          <div class="button-row">
+            <button class="button secondary small" type="button" data-sign-out data-switch-user><i data-lucide="users-round" aria-hidden="true"></i><span>Switch user</span></button>
+            <button class="button quiet small" type="button" data-sign-out><i data-lucide="log-out" aria-hidden="true"></i><span>Log out</span></button>
+          </div>
+        </div>
+        <p class="field-note" id="account-offline-note" hidden>Connect to your server to manage accounts or change a password.</p>
+        <div class="fold-list">
+          <button class="account-archive" type="button" data-year-archive hidden><i data-lucide="history" aria-hidden="true"></i><span>Year in Review archive</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
+          <details class="setting-fold" id="password-options">
+            <summary><i data-lucide="key-round" aria-hidden="true"></i><span>Change password</span></summary>
+            <div class="fold-content form-stack">
+              <fieldset class="form-stack" id="account-password-fields"><legend class="sr-only">Change password</legend><label class="field">Current password<input id="account-old-password" type="password" autocomplete="current-password" required></label><label class="field">New password<input id="account-new-own-password" type="password" autocomplete="new-password" minlength="15" maxlength="256" required></label><button type="button" class="button secondary" id="account-change-password">Change password</button></fieldset>
+            </div>
+          </details>
+        </div>
         <p class="field-note" id="account-message" role="status" hidden></p>
       </section>
       <section id="account-admin" class="modal-body form-stack" data-settings-panel="users" aria-labelledby="users-heading" hidden>
-        <div>
-          <h2 id="users-heading">User management</h2>
-          <p class="field-note">Each user has a private library and can choose which books to share.</p>
-        </div>
         <details id="account-create-options">
-          <summary>Create an account</summary>
+          <summary><span id="users-heading">Users <span id="user-total"></span></span><span class="button secondary small"><i data-lucide="plus" aria-hidden="true"></i><span>Create an account</span></span></summary>
           <fieldset id="account-create-fields" class="form-stack">
             <legend>New user</legend>
             <label class="field">Username<input id="account-new-name" autocomplete="off" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{0,63}" maxlength="64" required></label>
@@ -738,49 +749,85 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <div id="account-users" class="form-stack"></div>
       </section>
       <section class="modal-body" data-settings-panel="reading">
-        <fieldset class="form-stack"><legend>Reading controls</legend>
-          <label class="checkbox-row"><input name="swipeToTurn" type="checkbox" checked> Swipe to turn pages</label>
-          <label class="checkbox-row"><input name="tapToTurn" type="checkbox" checked> Tap left or right edge to turn pages</label>
-          <label class="checkbox-row"><input name="doubleTapToTurn" type="checkbox" checked> Double-tap left or right to turn pages</label>
-          <label class="checkbox-row"><input name="tapCenterFullscreen" type="checkbox" checked> Tap blank center space for full screen</label>
-          <p class="field-note">Tap a word for help; double-tap it to play audio from there. Double-tap blank center space to play/pause. Swipe up to toggle audio controls. Swipe down to close controls, or open sections when controls are hidden. Pinch to resize text.</p>
-        </fieldset>
-        <label class="checkbox-row"><input name="immersionMode" type="checkbox"> Immersion mode</label>
-        <p class="field-note">Hide page numbers, reading progress and the Process queue button. Audio timing stays visible in the player.</p>
-        <label class="checkbox-row"><input name="quietLibrary" type="checkbox"> Quiet library</label>
-        <label class="checkbox-row"><input name="cacheCovers" type="checkbox" checked> Cache cover images on this device</label>
-        <p class="field-note">Loads previously viewed covers from this device. Up to 120 images are kept for each signed-in user; changed covers refresh automatically. Turning this off or logging out clears the cache.</p>
-        <button id="clear-cover-cache" class="button quiet small" type="button">Clear cached covers</button><p id="cover-cache-status" class="field-note" role="status" hidden></p>
-        <p class="field-note">Keep book details collapsed and statistics in Reading history.</p>
-        <fieldset class="field theme-field"><legend>Theme</legend><div id="theme-options" class="theme-options"></div></fieldset>
-        <label class="field">Reader background
-          <select name="background">
-            <option value="grain">Paper texture</option><option value="plain">Plain</option>
-            <option value="linen">Linen</option><option value="grid">Graph paper</option>
-          </select>
-        </label>
-        <div>
-          <label class="checkbox-row"><input name="autoHideDocks" type="checkbox" aria-describedby="auto-hide-docks-note"> Auto-hide docks in full screen</label>
-          <p class="field-note" id="auto-hide-docks-note">Move the pointer to or tap the top or bottom edge to show both docks.</p>
+        <div class="appearance-sample">
+          <fieldset class="field theme-field"><legend>Theme</legend><div id="theme-options" class="theme-options"></div></fieldset>
+          <p id="font-preview" class="field-note">A good story travels with you.</p>
         </div>
-        <div>
-          <label class="checkbox-row"><input name="fillScreenBackground" type="checkbox" aria-describedby="fill-screen-note"> Fill screen with page color</label>
-          <p class="field-note" id="fill-screen-note">Extend the background to the edges of phones and tablets. Keep text and controls clear of the camera and system bars.</p>
-        </div>
-        <div class="settings-subhead">EPUB typography</div>
-        <div class="form-grid">
+        <div class="appearance-fields">
           <label class="field">Font <select name="font" id="font-options"></select></label>
+          <label class="field">Reader background
+            <select name="background">
+              <option value="grain">Paper texture</option><option value="plain">Plain</option>
+              <option value="linen">Linen</option><option value="grid">Graph paper</option>
+            </select>
+          </label>
           <label class="field">Page width
             <select name="width"><option value="narrow">Narrow</option><option value="balanced">Balanced</option><option value="wide">Wide</option></select>
           </label>
-          <label class="field">Font size <input name="size" type="number" min="13" max="40" step="1" required><small class="field-note" id="font-size-device-note"></small></label>
+          <label class="field">Font size <input name="size" type="number" min="13" max="40" step="1" required></label>
           <label class="field">Line spacing <input name="line" type="number" min="1.2" max="2.4" step="0.05" required></label>
         </div>
-        <fieldset class="form-stack" data-full-access><legend>Imported fonts</legend><p class="field-note">Use your own TTF, OTF, WOFF or WOFF2 fonts for EPUB reading. Up to 10 fonts, 32 MiB each and 128 MiB per account. Fonts are private to your account and cached on this device. PDF pages keep their original typography.</p><label class="field">Font file<input id="font-file" type="file" accept=".ttf,.otf,.woff,.woff2"></label><label class="field">Font name<input id="font-import-name" maxlength="100" placeholder="Optional display name"></label><button id="import-font" class="button secondary" type="button">Import font</button><details class="form-stack"><summary>Download a free font</summary><p class="field-note">Search Google Fonts through Fontsource, or paste a direct font link from <a href="https://fonts.google.com/" target="_blank" rel="noopener noreferrer">Google Fonts</a>, <a href="https://fontsource.org/" target="_blank" rel="noopener noreferrer">Fontsource</a> or the official Noto repository. A language subset includes only its listed characters; other scripts use Langy’s fallback fonts. Review the font’s licence on its source page.</p><label class="field">Font family<input id="free-font-query" maxlength="80" placeholder="For example: Lora"></label><button id="free-font-search" class="button secondary small" type="button">Search free fonts</button><label class="field">Family<select id="free-font-family"><option value="">Choose a font</option></select></label><label class="field">Language subset, weight and style<select id="free-font-variant"><option value="">Choose a variant</option></select></label><button id="free-font-download" class="button secondary small" type="button">Download selected font</button><label class="field">Or paste a direct font file URL<input id="font-download-url" type="url" maxlength="4096" placeholder="https://…/font.ttf"></label><button id="download-font-url" class="button secondary small" type="button">Download font from URL</button></details><p id="font-import-status" class="field-note" role="status" hidden></p><div id="imported-font-list" class="form-stack"></div><p id="font-preview" class="field-note">A good story travels with you. 中文阅读。</p></fieldset>
-        <label class="checkbox-row"><input name="pdfNight" type="checkbox"> Dim PDF pages in dark themes</label>
+        <p class="field-note" id="font-size-device-note"></p>
+        <div class="fold-list">
+          <details class="setting-fold" id="display-options">
+            <summary><i data-lucide="monitor-smartphone" aria-hidden="true"></i><span>Screen and toolbars</span></summary>
+            <div class="fold-content form-stack">
+              <label class="checkbox-row"><input name="immersionMode" type="checkbox"> Immersion mode</label>
+              <label class="checkbox-row"><input name="pdfNight" type="checkbox"> Dim PDF pages in dark themes</label>
+              <div>
+                <label class="checkbox-row"><input name="autoHideDocks" type="checkbox" aria-describedby="auto-hide-docks-note"> Auto-hide docks in full screen</label>
+                <p class="field-note" id="auto-hide-docks-note">Move the pointer to or tap the top or bottom edge to show both docks.</p>
+              </div>
+              <div>
+                <label class="checkbox-row"><input name="fillScreenBackground" type="checkbox" aria-describedby="fill-screen-note"> Fill screen with page color</label>
+                <p class="field-note" id="fill-screen-note">Extend the background to the edges of phones and tablets. Keep text and controls clear of the camera and system bars.</p>
+              </div>
+            </div>
+          </details>
+          <details class="setting-fold" id="gesture-options">
+            <summary><i data-lucide="hand" aria-hidden="true"></i><span>Reading controls</span></summary>
+            <div class="fold-content form-stack">
+              <label class="checkbox-row"><input name="swipeToTurn" type="checkbox" checked> Swipe to turn pages</label>
+              <label class="checkbox-row"><input name="tapToTurn" type="checkbox" checked> Tap left or right edge to turn pages</label>
+              <label class="checkbox-row"><input name="doubleTapToTurn" type="checkbox" checked> Double-tap left or right to turn pages</label>
+              <label class="checkbox-row"><input name="tapCenterFullscreen" type="checkbox" checked> Tap blank center space for full screen</label>
+              <details class="setup-help"><summary>More gestures</summary>
+                <p class="field-note">Tap a word for help; double-tap it to play audio from there. Double-tap blank center space to play/pause. Swipe up to toggle audio controls. Swipe down to close controls, or open sections when controls are hidden. Pinch to resize text.</p>
+              </details>
+            </div>
+          </details>
+          <details class="setting-fold" id="library-options">
+            <summary><i data-lucide="library-big" aria-hidden="true"></i><span>Library</span></summary>
+            <div class="fold-content form-stack">
+              <label class="checkbox-row"><input name="quietLibrary" type="checkbox"> Quiet library</label>
+              <p class="field-note">Keep book details collapsed and statistics in Reading history.</p>
+              <label class="checkbox-row"><input name="cacheCovers" type="checkbox" checked> Cache cover images on this device</label>
+              <p class="field-note">Loads previously viewed covers from this device. Up to 300 images are kept for each signed-in user; changed covers refresh automatically. Turning this off or logging out clears the cache.</p>
+              <button id="clear-cover-cache" class="button quiet small" type="button">Clear cached covers</button><p id="cover-cache-status" class="field-note" role="status" hidden></p>
+            </div>
+          </details>
+          <details class="setting-fold" id="font-options-fold" data-full-access>
+            <summary><i data-lucide="type" aria-hidden="true"></i><span>Imported fonts</span></summary>
+            <div class="fold-content form-stack">
+              <fieldset class="form-stack"><legend class="sr-only">Imported fonts</legend><p class="field-note">Use your own TTF, OTF, WOFF or WOFF2 fonts for EPUB reading. Up to 10 fonts, 32 MiB each and 128 MiB per account. Fonts are private to your account and cached on this device. PDF pages keep their original typography.</p><label class="field">Font file<input id="font-file" type="file" accept=".ttf,.otf,.woff,.woff2"></label><label class="field">Font name<input id="font-import-name" maxlength="100" placeholder="Optional display name"></label><button id="import-font" class="button secondary" type="button">Import font</button><details class="form-stack"><summary>Download a free font</summary><p class="field-note">Search Google Fonts through Fontsource, or paste a direct font link from <a href="https://fonts.google.com/" target="_blank" rel="noopener noreferrer">Google Fonts</a>, <a href="https://fontsource.org/" target="_blank" rel="noopener noreferrer">Fontsource</a> or the official Noto repository. A language subset includes only its listed characters; other scripts use Langy’s fallback fonts. Review the font’s licence on its source page.</p><label class="field">Font family<input id="free-font-query" maxlength="80" placeholder="For example: Lora"></label><button id="free-font-search" class="button secondary small" type="button">Search free fonts</button><label class="field">Family<select id="free-font-family"><option value="">Choose a font</option></select></label><label class="field">Language subset, weight and style<select id="free-font-variant"><option value="">Choose a variant</option></select></label><button id="free-font-download" class="button secondary small" type="button">Download selected font</button><label class="field">Or paste a direct font file URL<input id="font-download-url" type="url" maxlength="4096" placeholder="https://…/font.ttf"></label><button id="download-font-url" class="button secondary small" type="button">Download font from URL</button></details><p id="font-import-status" class="field-note" role="status" hidden></p><div id="imported-font-list" class="form-stack"></div></fieldset>
+            </div>
+          </details>
+        </div>
       </section>
       <section class="modal-body" data-settings-panel="language" hidden>
-        <label class="field">Interface language <select name="uiLanguage"><option value="en">English</option><option value="es">Español</option><option value="pt">Português</option><option value="zh">中文</option></select></label>
+        <label class="field">Interface language <select name="uiLanguage" data-user-content>
+          <option value="en" lang="en">English</option>
+          <option value="zh" lang="zh">中文</option>
+          <option value="hi" lang="hi">हिन्दी</option>
+          <option value="es" lang="es">Español</option>
+          <option value="ar" lang="ar" dir="rtl">العربية</option>
+          <option value="fr" lang="fr">Français</option>
+          <option value="bn" lang="bn">বাংলা</option>
+          <option value="pt" lang="pt">Português</option>
+          <option value="id" lang="id">Bahasa Indonesia</option>
+          <option value="ur" lang="ur" dir="rtl">اردو</option>
+          <option value="ru" lang="ru">Русский</option>
+        </select></label>
         <label class="field">Native language (L1) <input name="nativeLanguage" list="languages" placeholder="Optional · e.g. English" autocomplete="off"></label>
         <p class="field-note">Your L1 is excluded from vocabulary counts, unfamiliar-word lists and vocabulary-based recommendations. Book text, word counts, reading time and translation languages stay available. Leave blank to include all book languages.</p>
         <h3>My reading languages</h3>
@@ -818,11 +865,12 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <p class="field-note">Mandarin word and character meanings: <a href="https://www.mdbg.net/chinese/dictionary?page=cc-cedict" target="_blank" rel="noopener noreferrer">CC-CEDICT</a> (CC BY-SA 4.0) and <a href="https://www.unicode.org/reports/tr38/" target="_blank" rel="noopener noreferrer">Unicode Unihan</a>. Pinyin: pinyin-pro (MIT).</p>
       </section>
       <section class="modal-body" data-settings-panel="shortcuts" hidden>
+        <div class="shortcut-intro">
+          <p class="field-note">Select a hotkey, then press its replacement. Press Backspace to clear a hotkey.</p>
+          <button class="button quiet" id="reset-shortcuts" type="button"><i data-lucide="rotate-ccw"></i>Reset hotkeys</button>
+        </div>
         <div class="shortcut-list" id="shortcut-list"></div>
-        <p class="field-note">Select a hotkey, then press its replacement. Press Backspace to clear a hotkey.</p>
-        <p class="field-note">While narration is enabled, Space plays or pauses audio and takes priority over its assigned hotkey. With narration off, Space follows your assigned hotkeys.</p>
-        <p class="field-note">A shows or hides the audio toolbar by default. Playback and page following continue while it is hidden.</p>
-        <button class="button quiet" id="reset-shortcuts" type="button"><i data-lucide="rotate-ccw"></i>Reset hotkeys</button>
+        <p class="field-note">Space controls playback while narration is on.</p>
       </section>
       <section class="modal-body" data-settings-panel="ai" hidden>
         <label class="field">Provider
@@ -911,58 +959,82 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <meter id="storage-meter" min="0" max="1" value="0" aria-label="Library drive space used or reserved"></meter>
           <small id="storage-detail"></small>
         </div>
-        <h3>PDF OCR</h3>
-        <p id="ocr-service-managed" class="field-note" hidden>The administrator manages OCR connections. External OCR is unavailable in the public demo.</p>
-        <div id="ocr-service-controls" class="form-stack" hidden>
-          <label class="field">OCR engine<select id="ocr-provider"><option value="builtin">Built-in · OCRmyPDF / Tesseract</option><option value="paddle">PaddleOCR · separate self-hosted service</option></select></label>
-          <div id="ocr-external-fields" class="form-stack" hidden><label class="field">Langy PaddleOCR PDF service URL<input id="ocr-service-url" type="url" placeholder="http://paddle-ocr:8000" spellcheck="false"></label><label class="field">OCR API key<input id="ocr-service-key" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false"></label><button id="ocr-remove-key" class="button quiet small" type="button" hidden>Remove saved OCR API key</button><p class="field-note">Use the optional PaddleOCR PDF service supplied with Langy. It recognizes Chinese, pinyin, English and Japanese and returns a searchable PDF. This is a separate service from your language/Whisper server. PDFs are sent to your configured OCR server; keys stay on the Langy server.</p><p class="field-note">On the same Docker host, start it with <code>docker compose -f compose.yaml -f compose.ocr.yaml up -d --build paddle-ocr</code>. For another machine, use its reachable address and configured API key. See How to for setup. Select built-in OCR again to use Tesseract.</p></div>
-          <button id="ocr-service-save" class="button secondary" type="button">Save and test OCR connection</button>
-        </div><p id="ocr-service-status" class="field-note" role="status" hidden></p>
-        <h3>Audiobookshelf</h3>
-        <p class="field-note" id="abs-demo-note" hidden>Connect Audiobookshelf on your self-hosted installation.</p>
-        <div id="abs-connection" class="form-stack">
-          <p class="field-note">Export book audio or import existing audiobooks. Both servers can run on different computers. Use the full ABS URL, including its port or subpath.</p>
-          <label class="field">Server URL <input id="abs-url" type="url" placeholder="http://192.168.1.20:13378" spellcheck="false"></label>
-          <label class="field">API key <input id="abs-key" type="password" autocomplete="new-password" placeholder="Audiobookshelf API key"></label>
-          <button class="button quiet small" id="abs-clear-key" type="button" hidden>Remove saved API key</button>
-          <label class="checkbox-row"><input id="abs-auto-export" type="checkbox"> Automatically upload ready audiobooks by default</label>
-          <label class="checkbox-row"><input id="abs-auto-link" type="checkbox"> Sync reading and listening progress by default</label>
-          <p class="field-note">Leave both off to choose books individually in Analysis &amp; audio. Enabling a default includes existing and future books unless you override it. Automatic uploads require a mapped folder.</p>
-          <label class="field" hidden>Legacy library <select id="abs-library"></select></label>
-          <label class="field" hidden>Legacy folder <select id="abs-folder"></select></label>
-          <section id="abs-category-destinations" class="form-stack" aria-labelledby="abs-category-title" hidden>
-            <h4 id="abs-category-title">Category destinations</h4>
-            <p class="field-note">Link each Langy folder to its ABS library and folder. Every export follows the current link; the old global/default folder is never used. Create ABS folders in Audiobookshelf first.</p>
-            <div id="abs-category-rows" class="form-stack"></div>
-          </section>
-          <button id="abs-save" class="button secondary" type="button">Save Audiobookshelf</button>
-        </div><p id="abs-settings-status" class="field-note" role="status" hidden></p>
-        <h3>OPDS library</h3>
-        <p class="field-note">Browse and download your books on an OPDS reader. On Xteink with CrossPoint firmware, open Settings → Connectivity → OPDS Servers → Add Server.</p>
-        <p class="field-note" id="opds-demo-note" hidden>OPDS is available on your self-hosted installation. This demo does not publish visitors’ books in a shared catalog.</p>
-        <div id="opds-connection" class="form-stack" hidden>
-          <label class="field">Catalog address <input id="opds-url" type="url" readonly spellcheck="false" aria-describedby="opds-network-note"></label>
-          <button class="button secondary" id="copy-opds-url" type="button">Copy catalog address</button>
-          <p class="field-note" id="opds-auth"></p>
-          <p class="field-note" id="opds-network-note">Use an address your reader can reach on Wi-Fi. A localhost address only works on the server itself. HTTPS is recommended when connecting outside your home network.</p>
+        <div class="fold-list">
+          <details class="setting-fold" id="devices-ocr">
+            <summary><i data-lucide="file-scan" aria-hidden="true"></i><span>PDF OCR</span><small>Text recognition</small></summary>
+            <div class="fold-content form-stack">
+              <p id="ocr-service-managed" class="field-note" hidden>The administrator manages OCR connections. External OCR is unavailable in the public demo.</p>
+              <div id="ocr-service-controls" class="form-stack" hidden>
+                <label class="field">OCR engine<select id="ocr-provider"><option value="builtin">Built-in · OCRmyPDF / Tesseract</option><option value="paddle">PaddleOCR · separate self-hosted service</option></select></label>
+                <div id="ocr-external-fields" class="form-stack" hidden><label class="field">Langy PaddleOCR PDF service URL<input id="ocr-service-url" type="url" placeholder="http://paddle-ocr:8000" spellcheck="false"></label><label class="field">OCR API key<input id="ocr-service-key" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false"></label><button id="ocr-remove-key" class="button quiet small" type="button" hidden>Remove saved OCR API key</button><p class="field-note">Use the optional PaddleOCR PDF service supplied with Langy. It recognizes Chinese, pinyin, English and Japanese and returns a searchable PDF. This is a separate service from your language/Whisper server. PDFs are sent to your configured OCR server; keys stay on the Langy server.</p><p class="field-note">On the same Docker host, start it with <code>docker compose -f compose.yaml -f compose.ocr.yaml up -d --build paddle-ocr</code>. For another machine, use its reachable address and configured API key. See How to for setup. Select built-in OCR again to use Tesseract.</p></div>
+                <button id="ocr-service-save" class="button secondary" type="button">Save and test OCR connection</button>
+              </div><p id="ocr-service-status" class="field-note" role="status" hidden></p>
+            </div>
+          </details>
+          <details class="setting-fold" id="devices-abs">
+            <summary><i data-lucide="headphones" aria-hidden="true"></i><span>Audiobookshelf</span><small>Audiobooks and listening progress</small></summary>
+            <div class="fold-content form-stack">
+              <p class="field-note" id="abs-demo-note" hidden>Connect Audiobookshelf on your self-hosted installation.</p>
+              <div id="abs-connection" class="form-stack">
+                <p class="field-note">Export book audio or import existing audiobooks. Both servers can run on different computers. Use the full ABS URL, including its port or subpath.</p>
+                <label class="field">Server URL <input id="abs-url" type="url" placeholder="http://192.168.1.20:13378" spellcheck="false"></label>
+                <label class="field">API key <input id="abs-key" type="password" autocomplete="new-password" placeholder="Audiobookshelf API key"></label>
+                <button class="button quiet small" id="abs-clear-key" type="button" hidden>Remove saved API key</button>
+                <label class="checkbox-row"><input id="abs-auto-export" type="checkbox"> Automatically upload ready audiobooks by default</label>
+                <label class="checkbox-row"><input id="abs-auto-link" type="checkbox"> Sync reading and listening progress by default</label>
+                <p class="field-note">Leave both off to choose books individually in Analysis &amp; audio. Enabling a default includes existing and future books unless you override it. Automatic uploads require a mapped folder.</p>
+                <label class="field" hidden>Legacy library <select id="abs-library"></select></label>
+                <label class="field" hidden>Legacy folder <select id="abs-folder"></select></label>
+                <section id="abs-category-destinations" class="form-stack" aria-labelledby="abs-category-title" hidden>
+                  <h4 id="abs-category-title">Category destinations</h4>
+                  <p class="field-note">Link each Langy folder to its ABS library and folder. Every export follows the current link; the old global/default folder is never used. Create ABS folders in Audiobookshelf first.</p>
+                  <div id="abs-category-rows" class="form-stack"></div>
+                </section>
+                <button id="abs-save" class="button secondary" type="button">Save Audiobookshelf</button>
+              </div><p id="abs-settings-status" class="field-note" role="status" hidden></p>
+            </div>
+          </details>
+          <details class="setting-fold" id="devices-opds">
+            <summary><i data-lucide="library-big" aria-hidden="true"></i><span>OPDS library</span><small>Send books to an e-reader</small></summary>
+            <div class="fold-content form-stack">
+              <p class="field-note" id="opds-demo-note" hidden>OPDS is available on your self-hosted installation. This demo does not publish visitors’ books in a shared catalog.</p>
+              <div id="opds-connection" class="form-stack" hidden>
+                <label class="field">Catalog address <input id="opds-url" type="url" readonly spellcheck="false" aria-describedby="opds-network-note"></label>
+                <button class="button secondary" id="copy-opds-url" type="button">Copy catalog address</button>
+                <p class="field-note" id="opds-auth"></p>
+                <p class="field-note" id="opds-network-note">Use an address your reader can reach on Wi-Fi. A localhost address only works on the server itself. HTTPS is recommended when connecting outside your home network.</p>
+              </div>
+              <details class="setup-help">
+                <summary>Setup instructions</summary>
+                <p class="field-note">Browse and download your books on an OPDS reader. On Xteink with CrossPoint firmware, open Settings → Connectivity → OPDS Servers → Add Server.</p>
+                <p class="field-note">EPUBs are listed first, with categories, title/author search and recent additions. PDFs have a separate catalog and may need conversion for Xteink. Downloads use the original book file.</p>
+                <p class="field-note">OPDS transfers books. Enable reading progress sync below to resume between Langy and a compatible reader. Langy’s AI summaries and synced audio remain in the web reader.</p>
+              </details>
+              <p class="field-note" id="opds-result" role="status" hidden></p>
+            </div>
+          </details>
+          <details class="setting-fold" id="devices-sync">
+            <summary><i data-lucide="refresh-cw" aria-hidden="true"></i><span>Reading progress sync</span><small>KOReader · CrossPoint</small></summary>
+            <div class="fold-content form-stack">
+              <p class="field-note" id="sync-demo-note" hidden>Connect your readers on a self-hosted installation. Sync is disabled in this demo to keep visitors’ reading progress private.</p>
+              <div id="sync-connection" class="form-stack" hidden>
+                <label class="checkbox-row"><input name="progressSyncEnabled" type="checkbox"> Sync this browser’s reading position</label>
+                <label class="field">This browser’s device name <input name="syncDeviceName" maxlength="120" placeholder="Langy browser" autocomplete="off"></label>
+                <label class="field">KOReader Sync server <input id="sync-url" type="url" readonly spellcheck="false"></label>
+                <button class="button secondary" id="copy-sync-url" type="button">Copy sync address</button>
+                <p class="field-note" id="sync-auth"></p>
+                <details class="setup-help">
+                  <summary>Setup instructions</summary>
+                  <p class="field-note">On CrossPoint, open Settings → Connectivity → CrossPoint Sync. Choose server type <strong>KoSync</strong>, enter this sync address and your credentials, then authenticate. While reading, open the reader menu and select <strong>Sync Progress</strong> before switching devices.</p>
+                  <p class="field-note">Use <strong>Binary/content</strong> document matching and download the same EPUB from OPDS. A converted or edited copy will have a different sync ID. On KOReader, set this custom server in Progress sync and log in with the configured account; do not register a new account.</p>
+                  <p class="field-note">Langy resumes saved progress when you open a book. If another device changes it while you are reading, choose which position to keep. Offline progress stays on this browser until it reconnects. Unsupported EPUB locations use an explicitly labelled approximate position.</p>
+                </details>
+                <p class="field-note">This syncs reading position only. Bookmarks, notes and audio playback time are not transferred.</p>
+              </div>
+              <p class="field-note" id="sync-result" role="status" hidden></p>
+            </div>
+          </details>
         </div>
-        <p class="field-note">EPUBs are listed first, with categories, title/author search and recent additions. PDFs have a separate catalog and may need conversion for Xteink. Downloads use the original book file.</p>
-        <p class="field-note">OPDS transfers books. Enable reading progress sync below to resume between Langy and a compatible reader. Langy’s AI summaries and synced audio remain in the web reader.</p>
-        <p class="field-note" id="opds-result" role="status" hidden></p>
-        <h3>Reading progress sync</h3>
-        <p class="field-note" id="sync-demo-note" hidden>Connect your readers on a self-hosted installation. Sync is disabled in this demo to keep visitors’ reading progress private.</p>
-        <div id="sync-connection" class="form-stack" hidden>
-          <label class="checkbox-row"><input name="progressSyncEnabled" type="checkbox"> Sync this browser’s reading position</label>
-          <label class="field">This browser’s device name <input name="syncDeviceName" maxlength="120" placeholder="Langy browser" autocomplete="off"></label>
-          <label class="field">KOReader Sync server <input id="sync-url" type="url" readonly spellcheck="false"></label>
-          <button class="button secondary" id="copy-sync-url" type="button">Copy sync address</button>
-          <p class="field-note" id="sync-auth"></p>
-          <p class="field-note">On CrossPoint, open Settings → Connectivity → CrossPoint Sync. Choose server type <strong>KoSync</strong>, enter this sync address and your credentials, then authenticate. While reading, open the reader menu and select <strong>Sync Progress</strong> before switching devices.</p>
-          <p class="field-note">Use <strong>Binary/content</strong> document matching and download the same EPUB from OPDS. A converted or edited copy will have a different sync ID. On KOReader, set this custom server in Progress sync and log in with the configured account; do not register a new account.</p>
-          <p class="field-note">Langy resumes saved progress when you open a book. If another device changes it while you are reading, choose which position to keep. Offline progress stays on this browser until it reconnects. Unsupported EPUB locations use an explicitly labelled approximate position.</p>
-          <p class="field-note">This syncs reading position only. Bookmarks, notes and audio playback time are not transferred.</p>
-        </div>
-        <p class="field-note" id="sync-result" role="status" hidden></p>
       </section>
       <p class="field-note settings-save-status" id="account-settings-status" role="status">Loading account preferences…</p>
       <p class="form-error" id="settings-error" role="alert" hidden></p>
@@ -1184,7 +1256,14 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
   </dialog>
 
   <dialog class="modal" id="learning-dialog" aria-labelledby="learning-title">
-    <header class="modal-header"><h2 id="learning-title">Book analysis</h2><button class="icon-button" type="button" data-close aria-label="Close book analysis"><i data-lucide="x"></i></button></header>
+    <header class="modal-header">
+      <div id="learning-cover"></div>
+      <div class="learning-heading">
+        <h2 id="learning-title">Book analysis</h2>
+        <p id="learning-file-size" class="field-note" hidden></p>
+      </div>
+      <button class="icon-button" type="button" data-close aria-label="Close book analysis"><i data-lucide="x"></i></button>
+    </header>
     <div class="dialog-tabs" role="tablist" aria-label="Analysis &amp; audio">
       <button type="button" role="tab" id="learning-tab-overview" data-tab="overview" aria-controls="learning-overview" aria-selected="true">Overview</button>
       <button type="button" role="tab" id="learning-tab-vocabulary" data-tab="vocabulary" aria-controls="learning-words" aria-selected="false" tabindex="-1">Vocabulary</button>
@@ -1193,21 +1272,34 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     </div>
     <div class="modal-body">
       <section id="learning-overview" role="tabpanel" aria-labelledby="learning-tab-overview" tabindex="0">
-        <p id="learning-file-size" class="field-note" hidden></p>
-        <p id="learning-stats"></p>
-        <p id="learning-word-count" class="field-note"></p>
-        <div class="button-row">
-          <button class="button quiet small" id="edit-book-languages" type="button">Set book languages</button>
-          <a class="button secondary small" id="learning-epub-download" hidden>Download EPUB</a>
-          <button class="button secondary small" id="learning-pdf-tools" type="button" hidden>PDF tools</button>
+        <div class="learning-metrics">
+          <p id="learning-word-count" class="field-note"></p>
+          <p id="learning-stats"></p>
+          <p id="learning-section-count" hidden></p>
         </div>
-        <p id="learning-estimate"></p>
-        <button class="button quiet small" id="retry-reading-estimate" type="button">Retry reading estimate</button>
-        <p class="field-note">Estimated reading demand uses sampled passages and broad ACTFL reading descriptors. This estimate describes the text and is provisional.</p>
-        <p id="learning-reason"></p>
-        <details id="learning-evidence" hidden><summary>Evidence from sampled text</summary><div id="learning-quotes"></div></details>
-        <button class="button secondary" id="analyze-book" type="button">Analyze again</button>
-        <div id="learning-chapters"></div>
+        <div class="book-tool-list">
+          <a class="button quiet small" id="learning-epub-download" hidden><i data-lucide="download" aria-hidden="true"></i><span>Download EPUB</span></a>
+          <button class="button quiet small" id="learning-pdf-tools" type="button" hidden><i data-lucide="file-scan" aria-hidden="true"></i><span>PDF tools</span></button>
+          <button class="button quiet small" id="edit-book-languages" type="button"><i data-lucide="languages" aria-hidden="true"></i><span>Set book languages</span></button>
+          <button class="button quiet" id="analyze-book" type="button"><i data-lucide="refresh-cw" aria-hidden="true"></i><span>Analyze again</span></button>
+        </div>
+        <section class="reading-estimate">
+          <div class="estimate-heading">
+            <h3>Estimated reading level · ACTFL</h3>
+            <p id="learning-estimate"></p>
+            <button class="icon-button" id="retry-reading-estimate" type="button" aria-label="Retry reading estimate" title="Retry reading estimate"><i data-lucide="rotate-ccw" aria-hidden="true"></i></button>
+          </div>
+          <p id="learning-reason" data-user-content></p>
+          <details class="setup-help" id="learning-about">
+            <summary>About this estimate</summary>
+            <p class="field-note">Estimated reading demand uses sampled passages and broad ACTFL reading descriptors. This estimate describes the text and is provisional.</p>
+            <details id="learning-evidence" hidden><summary>Evidence from sampled text</summary><div id="learning-quotes"></div></details>
+          </details>
+        </section>
+        <details class="setting-fold" id="learning-contents" hidden>
+          <summary><i data-lucide="list" aria-hidden="true"></i><span>Sections</span></summary>
+          <div id="learning-chapters"></div>
+        </details>
       </section>
       <section id="learning-words" role="tabpanel" aria-labelledby="learning-tab-vocabulary" tabindex="0" hidden>
         <div id="learning-vocabulary"></div>
@@ -1218,67 +1310,83 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <div id="similar-books" role="status"></div>
       </section>
       <section id="learning-audio" role="tabpanel" aria-labelledby="learning-tab-audio" tabindex="0" hidden>
-        <div class="button-row">
-          <button class="button secondary small" id="adjust-audio-timing" type="button" hidden>Adjust audio sync</button>
-          <button class="button secondary small" id="review-pdf-text" type="button" hidden>Review PDF text</button>
-          <button class="button secondary" id="generate-book-audio" type="button">Generate book audio</button>
-          <button class="button quiet" id="edit-epub-narration" type="button" hidden>Choose audiobook text</button>
-          <button class="button quiet" id="cancel-book-audio" type="button" hidden>Cancel queued audio</button>
+        <div class="audio-current">
+          <div>
+            <p id="book-audio-status" class="field-note" role="status"></p>
+            <div id="generated-recordings" class="form-stack"></div>
+          </div>
+          <a id="book-audio-download" class="button primary" hidden><i data-lucide="download" aria-hidden="true"></i><span>Download MP3</span></a>
         </div>
-        <label class="checkbox-row"><input type="checkbox" id="replace-book-audio"> Replace existing recordings</label>
-        <p id="generation-status" class="field-note" role="status" hidden></p>
-        <p id="book-audio-status" class="field-note" role="status"></p>
-        <div id="generated-recordings" class="form-stack"></div>
-        <a id="book-audio-download" class="button secondary" hidden>Download complete book MP3</a>
+        <div id="recordings-list" class="form-stack"></div>
+        <div class="book-tool-list">
+          <button class="button quiet small" id="adjust-audio-timing" type="button" hidden><i data-lucide="headphones" aria-hidden="true"></i><span>Adjust audio sync</span></button>
+          <button class="button quiet small" id="review-pdf-text" type="button" hidden><i data-lucide="file-text" aria-hidden="true"></i><span>Review PDF text</span></button>
+          <button class="button quiet" id="edit-epub-narration" type="button" hidden><i data-lucide="file-text" aria-hidden="true"></i><span>Choose audiobook text</span></button>
+        </div>
         <div id="generated-rescan" class="form-stack"></div>
-        <section class="recordings-section">
-          <h3>Your audiobooks</h3>
-          <p class="field-note" id="audio-upload-note">Upload one complete audiobook or up to 200 chapter files, totalling 1 GiB and at most 72 hours per recording. Preparation and sync run in the background.</p>
-          <section id="abs-book-tools" class="form-stack" hidden>
-            <h3>Audiobookshelf</h3>
-            <div class="form-grid">
-              <label class="field">Automatic uploads for this book
-                <select id="abs-book-upload" disabled><option value="default">Default (off)</option><option value="on">On</option><option value="off">Off</option></select>
-              </label>
-              <label class="field">Progress sync for this book
-                <select id="abs-book-progress" disabled><option value="default">Default (off)</option><option value="on">On</option><option value="off">Off</option></select>
-              </label>
+        <div class="fold-list">
+          <details class="setting-fold" id="audio-generation" open>
+            <summary><i data-lucide="sparkles" aria-hidden="true"></i><span>Generate another recording</span></summary>
+            <div class="button-row">
+              <button class="button primary" id="generate-book-audio" type="button">Generate book audio</button>
+              <label class="checkbox-row"><input type="checkbox" id="replace-book-audio"> Replace existing recordings</label>
             </div>
-            <p class="field-note">Uploads send the recording, book and cover to the linked folder. Sync can use an existing Audiobookshelf title without uploading files.</p>
-            <button id="abs-book-save" class="button primary" type="button" disabled>Save options for this book</button>
-            <p id="abs-options-status" class="field-note" role="status" hidden></p>
-            <label class="field">Langy recording <select id="abs-book-recording"></select></label>
-            <div class="form-grid">
-              <label class="field">Export library <select id="abs-export-library"></select></label>
-              <label class="field">Export folder <select id="abs-export-folder"></select></label>
+          </details>
+          <p id="generation-status" class="field-note" role="status" hidden></p>
+          <button class="button quiet" id="cancel-book-audio" type="button" hidden>Cancel queued audio</button>
+          <details id="audio-upload" class="setting-fold">
+            <summary><i data-lucide="upload" aria-hidden="true"></i><span>Upload audiobook</span></summary>
+            <p class="field-note" id="audio-upload-note">Upload one complete audiobook or up to 200 chapter files, totalling 1 GiB and at most 72 hours per recording. Preparation and sync run in the background.</p>
+            <form id="upload-audio-form" class="form-stack">
+              <label class="field">Recording name <input name="name" maxlength="120" placeholder="Narrator or edition (optional)"></label>
+              <label class="field">Audiobook or chapter files <input name="file" type="file" accept=".mp3,.m4a,.m4b,.ogg,.opus,.wav,.flac,.aac,audio/*" multiple required></label>
+              <div id="audio-file-order" class="form-stack" aria-label="Chapter file order"></div>
+              <button class="button secondary" id="upload-audio" type="submit">Upload recording</button>
+            </form>
+          </details>
+          <details class="setting-fold" id="abs-book-tools" hidden>
+            <summary><i data-lucide="headphones" aria-hidden="true"></i><span>Audiobookshelf</span></summary>
+            <div class="form-stack">
+              <div class="form-grid">
+                <label class="field">Automatic uploads for this book
+                  <select id="abs-book-upload" disabled><option value="default">Default (off)</option><option value="on">On</option><option value="off">Off</option></select>
+                </label>
+                <label class="field">Progress sync for this book
+                  <select id="abs-book-progress" disabled><option value="default">Default (off)</option><option value="on">On</option><option value="off">Off</option></select>
+                </label>
+              </div>
+              <p class="field-note">Uploads send the recording, book and cover to the linked folder. Sync can use an existing Audiobookshelf title without uploading files.</p>
+              <button id="abs-book-save" class="button primary" type="button" disabled>Save options for this book</button>
+              <p id="abs-options-status" class="field-note" role="status" hidden></p>
+              <label class="field">Langy recording <select id="abs-book-recording"></select></label>
+              <div class="form-grid">
+                <label class="field">Export library <select id="abs-export-library"></select></label>
+                <label class="field">Export folder <select id="abs-export-folder"></select></label>
+              </div>
+              <p id="abs-export-destination" class="field-note"></p>
+              <button id="abs-export" class="button secondary" type="button">Export audio, book and cover once</button>
+              <label class="field">Browse library for importing or linking <select id="abs-book-library"></select></label>
+              <label class="field">ABS title <select id="abs-book-item"></select></label>
+              <button id="abs-more-items" class="button quiet" type="button" hidden>Load more titles</button>
+              <button id="abs-import" class="button secondary" type="button">Import audio and align with text</button>
+              <p class="field-note">After export, let ABS scan the files and reopen this dialog to find the title. Link the exact same recording to sync listening positions.</p>
+              <label class="checkbox-row"><input id="abs-same-recording" type="checkbox"> These are the same recording in both apps</label>
+              <button id="abs-link" class="button secondary" type="button">Link recording and enable progress sync</button>
             </div>
-            <p id="abs-export-destination" class="field-note"></p>
-            <button id="abs-export" class="button secondary" type="button">Export audio, book and cover once</button>
-            <label class="field">Browse library for importing or linking <select id="abs-book-library"></select></label>
-            <label class="field">ABS title <select id="abs-book-item"></select></label>
-            <button id="abs-more-items" class="button quiet" type="button" hidden>Load more titles</button>
-            <button id="abs-import" class="button secondary" type="button">Import audio and align with text</button>
-            <p class="field-note">After export, let ABS scan the files and reopen this dialog to find the title. Link the exact same recording to sync listening positions.</p>
-            <label class="checkbox-row"><input id="abs-same-recording" type="checkbox"> These are the same recording in both apps</label>
-            <button id="abs-link" class="button secondary" type="button">Link recording and enable progress sync</button>
-          </section><p id="abs-book-status" class="field-note" role="status" hidden></p>
-          <form id="upload-audio-form" class="form-stack">
-            <label class="field">Recording name <input name="name" maxlength="120" placeholder="Narrator or edition (optional)"></label>
-            <label class="field">Audiobook or chapter files <input name="file" type="file" accept=".mp3,.m4a,.m4b,.ogg,.opus,.wav,.flac,.aac,audio/*" multiple required></label>
-            <div id="audio-file-order" class="form-stack" aria-label="Chapter file order"></div>
-            <button class="button secondary" id="upload-audio" type="submit">Upload recording</button>
-          </form>
-          <form id="ivoox-audio-form" class="form-stack" hidden>
-            <h3>Import from iVoox</h3>
-            <label class="field">Recording name <input name="name" maxlength="120" placeholder="Narrator or edition (optional)"></label>
-            <label class="field">Episode links, in chapter order <textarea name="links" rows="3" required placeholder="https://www.ivoox.com/…_rf_123456_1.html"></textarea></label>
-            <p class="field-note">One publicly downloadable episode per line. Multiple episodes become one continuous audiobook with chapter markers. Up to 200 chapters and 1 GiB total.</p>
-            <div class="button-row"><button class="button secondary" id="import-ivoox" type="submit">Import iVoox audio</button><button class="button quiet" id="cancel-ivoox" type="button" hidden>Cancel import</button></div>
-          </form>
+          </details>
+          <p id="abs-book-status" class="field-note" role="status" hidden></p>
+          <details id="audio-ivoox" class="setting-fold">
+            <summary><i data-lucide="download" aria-hidden="true"></i><span>Import from iVoox</span></summary>
+            <form id="ivoox-audio-form" class="form-stack" hidden>
+              <label class="field">Recording name <input name="name" maxlength="120" placeholder="Narrator or edition (optional)"></label>
+              <label class="field">Episode links, in chapter order <textarea name="links" rows="3" required placeholder="https://www.ivoox.com/…_rf_123456_1.html"></textarea></label>
+              <p class="field-note">One publicly downloadable episode per line. Multiple episodes become one continuous audiobook with chapter markers. Up to 200 chapters and 1 GiB total.</p>
+              <div class="button-row"><button class="button secondary" id="import-ivoox" type="submit">Import iVoox audio</button><button class="button quiet" id="cancel-ivoox" type="button" hidden>Cancel import</button></div>
+            </form>
+          </details>
           <p id="ivoox-audio-status" class="field-note" role="status" hidden></p>
-          <div id="recordings-list" class="form-stack"></div>
-          <p class="form-error" id="recording-error" role="alert" hidden></p>
-        </section>
+        </div>
+        <p class="form-error" id="recording-error" role="alert" hidden></p>
       </section>
       <section id="book-translation" role="tabpanel" aria-labelledby="learning-tab-translations" tabindex="0" hidden>
         <p id="translation-setup" class="field-note" hidden>Enable book translation in Settings → Narration or ask the administrator.</p>

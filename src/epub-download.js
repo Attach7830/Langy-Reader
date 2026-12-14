@@ -12,5 +12,5 @@ export function setEpubDownload(link, book, offline) {
   link.download = '';
   const label = original ? 'Download EPUB' : 'Download simplified EPUB';
   if (link.classList.contains('icon-button')) link.setAttribute('aria-label', label);
-  else link.textContent = label;
+  else (link.querySelector('span') || link).textContent = label;
 }

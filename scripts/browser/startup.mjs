@@ -253,12 +253,19 @@ try {
     await page.route('**/api/library', syncedBooks);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('langy-audio-updated')));
     const syncedBadge = page.locator(`[data-book="${books[0].id}"] .book-audio-badge`); await syncedBadge.waitFor();
-    assert.equal(await syncedBadge.innerText(), 'Audio synced');
+    assert.equal(await syncedBadge.innerText(), '');
+    assert.equal(await syncedBadge.locator('svg.lucide-headphones').count(), 1);
+    assert.ok(await syncedBadge.evaluate(badge => {
+      const style = getComputedStyle(badge);
+      return badge.closest('a').getAttribute('aria-label').includes('Audio synced')
+        && badge.offsetParent.classList.contains('book-cover')
+        && style.opacity === '1' && style.left === '0px' && style.bottom === '0px';
+    }));
     assert.equal(await page.locator(`[data-book="${books[1].id}"] .book-audio-badge`).count(), 0);
     assert.equal(await syncedBadge.isVisible(), true);
     await page.screenshot({ path: `browser-results/audio-synced-${mode}.png` });
     await page.unroute('**/api/library', syncedBooks);
-    results.push({ name: `${mode} refreshes the library’s Audio synced label after an audio update`, pass: true });
+    results.push({ name: `${mode} shows the headphones on the cover and keeps the audio label accessible`, pass: true });
     if (mode === 'android') {
       await page.waitForFunction(() => window.barColors?.at(-1) === '#fffdf8');
       await page.locator('#mobile-navigation [data-settings]').click();

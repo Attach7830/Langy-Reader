@@ -9,7 +9,7 @@ import { sampleBook } from '../server/sample.js';
 import { bookCovers } from '../shared/book-covers.js';
 import { bookCover, bookCoverPicker } from '../src/book-covers.js';
 import { titleLines } from '../server/default-cover.js';
-import { createCanvas } from '@napi-rs/canvas';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 test('library artwork is one persistent PNG per book design, independent of thumbnail size', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'langy-artwork-'));
@@ -28,19 +28,33 @@ test('library artwork is one persistent PNG per book design, independent of thum
   const names = await files();
   assert.equal(names.length,1);
   const saved = join(dir,'books',names[0]);
+  const small = () => library.shelfCover(library.getBook(book.id));
+  const [thumb, duplicate] = await Promise.all([small(), small()]);
+  assert.deepEqual(thumb, duplicate);
+  assert.equal(thumb.toString('ascii',8,12),'WEBP');
+  const { width, height } = await loadImage(thumb);
+  assert.deepEqual([width,height], [456,600]);
+  const cache = saved + '.shelf.webp';
+  assert.deepEqual(await readFile(cache), thumb);
+  const cacheTime = (await stat(cache)).mtimeMs;
   assert.deepEqual(await readFile(saved),a);
   const timestamp = (await stat(saved)).mtimeMs;
   library = await openLibrary(dir);
   library.editBook(book.id,{...book, series:'Short stories', seriesIndex:1});
   assert.deepEqual(await artwork(),a);
   assert.equal((await stat(saved)).mtimeMs,timestamp);
+  assert.deepEqual(await small(),thumb);
+  assert.equal((await stat(cache)).mtimeMs,cacheTime);
   library.editBook(book.id,{...book,title:'我是猫', coverStyle:'ocean', language:'zh'});
+  assert.ok(!(await small()).equals(thumb));
+  await assert.rejects(stat(cache), {code:'ENOENT'});
   assert.ok(!(await artwork()).equals(a));
   assert.equal((await files()).length,1);
   assert.notDeepEqual(await files(),names);
   assert.deepEqual(await readFile(library.filePath(library.getBook(book.id))), epub);
   await library.removeBook(book.id);
   assert.deepEqual(await files(),[]);
+  assert.ok(!(await readdir(join(dir,'books'))).some(name => name.endsWith('.shelf.webp')));
 });
 
 test('default cover titles fit below the corner controls without breaking words', () => {

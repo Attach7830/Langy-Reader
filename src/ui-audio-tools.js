@@ -1,4 +1,5 @@
-import { $, api, element, message } from './ui.js';
+import { translateUI } from './i18n.js';
+import { $, api, element, message, icon, drawIcons } from './ui.js';
 const pending = (value) => ['queued', 'running'].includes(value?.state);
 export const audioChanged = (book) => window.dispatchEvent(new CustomEvent('langy-audio-updated', { detail: { book } }));
 export function audioTools({ book, refresh }) {
@@ -40,6 +41,8 @@ export function audioTools({ book, refresh }) {
     const state = recording.rescan;
     const button = element('button', 'button secondary small', pending(state) ? 'Cancel rescan' : state?.state === 'error' ? 'Retry missed-word rescan' : 'Rescan missed words');
     button.type = 'button';
+    button.prepend(icon('search'));
+    drawIcons(button);
     button.addEventListener('click', async () => {
       if (!book()) return;
       button.disabled = true;
@@ -49,7 +52,8 @@ export function audioTools({ book, refresh }) {
       } catch (error) { message('#recording-error', error.message); button.disabled = false; }
     });
     const text = pending(state) ? `${state.state === 'queued' ? `Repair queued${state.queuePosition ? ` · position ${state.queuePosition}` : ''}` : 'Repairing missed words'} · ${state.completed} / ${state.windows} passages · ${state.added} additional matches found. Queued books take turns; existing alignment remains available.`
-      : state?.state === 'ready' ? `Rescan complete · ${state.added} additional words matched. ${state.totalWords - state.matchedBefore - state.added} words remain unconfirmed.`
+      : state?.state === 'ready' ? [translateUI('Rescan complete'), state.added + ' ' + translateUI('additional words matched'),
+          (state.totalWords - state.matchedBefore - state.added) + ' ' + translateUI('words remain unconfirmed')].join(' · ')
         : state?.state === 'error' ? state.error : state?.state === 'cancelled' ? 'Rescan cancelled. Existing alignment retained.'
           : 'Listen again around gaps while preserving recognized word positions. Unmatched speech is not forced onto the text.';
     return [button, element('p', 'field-note', text)];

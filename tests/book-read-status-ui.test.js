@@ -86,7 +86,9 @@ test('library read controls show saved status, filter books, prevent duplicate s
   assert.deepEqual(links(), ['#read/two', '#read/one'], 'zero unfamiliarity ranks before unavailable analysis');
   document.querySelector('#library-details-toggle').click();
   assert.ok([...document.querySelectorAll('.book-reading-details')].every((detail) => detail.hidden), 'reading statistics are visible only after Show reading details');
-  assert.equal(document.querySelector('#reading-filter').hidden, false); assert.equal(document.querySelector('#book-sort').hidden, false);
+  assert.equal(document.querySelector('#reading-filter'), null);
+  assert.ok(document.querySelector('#book-sort option[value="distinct"]'));
+  assert.equal(document.querySelector('#book-sort').hidden, false);
   assert.ok([...document.querySelectorAll('.book-learning')].every((detail) => !detail.open), 'quiet mode collapses book details');
   document.querySelector('#open-reading-history').click(); assert.equal(document.querySelector('#reading-history-dialog').open, true);
   assert.equal(document.querySelector('#reading-summary').closest('dialog').id, 'reading-history-dialog');

@@ -1,3 +1,5 @@
+import { interfaceLanguages } from '../shared/interface-languages.js';
+
 const codes = `
   aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy
   da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu
@@ -10,7 +12,9 @@ const codes = `
 `.trim().split(/\s+/u);
 
 const english = new Intl.DisplayNames('en', { type: 'language' });
-export function languageLabel(code) {
+const displayNames = new Map([['en',english]]);
+export function languageLabel(code, locale = 'en') {
+  if (locale !== 'en' && displayNames.has(locale)) return displayNames.get(locale).of(code);
   const language = new Intl.Locale(code);
   if (language.language === 'zh') {
     const script = language.script === 'Hans' ? 'Simplified' : language.script === 'Hant' ? 'Traditional' : '';
@@ -22,8 +26,9 @@ export const languageOptions = codes.map((code) => ({ code, label: languageLabel
   .sort((a, b) => a.label.localeCompare(b.label));
 const localizedNames = new Map();
 for (const { code, label } of languageOptions) localizedNames.set(label.toLocaleLowerCase(), code);
-for (const locale of ['en', 'es', 'pt', 'zh']) {
+for (const locale of interfaceLanguages) {
   const names = new Intl.DisplayNames(locale, { type: 'language' });
+  displayNames.set(locale, names);
   for (const code of codes) if (!localizedNames.has(names.of(code).toLocaleLowerCase())) localizedNames.set(names.of(code).toLocaleLowerCase(), code);
 }
 

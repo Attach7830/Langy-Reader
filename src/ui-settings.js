@@ -68,6 +68,15 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     return label;
   });
   $('#theme-options').append(...themeButtons);
+  function previewAppearance() {
+    const theme = themes[fields.theme.value] || themes.paper;
+    const preview = $('#font-preview');
+    preview.style.backgroundColor = theme.background;
+    preview.style.color = theme.ink;
+    if (fields.size.validity.valid) preview.style.fontSize = fields.size.value + 'px';
+    if (fields.line.validity.valid) preview.style.lineHeight = fields.line.value;
+  }
+  $('[data-settings-panel="reading"]').addEventListener('input', previewAppearance);
   $('#font-options').append(...Object.entries(fonts).map(([value, { name }]) => new Option(name, value)));
   const importedFonts = fontSettings(form);
   $('#help-options').append(...Object.entries(modes).map(([value, name]) => new Option(value === 'translation' ? 'Translation' : name, value)));
@@ -80,7 +89,8 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
   let active = false, visit = 0;
 
   function renderKeys() {
-    const rows = Object.entries(shortcuts).map(([name, label]) => {
+    function keyRow(name) {
+      const label = shortcuts[name];
       const row = element('div', 'shortcut-row');
       const listening = recording === name;
       const button = element('button', 'shortcut-key', listening ? 'Press a key…' : keyLabel(shadowKeys[name]));
@@ -96,8 +106,17 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
       });
       row.append(element('span', '', label), button);
       return row;
-    });
-    $('#shortcut-list').replaceChildren(...rows);
+    }
+    function group(title, keys) {
+      const section = element('section', 'shortcut-group');
+      section.append(element('h3', '', title), ...keys.map(keyRow));
+      return section;
+    }
+    const tools = element('div', 'shortcut-tools');
+    tools.append(group('Audio', ['playback', 'audioToolbar', 'rewindAudio', 'forwardAudio']),
+      group('Bookmarks and selection', ['bookmarks', 'bookmarkSelection', 'explainSelection']));
+    $('#shortcut-list').replaceChildren(
+      group('Reading controls', ['previous', 'next', 'alternate', 'returnLocation', 'fullscreen', 'summary', 'pinyin']), tools);
   }
 
   function section(name) {
@@ -174,6 +193,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     if (active) { select(tab); return; }
     active = true; visit++; renderingAI = false;
     form.reset();
+    for (const section of $$('.setting-fold', form)) section.open = false;
     narration.reset(); translation.reset();
     archive.reset(); covers.reset(); kavita.reset();
     devices.reset();
@@ -206,7 +226,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
 
   function select(tab) {
     section(tab);
-    if (tab === 'reading') void importedFonts.load(preferences().font);
+    if (tab === 'reading') { previewAppearance(); void importedFonts.load(preferences().font); }
     if (tab === 'ai') void loadAI();
     if (tab === 'narration') { void narration.load(); if (canConfigureAI) void translation.load(); }
     if (tab === 'sources') {void archive.load();void covers.load();void kavita.load();}

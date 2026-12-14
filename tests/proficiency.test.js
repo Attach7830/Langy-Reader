@@ -34,3 +34,48 @@ test('input hours supply exposure context without awarding proficiency and histo
   const points = Array.from({ length: 1000 }, (_, index) => ({ date: String(index), seen: index })), compact = compactHistory(points);
   assert.equal(compact.length, 180); assert.equal(compact[0], points[0]); assert.equal(compact.at(-1), points.at(-1)); assert.ok(compact.every((point) => points.includes(point)));
 });
+
+test('active sessions refresh one account snapshot every five minutes, persist across restarts and stop during inactivity', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'langy-snapshots-'));
+  t.mock.timers.enable({ apis: ['setTimeout','Date'], now: Date.parse('2026-11-26T12:00:00Z') });
+  const user = { id:'owner' }, other = { id:'other' };
+  const calls = [];
+  let threshold = 10, milliseconds = 0;
+  const deps = {
+    visitorForOwner: id => ({ id }), account: visitor => ({ id:'account-' + visitor.id }),
+    readerSettings: { get: () => ({ preferences:{ readingLanguages:['es'] } }) },
+    library: { snapshot: () => ({books:[]}) },
+    vocabulary: { preferences: () => ({threshold}), insights(visitor) { calls.push(visitor.id); return {threshold,byLanguage:[]}; } },
+    readingTime: {summary: visitor => ({byLanguage:[{language:'es',milliseconds:visitor.id === 'account-owner' ? milliseconds : 0}]})},
+  };
+  let service = openProficiency(dir, deps);
+  t.after(async () => {service.close(); await rm(dir,{recursive:true,force:true});});
+  const before = service.summary(user);
+  service.summary(other);
+  milliseconds = 60000;
+  service.changed(user);
+  t.mock.timers.tick(60000);
+  service.changed(user);
+  service.close();
+  service = openProficiency(dir, deps);
+  t.mock.timers.tick(239999);
+  assert.deepEqual(service.summary(user), structuredClone(before));
+  assert.deepEqual(calls,['owner','other']);
+  t.mock.timers.tick(1);
+  assert.deepEqual(calls,['owner','other','owner'], 'timer computes the snapshot without opening the profile');
+  assert.equal(service.summary(user).languages[0].trackedHours, 1/60);
+  assert.equal(service.summary(other).languages[0].trackedHours,0);
+  service.changed(user);
+  t.mock.timers.tick(300000);
+  assert.equal(calls.length,4);
+  t.mock.timers.tick(1200000);
+  service.summary(user);
+  assert.equal(calls.length,4,'idle visits do not re-analyze vocabulary');
+  threshold = 22;
+  assert.equal(service.summary(user).threshold,22);
+  service.summary(user,'America/Los_Angeles');
+  assert.equal(calls.length,6);
+  service.invalidate(user);
+  service.summary(user,'America/Los_Angeles');
+  assert.equal(calls.length,7);
+});

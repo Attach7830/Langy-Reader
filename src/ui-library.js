@@ -1,4 +1,4 @@
-import { translateUI } from './i18n.js';
+import { interfaceLanguage, translateUI } from './i18n.js';
 import { setEpubDownload } from './epub-download.js';
 import { importExtensions, importAccept, fileExtension, convertsToEPUB, conversionLimit, pendingImportStates } from '../shared/import-formats.js';
 import { $, api, bookFormatLabel, drawIcons, element, icon, message, toast } from './ui.js';
@@ -14,7 +14,7 @@ import { bookSharing } from './book-sharing.js';
 import { vocabularyLibrary, unfamiliarLabel, recommendationRows, bookCountLabel } from './ui-vocabulary.js';
 import { bookVocabulary } from './ui-book-vocabulary.js';
 import { bookMetadataFields } from './book-metadata-fields.js';
-import { compareLibraryBooks } from '../shared/library-order.js';
+import { compareLibraryBooks, distinctVocabulary } from '../shared/library-order.js';
 import { bookCover, bookCoverPicker } from './book-covers.js';
 import { bookFileBatch } from './book-file-batch.js';
 import { archiveBulk } from './archive-bulk.js';
@@ -37,6 +37,28 @@ import { processTasks } from './process-tasks.js';
 import { seriesKey, seriesLabel } from '../shared/book-series.js';
 
 const vocabularyLabel = (vocabulary) => vocabulary?.byLanguage?.map((item) => `${item.count.toLocaleString()} ${item.language === 'zh' ? 'Mandarin Han characters' : `${languageName(item.language)} ${item.unit}`}`).join(' · ');
+function metric(node, count, label) {
+  node.replaceChildren(element('strong', '', count.toLocaleString()), ' ', element('span', '', label));
+}
+
+function showLearningCounts(analysis, chapters, pdf) {
+  const total = $('#learning-word-count'), distinct = $('#learning-stats'), sections = $('#learning-section-count');
+  const { counts, counting, vocabulary } = analysis;
+  total.title = counting?.error || '';
+  if (counting?.error || !counts || counts.characters && counts.words) total.textContent = [wordCountLabel(analysis), counting?.error].filter(Boolean).join(' · ');
+  else metric(total, counts.characters || counts.words || 0, counts.characters ? 'characters' : 'words');
+  const groups = vocabulary?.byLanguage || [];
+  const value = groups[0]?.count ?? analysis.lemmaCount;
+  if (analysis.nativeExcluded) distinct.textContent = 'L1 vocabulary excluded';
+  else if (groups.length > 1) distinct.textContent = vocabularyLabel(vocabulary);
+  else if (value == null) distinct.textContent = analysis.state === 'error' ? 'Analysis unavailable' : 'Analyzing…';
+  else {
+    const unit = groups[0]?.unit || vocabulary?.unit || analysis.method;
+    metric(distinct, value, unit === 'characters' ? 'unique characters' : unit === 'word forms' ? 'word forms' : 'unique lemmas');
+  }
+  sections.hidden = $('#learning-contents').hidden = !chapters.length;
+  if (chapters.length) metric(sections, chapters.length, pdf ? 'Pages' : 'Sections');
+}
 const wordCountLabel = (analysis) => bookCountLabel(analysis?.counts)
   || (['missing', 'error'].includes(analysis?.counting?.state) ? 'Word count unavailable' : 'Counting words…');
 
@@ -283,6 +305,16 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     const title = element('span', 'book-title', book.title), byline = element('span', 'book-meta', meta);
     title.title = book.title; byline.title = meta;
     info.append(format, title, byline);
+    if ($('#book-sort').value === 'distinct') {
+      const count = distinctVocabulary(book.learning);
+      const label = element('span', 'book-meta');
+      if (count === null) label.textContent = 'Count unavailable';
+      else {
+        const units = new Set(book.learning.vocabulary?.byLanguage?.map(item => item.unit) || [book.learning.vocabulary?.unit || 'lemmas']);
+        label.append(count.toLocaleString(), ' ', translateUI(units.size > 1 ? 'lemmas and characters' : units.has('characters') ? 'unique characters' : 'unique lemmas'));
+      }
+      info.append(label);
+    }
     if (book.series) info.append(element('span', 'book-meta book-series', seriesLabel(book)));
     const actions = element('div', 'book-reading-actions');
     if (book.sharedWithMe) actions.append(element('span', 'book-read-badge shared-book-badge', 'Shared with you'));
@@ -329,9 +361,11 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     card.append(controls);
     if (downloaded.has(book.id)) card.append(element('span', 'book-download-badge', 'Downloaded'));
     if (book.audioSynced) {
-      const badge = element('span', 'book-read-badge book-audio-badge'); badge.title = 'Audio is ready for synchronized reading.';
-      badge.append(icon('headphones'), element('span', '', 'Audio synced'));
-      (preferences().coversOnly ? card : format).append(badge);
+      const badge = element('span', 'book-audio-badge');
+      badge.title = 'Audio is ready for synchronized reading.';
+      badge.append(icon('headphones'));
+      cover.append(badge);
+      link.setAttribute('aria-label', link.getAttribute('aria-label') + ' · ' + translateUI('Audio synced'));
     }
     const analysis = book.learning;
     // Keep one set of per-book actions for the shared mobile and desktop menu.
@@ -481,7 +515,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       (category === 'all' || (book.categoryId ?? 'uncategorized') === category) &&
       (!$('#book-format-filter').value || book.format === $('#book-format-filter').value) &&
       (!$('#book-series-filter').value || ($('#book-series-filter').value === 'none' ? !book.series : 'series:' + seriesKey(book.series) === $('#book-series-filter').value)) &&
-      (!$('#reading-filter').value || book.learning?.reading?.band === $('#reading-filter').value) &&
       (!$('#book-status-filter').value || $('#book-status-filter').value === 'shelf' && !book.setAsideAt || $('#book-status-filter').value === 'set-aside' && book.setAsideAt
         || ['read', 'unread'].includes($('#book-status-filter').value) && Boolean(book.readAt) === ($('#book-status-filter').value === 'read')) &&
       (!filter || `${book.title} ${book.author} ${book.series || ''}`.toLocaleLowerCase().includes(filter)));
@@ -490,7 +523,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     selection.update(snapshot, visible);
     books.replaceChildren(...visible.map(bookCard));
     $('#empty-library').hidden = visible.length > 0;
-    const filtering = filter || $('#book-format-filter').value || $('#book-series-filter').value || $('#reading-filter').value || !['', 'shelf'].includes($('#book-status-filter').value);
+    const filtering = filter || $('#book-format-filter').value || $('#book-series-filter').value || !['', 'shelf'].includes($('#book-status-filter').value);
     $('#empty-title').textContent = filtering ? 'No matching books' : 'No books here yet';
     $('#empty-detail').textContent = filtering ? 'Try a different search or filter.' : safeMode ? 'Ask an administrator to share a book with you.' : 'Import a book or document to get started.';
     drawIcons();
@@ -543,7 +576,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       $('#open-book-vocabulary').disabled = analysis.state !== 'ready';
       $('#upload-audio-form').hidden = !uploaded.available;
       $('#audio-upload-note').textContent = uploaded.available
-        ? 'Upload a complete audiobook or up to 200 chapter files, totalling 1 GiB and at most 72 hours per recording. Files are sorted by name; adjust their order below before upload. Preparation and sync run in the background.'
+        ? 'Select one audiobook or up to 200 chapter files. You can reorder them before uploading. Limit of 1 GiB and 72 hours.'
         : 'Upload and sync your own audiobooks on a self-hosted installation. This demo previews the reading controls.';
       $('#recordings-list').replaceChildren(...uploaded.recordings.map((recording) => {
         const item = element('div', 'recording-item');
@@ -584,13 +617,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
         return item;
       }));
       const vocabulary = analysis.vocabulary;
-      $('#learning-word-count').textContent = wordCountLabel(analysis);
-      $('#learning-word-count').title = analysis.counting?.error || '';
-      if (analysis.counting?.error) $('#learning-word-count').textContent += ` · ${analysis.counting.error}`;
-      $('#learning-stats').textContent = analysis.nativeExcluded ? 'L1 vocabulary excluded' : vocabulary?.byLanguage?.length
-        ? vocabularyLabel(vocabulary)
-        : analysis.lemmaCount == null ? `Analysis ${analysis.state}…`
-          : `${analysis.lemmaCount.toLocaleString()} ${analysis.method === 'word forms' ? 'word forms' : 'unique lemmas'} · ${analysis.wordCount.toLocaleString()} tokens${vocabulary?.characterCount ? ` · ${vocabulary.characterCount} unique Han characters` : ''}`;
+      showLearningCounts(analysis, result.chapters, learningBook.format === 'pdf');
       const breakdown = $('#learning-vocabulary'); breakdown.replaceChildren();
       if (vocabulary?.byLanguage?.length) {
         const table = element('table', 'vocabulary-table');
@@ -608,7 +635,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
           'Spanish totals group inflections and verbal participles with their base word. Attached pronouns count separately.'));
       }
       $('#learning-estimate').textContent = analysis.reading?.band
-        ? `Estimated ACTFL reading demand · ${analysis.reading.band}`
+        ? analysis.reading.band
         : analysis.reading?.state === 'error' ? 'Reading estimate unavailable.'
           : analysis.reading?.state === 'ready' ? 'Reading estimate unavailable for this text.'
             : analysis.reading?.state === 'queued' ? 'Reading demand queued for AI…'
@@ -616,7 +643,9 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
                 : 'Reading estimate awaits vocabulary analysis.';
       $('#learning-reason').textContent = analysis.reading?.error || analysis.reading?.text || '';
       $('#retry-reading-estimate').disabled = learningBook?.canEdit === false || analysis.state !== 'ready';
-      $('#retry-reading-estimate').textContent = ['queued', 'running'].includes(analysis.reading?.state) ? 'Restart reading estimate' : 'Retry reading estimate';
+      const retry = $('#retry-reading-estimate');
+      retry.title = ['queued', 'running'].includes(analysis.reading?.state) ? 'Restart reading estimate' : 'Retry reading estimate';
+      retry.setAttribute('aria-label', retry.title);
       const evidence = analysis.reading?.evidence ?? [];
       $('#learning-evidence').hidden = !evidence.length;
       $('#learning-quotes').replaceChildren(
@@ -624,6 +653,14 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
         ...evidence.map((quote) => element('blockquote', '', quote)),
       );
       const audio = result.narration.audio;
+      const generation = $('#audio-generation');
+      const ready = audio.state === 'ready';
+      if (learningParts.ready !== ready) {
+        generation.open = !ready;
+        generation.querySelector('summary').hidden = !ready;
+        generation.classList.toggle('new-recording', !ready);
+        learningParts.ready = ready;
+      }
       const working = analysis.audioPending || ['queued', 'assembling'].includes(audio.state);
       const scheduled = result.narration.scheduled;
       // Counts come from the selected text, including EPUB exclusions. The server
@@ -651,7 +688,12 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       const currentBook = learningBook;
       $('#generated-recordings').replaceChildren(...(result.narration.generated || []).map(recording=>{
         const row = element('div','button-row');
-        const remove = element('button','button quiet small','Delete audiobook'); remove.type='button';
+        const remove = element('button','icon-button audio-remove');
+        remove.type = 'button';
+        remove.title = 'Delete audiobook';
+        remove.setAttribute('aria-label', remove.title);
+        remove.append(icon('trash-2'));
+        remove.hidden = learningBook.canEdit === false || safeMode;
         remove.addEventListener('click',async()=>{
           if (!window.confirm('Delete this generated recording of “' + currentBook.title + '”? The book will stay in your library.')) return;
           remove.disabled=true;
@@ -661,9 +703,12 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
             await refresh();
           } catch (error) { message('#learning-error',error.message); remove.disabled=false; }
         });
-        row.append(element('span','field-note',new Date(recording.created).toLocaleString()+' · '+Math.ceil(recording.duration/60)+' min'),remove);
+        row.append(element('span','field-note',new Date(recording.created).toLocaleString(interfaceLanguage(), {
+          dateStyle:'medium', timeStyle:'short',
+        })+' · '+Math.ceil(recording.duration/60)+' min'),remove);
         return row;
       }));
+      drawIcons($('#generated-recordings'));
       const download = $('#book-audio-download');
       download.hidden = audio.state !== 'ready';
       if (audio.state === 'ready') { download.href = audio.url; download.download = learningBook.title + '.mp3'; }
@@ -674,6 +719,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
         renderChapters(result.chapters);
       }
       const toolsWorking = audioUI.update(result, uploaded, imported);
+      $('#audio-ivoox').hidden = $('#ivoox-audio-form').hidden;
       clearTimeout(learningTimer);
       if (['queued', 'running'].includes(analysis.state) || ['queued', 'running'].includes(analysis.reading?.state)
         || ['queued', 'running'].includes(analysis.counting?.state)
@@ -759,11 +805,13 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     const timing = $('#adjust-audio-timing');
     timing.hidden = !editableTiming(book);
     if (!timing.hidden) {
-      timing.textContent = `Adjust ${book.format.toUpperCase()} audio sync`;
+      timing.querySelector('span').textContent = `Adjust ${book.format.toUpperCase()} audio sync`;
       timing.setAttribute('aria-controls', `${book.format}-timing-dialog`);
     }
     $('#edit-book-languages').hidden = book.canEdit === false || snapshot.demo && book.id === 'sample';
     $('#similar-books').replaceChildren();
+    for (const group of learningDialog.querySelectorAll('details')) group.open = false;
+    $('#learning-cover').replaceChildren(bookCover(book));
     $('#learning-title').textContent = book.title;
     message('#learning-file-size', Number.isFinite(book.bytes) && book.bytes >= 0
       ? `File size: ${bytes(book.bytes)} · ${bookFormatLabel(book)}` : '');
@@ -1109,7 +1157,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   $('#gutenberg-more').addEventListener('click',()=>{cataloguePage++;void searchGutenberg(true);});
   $('#configure-archive').addEventListener('click', () => bookDialog.close());
   search.addEventListener('input', render);
-  $('#reading-filter').addEventListener('change', render);
   $('#book-sort').addEventListener('change', render);
   $('#book-status-filter').addEventListener('change', render);
   $('#book-categories').addEventListener('change', showFolderLanguage);

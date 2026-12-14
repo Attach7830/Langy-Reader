@@ -52,3 +52,12 @@ test('series sorting keeps numeric reading order, including prequels and unnumbe
   assert.equal(seriesKey(' ＳＴＯＲＩＥＳ '), 'stories');
   assert.equal(seriesLabel({ series: 'Stories', seriesIndex: 0 }), 'Stories · Book 0');
 });
+
+test('distinct vocabulary orders measured multilingual counts before missing data regardless of AI bands or pins', () => {
+  const book = (id, byLanguage, band, starredAt = null) => ({id, starredAt, addedAt: 1,
+    learning: {state:'ready', reading:{band}, vocabulary:{byLanguage}}});
+  const books = [book('missing', [], 'Novice', 12), book('forms', [{unit:'word forms', count:2}], 'Novice'),
+    book('mixed', [{unit:'lemmas',count:120}, {unit:'characters',count:45}], 'Novice'),
+    book('spanish', [{unit:'lemmas',count:150}], 'Advanced'), book('mandarin', [{unit:'characters',count:132}], 'Superior')];
+  assert.deepEqual(books.sort((a,b) => compareLibraryBooks(a,b,'distinct')).map(b => b.id), ['mandarin','spanish','mixed','missing','forms']);
+});

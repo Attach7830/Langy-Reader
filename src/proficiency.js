@@ -4,11 +4,11 @@ import { baseLanguage } from '../shared/language.js';
 import { activityIn, periodBounds } from '../shared/profile-calendar.js';
 import { readingDuration } from './ui-reading-time.js';
 import { compactHistory, comprehensionLevels } from '../shared/proficiency.js';
-import { translateUI } from './i18n.js';
+import { interfaceLanguage, loadInterfaceLanguage, translateUI } from './i18n.js';
 import { profileCalendar } from './reading-calendar.js';
 import { proficiencyChart } from './proficiency-chart.js';
 
-const format = (value) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value);
+const format = (value) => new Intl.NumberFormat(interfaceLanguage(), { maximumFractionDigits: 1 }).format(value);
 export function proficiencyPage({ preferences }) {
   const calendar = $('#period-date'), buttons = [...document.querySelectorAll('[data-period]')];
   const showCalendar = profileCalendar();
@@ -25,36 +25,40 @@ export function proficiencyPage({ preferences }) {
   calendar.onchange=()=>{ if (!calendar.value || !calendar.validity.valid) calendar.value=today(); renderChart(); };
   for (const button of buttons) button.onclick=()=>{ period=button.dataset.period; renderChart(); };
   const preferenceKey = () => JSON.stringify([preferences().nativeLanguage,preferences().readingLanguages]);
-  let clearChart, preferenceRevision, active = false, epoch = 0, result, controller, saving = false;
+  let clearChart, preferenceRevision, active = false, epoch = 0, result, controller, saving = false, timer;
   const language = $('#proficiency-language'), metric = $('#proficiency-metric'), form = $('#proficiency-form');
   for (const id of ['reading','listening']) $('#proficiency-' + id).replaceChildren(...comprehensionLevels.map((level) => new Option(level.label, level.value)));
   const native = () => baseLanguage(preferences().nativeLanguage, '');
   const allowed = () => (result?.languages || []).filter((item) => baseLanguage(item.language, '') !== native());
-  function renderChoices() {
-    const previous = language.value, choices = allowed(); language.replaceChildren(...choices.map((item) => new Option(languageLabel(item.language), item.language)));
+  function renderChoices(preserveInputs = false) {
+    const previous = language.value, choices = allowed();
+    language.replaceChildren(...choices.map(item => new Option(languageLabel(item.language,interfaceLanguage()), item.language)));
     if (choices.some((item) => item.language === previous)) language.value = previous;
-    $('#proficiency-content').hidden = !choices.length; $('#proficiency-empty').hidden = Boolean(choices.length); render();
+    $('#proficiency-content').hidden = !choices.length; $('#proficiency-empty').hidden = Boolean(choices.length);
+    render(preserveInputs && language.value === previous);
   }
-  function render() {
+  function render(preserveInputs = false) {
     const data = allowed().find((item) => item.language === language.value); if (!data) return;
-    $('#proficiency-language-title').textContent = languageLabel(data.language);
+    $('#proficiency-language-title').textContent = languageLabel(data.language,interfaceLanguage());
     $('#proficiency-known-label').textContent = data.unit === 'characters' ? 'Likely familiar Han characters' : 'Likely familiar lemmas';
     $('#proficiency-seen').textContent = format(data.seen); $('#proficiency-seen-unit').textContent = data.unit === 'characters' ? 'Han characters encountered' : 'lemmas encountered';
     $('#proficiency-known').textContent = format(data.likelyKnown); $('#proficiency-hours').textContent = format(data.totalHours);
     $('#proficiency-books').textContent = format(data.books); $('#proficiency-authors').textContent = `${format(data.authors)} identifiable authors in your current library`;
     $('#proficiency-threshold').textContent = translateUI('A word counts as likely familiar after {limit} exposures. This is an estimate of exposure.')
       .replace('{limit}',format(result.threshold));
-    $('#proficiency-hours-detail').textContent = `${format(data.trackedHours)} active reading hours in Langy + ${format(data.outsideHours)} estimated hours outside Langy.`;
+    $('#proficiency-hours-detail').textContent = `${format(data.trackedHours)} ${translateUI('active reading hours in Langy')} + ${format(data.outsideHours)} ${translateUI('estimated hours outside Langy.')}`;
     for (const kind of ['reading','listening']) {
       const estimate = data[kind + 'Estimate']; $('#proficiency-' + kind + '-range').textContent = estimate.range || 'Not estimated yet';
-      $('#proficiency-' + kind + '-basis').textContent = estimate.range ? `Tentative ${kind} range · ${estimate.evidence.toLowerCase()}` : 'Choose a comprehension check below to estimate a broad range.';
+      $('#proficiency-' + kind + '-basis').textContent = estimate.range ? [kind === 'reading' ? 'Tentative reading range' : 'Tentative listening range', estimate.evidence].join(' · ') : 'Choose a comprehension check below to estimate a broad range.';
     }
     $('#proficiency-familiarity').hidden = data.familiarEncounterPercent == null;
     $('#proficiency-familiarity-meter').value = data.familiarEncounterPercent || 0;
     $('#proficiency-familiarity-caption').textContent = `${format(data.familiarEncounterPercent || 0)}% of logged encounters involve vocabulary above your exposure threshold. Frequent vocabulary contributes more to this measure. It estimates familiarity in your recorded reading, rather than comprehension.`;
     $('#proficiency-exposure-note').textContent = translateUI('{count} recorded encounters · {read} while reading · {marked} from books marked as read')
       .replace('{count}',format(data.exposures)).replace('{read}',format(data.trackedExposures)).replace('{marked}',format(data.completionExposures));
-    $('#proficiency-input-hours').value = data.outsideHours; $('#proficiency-reading').value = data.readingCheck; $('#proficiency-listening').value = data.listeningCheck;
+    if (!preserveInputs) {
+      $('#proficiency-input-hours').value = data.outsideHours; $('#proficiency-reading').value = data.readingCheck; $('#proficiency-listening').value = data.listeningCheck;
+    }
     renderChart();
   }
   function renderChart() {
@@ -70,7 +74,7 @@ export function proficiencyPage({ preferences }) {
     if (period!=='all') {
       $('#period-prev').disabled=bounds.start<='0001-01-01';
       $('#period-next').disabled=bounds.end>today();
-      const date = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeZone:'UTC'});
+      const date = new Intl.DateTimeFormat(interfaceLanguage(),{dateStyle:'medium',timeZone:'UTC'});
       $('#period-heading').textContent = date.formatRange(new Date(bounds.start),new Date(Date.parse(bounds.end)-86400000));
       const values = [[totals.days,'active days'],[totals.books,'books explored'],[totals.fresh,data.unit==='characters'?'new characters':'new lemmas'],[readingDuration(totals.milliseconds),'tracked time']];
       $('#period-totals').replaceChildren(...values.map(([value,title])=>{
@@ -82,7 +86,10 @@ export function proficiencyPage({ preferences }) {
     const label = kind==='fresh' ? 'New vocabulary per day' : kind==='time' ? 'Reading minutes per day' : hours ? 'Input hours' : kind === 'known' ? `Likely familiar ${data.unit === 'characters' ? 'Han characters' : 'lemmas'}` : `Encountered ${data.unit === 'characters' ? 'Han characters' : 'lemmas'}`;
     $('#proficiency-chart-label').textContent = label; clearChart?.(); if (points.length) clearChart=proficiencyChart($('#proficiency-chart'),compactHistory(points),{label,hours:hours || kind==='time'});
     else { clearChart=undefined; $('#proficiency-chart').replaceChildren(element('p','field-note','No observations for this measure in this period.')); }
-    $('#proficiency-chart-note').textContent = kind==='fresh' || kind==='time' ? 'Daily totals for recorded activity dates.' : 'Cumulative values on recorded dates. ' + (kind === 'seen' ? 'Vocabulary history uses recorded first encounters, including books you marked read. Lines connect actual records.' : hours ? 'Input-hour observations begin when you first open this page. Outside hours are your cumulative estimate; edits do not invent an earlier history.' : 'Familiar-vocabulary observations begin on this page. Only observations using your current exposure threshold are shown.');
+    $('#proficiency-chart-note').textContent = kind==='fresh' || kind==='time' ? 'Daily totals for recorded activity dates.'
+      : kind === 'seen' ? 'Vocabulary history uses recorded first encounters, including books you marked read. Lines connect actual records.'
+      : hours ? 'Hours include time tracked in Langy and your estimate of time spent elsewhere.'
+      : 'Only observations using your current exposure threshold are shown.';
     const table = $('#proficiency-history'); table.replaceChildren(...points.slice().reverse().map((point) => { const row = document.createElement('tr'); row.append(element('td', '', point.date), element('td', '', format(point.value))); return row; }));
   }
   language.addEventListener('change', () => { message('#proficiency-status'); render(); }); metric.addEventListener('change', renderChart);
@@ -93,16 +100,40 @@ export function proficiencyPage({ preferences }) {
     catch (error) { if (active && epoch === visit) message('#proficiency-status', error.message); }
     finally { saving = false; $('#proficiency-save').disabled = false; }
   });
+  async function refresh() {
+    if (document.hidden || saving || !active || !result) return;
+    const previous = result;
+    try {
+      const value = await api('/api/proficiency', { signal: controller.signal });
+      if (saving || !active || previous !== result || value.accountId !== previous.accountId || value.updated === previous.updated) return;
+      const row = allowed().find(item => item.language === language.value);
+      const editing = row && ($('#proficiency-input-hours').value !== String(row.outsideHours)
+        || Number($('#proficiency-reading').value) !== row.readingCheck || Number($('#proficiency-listening').value) !== row.listeningCheck);
+      if (calendar.value === previous.today) calendar.value = value.today;
+      result = value;
+      renderChoices(editing);
+    } catch { /* Keep the last snapshot during a network interruption. */ }
+  }
   return {
     async open() {
+      clearInterval(timer);
+      timer = setInterval(refresh, 5 * 60 * 1000);
+      document.addEventListener('visibilitychange', refresh);
       active = true; preferenceRevision = preferenceKey(); const visit = ++epoch; controller?.abort(); const task = controller = new AbortController();
       // Remove stale graphs immediately when accounts or L1 settings change.
       clearChart?.(); clearChart=undefined; $('#proficiency-chart').replaceChildren(); result = null; language.replaceChildren(); $('#proficiency-content').hidden = true; $('#proficiency-empty').hidden = true;
       message('#proficiency-status', 'Loading your reading history…');
-      try { const value = await api('/api/proficiency', { signal: task.signal }); if (active && visit === epoch) { result = value; renderChoices(); message('#proficiency-status'); } }
+      try {
+        const [value] = await Promise.all([api('/api/proficiency', { signal: task.signal }), loadInterfaceLanguage(interfaceLanguage())]);
+        if (active && visit === epoch) { result = value; renderChoices(); message('#proficiency-status'); }
+      }
       catch (error) { if (active && visit === epoch && !task.signal.aborted) message('#proficiency-status', error.message); }
     },
     preferencesChanged() { if (active && preferenceRevision !== preferenceKey()) void this.open(); },
-    leave() { clearChart?.(); clearChart=undefined; active = false; epoch++; controller?.abort(); result = null; $('#proficiency-chart').replaceChildren(); },
+    leave() {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      clearChart?.(); clearChart=undefined; active = false; epoch++; controller?.abort(); result = null; $('#proficiency-chart').replaceChildren();
+    },
   };
 }

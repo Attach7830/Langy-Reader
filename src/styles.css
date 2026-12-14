@@ -348,9 +348,12 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 .book-title { font-weight: 750; }
 .book-meta { margin-top: 3px; font-size: 12px; color: var(--muted); }
 .book-read-badge { display: inline-block; margin-top: 7px; padding: 2px 7px; border-radius: 4px; background: var(--brand-soft); color: var(--ink); font-size: 11px; font-weight: 600; }
-.book-audio-badge { display:flex; align-items:center; gap:5px; width:fit-content; }
-.book-audio-badge svg { flex: none; width: 13px; height: 13px; }
-.book-format-row .book-audio-badge { background: transparent; margin: 0; padding: 0; color: var(--muted); font-weight: 500; }
+.book-audio-badge {
+  position: absolute; bottom: 0; left: 0; z-index: 2; opacity: 1;
+  width: clamp(25px, 22%, 34px); aspect-ratio: 1; border-top-right-radius: 100%;
+  color: var(--ink); background: var(--surface); box-shadow: 0 0 4px #0002;
+}
+.book-audio-badge svg { position: absolute; left: 14%; bottom: 14%; width: 52%; height: 52%; }
 .book-star { position: absolute; top: 7px; right: 7px; width: 38px; height: 38px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); }
 .book-star[aria-pressed="true"] { color: var(--ink); background: var(--brand-soft); }
 .book-star[aria-pressed="true"] svg { fill: currentColor; }
@@ -368,7 +371,6 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
   .book-card .book-cover { padding: 8px 6px 8px 10px; }
   .book-card .cover-title { font-size: 20cqi; }
   .book-card .cover-author { font-size: 9px; }
-  .book-card .book-audio-badge { max-width: 100%; overflow-wrap: anywhere; }
   .book-card .book-format, .book-card .book-reading-details { overflow-wrap: anywhere; }
   .book-card .cover-sample { gap: 2px; }
   .book-card .cover-sample svg { width: 34cqi; height: 34cqi; }

@@ -2,6 +2,7 @@ import { translationPanel } from '../src/ui-translation.js';
 import { sentenceReader } from '../src/sentence-reader.js';
 import { adjustEpubTiming } from '../src/epub-timing.js';
 import { proficiencyPage } from '../src/proficiency.js';
+import { yearReviews } from '../src/year-reviews.js';
 import { kavitaConnection } from '../src/kavita.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -901,7 +902,8 @@ test('synced audio is visible in quiet and covers-only libraries and refreshes a
   };
   const ui = libraryScreen({ progress: {}, onRemove() {}, preferences: () => ({ quietLibrary: true, coversOnly: true }) });
   t.after(() => ui.dispose()); await ui.refresh();
-  assert.equal(document.querySelector('[data-book="synced"] .book-audio-badge').textContent, 'Audio synced');
+  assert.equal(document.querySelector('[data-book="synced"] .book-cover .book-audio-badge').textContent, '');
+  assert.match(document.querySelector('[data-book="synced"] a').getAttribute('aria-label'), /Audio synced/);
   assert.equal(document.querySelector('[data-book="unsynced"] .book-audio-badge'), null);
   assert.equal(document.querySelector('#books').dataset.coversOnly, 'true');
   assert.equal(document.querySelector('[data-book="synced"] .book-reading-details').hidden, true);
@@ -909,7 +911,7 @@ test('synced audio is visible in quiet and covers-only libraries and refreshes a
   books[0].audioSynced = false; books[1].audioSynced = true;
   window.dispatchEvent(new dom.window.CustomEvent('langy-audio-updated', { detail: { book: 'synced' } }));
   await until(() => !document.querySelector('[data-book="synced"] .book-audio-badge'));
-  assert.equal(document.querySelector('[data-book="unsynced"] .book-audio-badge').textContent, 'Audio synced');
+  assert.ok(document.querySelector('[data-book="unsynced"] .book-cover .book-audio-badge svg'));
 });
 
 test('folder editor loads its ABS link, saves a folder-scoped change and keeps existing mappings when untouched', async (t) => {
@@ -969,6 +971,44 @@ test('Process approval buttons submit an explicit decision and completed work re
 });
 
 
+test('a failed year review image leaves language totals available and retries without generating a new preview', async t => {
+  const dom = await browser(t);
+  t.mock.method(globalThis, 'setInterval', () => 0);
+  const queue = [401,404,503,200];
+  const paths = [];
+  globalThis.fetch = async (path,options={}) => {
+    paths.push(path);
+    if (path.endsWith('/languages')) return Response.json({languages:[
+      {language:'es',days:10,books:2,milliseconds:600000,fresh:50},
+    ]});
+    if (path.includes('.png')) {
+      const status=queue.shift();
+      return new Response('test', {status, headers:{'Content-Type':'image/png'}});
+    }
+    return Response.json({years:[2026],featured:2026,version:'dec'});
+  };
+  yearReviews();
+  const dialog = document.querySelector('#review-dialog'), retry=document.querySelector('#review-retry');
+  const preview = document.querySelector('#review-preview');
+  document.querySelector('[data-year-archive]').click();
+  for (const [status,reason] of [[401,/Sign in again/],[404,/unavailable/],[503,/server could not load/]]) {
+    await until(() => !retry.hidden && !document.querySelector('#review-languages').hidden);
+    const note = document.querySelector('#review-note').textContent;
+    assert.match(note,reason);
+    assert.ok(note.includes('HTTP '+status));
+    assert.match(document.querySelector('#review-rows').textContent,/Spanish/);
+    assert.ok(preview.hidden);
+    retry.click();
+  }
+  await until(() => preview.src.startsWith('blob:'));
+  preview.dispatchEvent(new dom.window.Event('load'));
+  assert.equal(preview.hidden,false);
+  assert.equal(document.querySelector('#review-download').href,preview.src);
+  assert.ok(!paths.includes('/api/proficiency/reviews/preview'));
+  dialog.close();
+  assert.equal(preview.hasAttribute('src'),false);
+});
+
 test('reading profile renders one language at a time, removes L1 even from stale results and saves account-scoped hours', async (t) => {
   let ui; t.after(()=>ui?.leave()); const dom = await browser(t); let l1 = 'en-US', saved;
   const language = (code) => ({ language:code, unit:code==='zh'?'characters':'lemmas', seen:30, likelyKnown:5, exposures:120, trackedExposures:100, completionExposures:20, books:2, authors:1, trackedHours:1, outsideHours:2, totalHours:3, readingCheck:2, listeningCheck:1, readingEstimate:{range:'Novice–Intermediate',evidence:'Partial exposure record'}, listeningEstimate:{range:'Novice',evidence:'Partial exposure record'}, history:{seen:[{date:'2026-11-20',seen:20},{date:'2026-11-26',seen:30}],observations:[{date:'2026-11-26',known:5,threshold:20,hours:3}]} });
@@ -989,7 +1029,14 @@ test('reading profile renders one language at a time, removes L1 even from stale
   assert.equal(document.activeElement,dateCell('2026-11-19'));
   assert.equal(dateCell('2026-11-19').getAttribute('aria-label').endsWith('0 min'),true);
   document.querySelector('#proficiency-input-hours').value='150';
-  for (const [period,seconds] of [['year',22],['month',22],['week',15],['day',15]]) {
+  Object.defineProperty(document, 'hidden', { configurable:true, value:false });
+  data.updated = Date.now();
+  data.languages[1].activity[0].ms = 180000;
+  document.dispatchEvent(new dom.window.Event('visibilitychange'));
+  await until(() => dateCell('2026-11-20').getAttribute('aria-label').endsWith('3 min'));
+  assert.equal(document.querySelector('#proficiency-input-hours').value,'150');
+  assert.equal(document.querySelector('#proficiency-language').value,'es');
+  for (const [period,seconds] of [['year',15],['month',15],['week',15],['day',15]]) {
     document.querySelector('[data-period='+period+']').click();
     assert.ok(document.querySelector('#period-totals').textContent.includes(seconds+'s'));
   }

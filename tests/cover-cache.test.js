@@ -12,11 +12,11 @@ test('cover caching reuses images, refreshes revisions, bounds storage, and isol
   const cache = createCoverCache({ owner: () => owner, enabled: () => enabled, storage: () => storage, limit: 2,
     async request() { requests++; return new Response('COVER', { headers: { 'Content-Type': 'image/png' } }); } });
   const book = { id: 'book', updatedAt: 1 };
-  const first = await cache.source(book); assert.ok(first.startsWith('data:image/png;base64,')); assert.equal(requests, 1);
-  assert.equal(await cache.source(book), first); assert.equal(requests, 1);
+  const first = await cache.source(book); assert.equal(first.type,'image/png'); assert.equal(await first.text(),'COVER'); assert.equal(requests, 1);
+  assert.equal(await (await cache.source(book)).text(), await first.text()); assert.equal(requests, 1);
   await cache.source(book,true);
   assert.equal(requests,2);
-  assert.equal(await cache.source(book),first);
+  assert.equal(await (await cache.source(book)).text(),await first.text());
   assert.equal(requests,2,'switching between original and generated artwork keeps both variants cached');
   owner = 'two'; await cache.source(book); assert.equal(requests, 3);
   await cache.source({ ...book, updatedAt: 2 }); assert.equal(requests, 4); assert.equal(stored.get('langy-covers-two').size, 1, 'superseded covers are removed');
@@ -27,6 +27,6 @@ test('cover caching reuses images, refreshes revisions, bounds storage, and isol
 
 test('disabled or unavailable cover storage falls back to normal image loading', async () => {
   const cache = createCoverCache({ owner: () => '', storage: () => undefined });
-  assert.equal(await cache.source({ id: 'book', addedAt: 10 }), '/api/books/book/cover?revision=10');
-  assert.equal(await cache.source({ id:'book', addedAt:10 },true), '/api/books/book/cover?revision=10&display=1');
+  assert.equal(await cache.source({ id: 'book', addedAt: 10 }), '/api/books/book/cover?revision=10&thumb=1');
+  assert.equal(await cache.source({ id:'book', addedAt:10 },true), '/api/books/book/cover?revision=10&display=1&thumb=1');
 });

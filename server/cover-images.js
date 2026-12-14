@@ -42,3 +42,34 @@ export async function decodeCover(bytes) {
   } catch (error) { if (error instanceof RequestError) throw error; throw new RequestError(422, 'Choose a JPEG, PNG, WebP, GIF or AVIF image.'); }
   finally { await rm(folder, { recursive: true, force: true }); }
 }
+
+// Only the shelf uses these files. Preserve the embedded/uploaded cover and
+// the full-resolution generated PNG for downloads, exports and editing.
+const thumbnailQueue = [];
+let encoders = 0;
+export async function encodeShelfCover(path, type, generatedPNG) {
+  if (encoders >= 2) await new Promise(resolve => thumbnailQueue.push(resolve));
+  else encoders++;
+  try {
+    if (generatedPNG) {
+      const { createCanvas, loadImage } = await import('@napi-rs/canvas');
+      const canvas = createCanvas(456, 600);
+      const context = canvas.getContext('2d');
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(await loadImage(await generatedPNG()), 0, 0, 456, 600);
+      return await canvas.encode('webp', 86);
+    }
+    // Limit embedded EPUB artwork to the same dimensions as cover uploads.
+    const format = { 'image/jpeg':'jpeg_pipe', 'image/png':'png_pipe', 'image/webp':'webp_pipe', 'image/gif':'gif', 'image/avif':'mov' }[type];
+    if (!format) return null;
+    const { stdout } = await run('ffmpeg', ['-nostdin', '-v', 'error', '-max_alloc', '67108864', '-max_pixels', '25000000',
+      '-threads', '1', '-protocol_whitelist', 'file,pipe', '-f', format, '-i', path, '-frames:v', '1', '-map_metadata', '-1',
+      '-filter_threads', '1', '-vf', "scale=w='min(456,iw)':h='min(684,ih)':force_original_aspect_ratio=decrease",
+      '-c:v', 'libwebp', '-quality', '82', '-threads', '1', '-f', 'webp', 'pipe:1'],
+    { timeout: 10000, encoding: 'buffer' });
+    return stdout.length ? stdout : null;
+  } finally {
+    if (thumbnailQueue.length) thumbnailQueue.shift()();
+    else encoders--;
+  }
+}

@@ -48,6 +48,12 @@ test('cover uploads validate the image, preserve the book and replace just the d
   assert.equal(create.status,201);
   const book = await create.json(), endpoint = base+'/api/books/'+book.id;
   const display = async () => Buffer.from(await (await fetch(endpoint+'/cover?display=1')).arrayBuffer());
+  const shelf = async () => {
+    const image = await fetch(endpoint+'/cover?display=1&thumb=1');
+    assert.equal(image.headers.get('content-type'), 'image/webp');
+    return Buffer.from(await image.arrayBuffer());
+  };
+  const defaultThumb = await shelf();
   assert.equal((await display()).readUInt32BE(16),760);
   const upload = bytes => {
     const body = new FormData();
@@ -61,6 +67,7 @@ test('cover uploads validate the image, preserve the book and replace just the d
   assert.equal(updated.thumbnailType,'image/png');
   const saved = await display();
   assert.equal(saved.readUInt32BE(16),1);
+  assert.ok(!(await shelf()).equals(defaultThumb));
   assert.equal((await upload('<svg/>')).status,422);
   assert.equal((await upload(Buffer.alloc(4 * 1024 ** 2 + 1))).status,413);
   assert.deepEqual(await display(),saved);

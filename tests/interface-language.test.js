@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { setInterfaceLanguage, translateUI } from '../src/i18n.js';
+import { readFile } from 'node:fs/promises';
+import { interfaceLanguages } from '../shared/interface-languages.js';
+import { interfaceLabel, loadInterfaceLanguage, setInterfaceLanguage, translateUI } from '../src/i18n.js';
 import { learningLanguages } from '../shared/learning-languages.js';
 import { validatePreferences } from '../shared/reader-preferences.js';
 
@@ -20,6 +22,57 @@ test('interface language switches independently, retains select values, and neve
   setInterfaceLanguage('en'); assert.equal(document.querySelector('h1').textContent, 'Your library'); assert.equal(button.textContent, 'Save offline');
   assert.equal(translateUI('File size', 'es'), 'Tamaño del archivo');
   assert.equal(translateUI('Podcast mode', 'pt'), 'Modo podcast');
+  const chooser = document.createElement('button');
+  chooser.setAttribute('aria-label', 'Book options for Read · $&');
+  chooser.textContent = 'Retry image';
+  document.body.append(chooser);
+  for (const locale of interfaceLanguages.slice(1)) {
+    assert.doesNotThrow(() => validatePreferences({ uiLanguage:locale }));
+    await setInterfaceLanguage(locale);
+    assert.equal(document.documentElement.lang, locale);
+    assert.equal(document.documentElement.dir, ['ar','ur'].includes(locale) ? 'rtl' : 'ltr');
+    assert.notEqual(chooser.textContent, 'Retry image', locale);
+    assert.notEqual(chooser.getAttribute('aria-label'), 'Book options for Read · $&', locale);
+    assert.ok(chooser.getAttribute('aria-label').includes('Read · $&'),locale);
+    assert.notEqual(translateUI('Reading minutes per day'), 'Reading minutes per day', locale);
+    assert.equal(document.querySelector('select').value, 'Advanced');
+    assert.equal(document.querySelector('#viewer').textContent, 'Read');
+  }
+  setInterfaceLanguage('en');
+  assert.equal(chooser.textContent, 'Retry image');
+  assert.equal(chooser.getAttribute('aria-label'), 'Book options for Read · $&');
+});
+test('all interface catalogs include the same labels and keep their placeholders', async () => {
+  const dom = new JSDOM(await readFile(new URL('../index.html',import.meta.url),'utf8'));
+  const values = [...dom.window.document.querySelectorAll('[name="uiLanguage"] option')].map(option => option.value);
+  assert.deepEqual(values, interfaceLanguages);
+  const complete = new Set();
+  for (const el of dom.window.document.querySelectorAll('button,a,summary,option,label,legend,th,dt,h1,h2,h3,h4,[title],[placeholder],[aria-label],[alt]')) {
+    if (el.closest('pre,code,kbd,datalist,[data-user-content],#viewer,textarea,.editorial-chapter p,.editorial-chapter li,.editorial-chapter blockquote')) continue;
+    const add = text => {
+      const key = text?.trim();
+      if (key && /[A-Za-z]/u.test(key) && !/^(?:https?:|EPUB$|PDF$|CC-CEDICT$|OAPEN$)|@/u.test(key)) complete.add(key);
+    };
+    for (const name of ['title','placeholder','aria-label','alt']) add(el.getAttribute(name));
+    if (el.matches('button,a,summary,option,label,legend,th,dt,h1,h2,h3,h4')) {
+      for (const node of el.childNodes) if (node.nodeType === 3) add(node.data);
+    }
+  }
+  dom.window.close();
+  const placeholders = text => (text.match(/\{[a-z]+\}/gu) || []).sort();
+  for (const locale of values.slice(1)) {
+    await loadInterfaceLanguage(locale);
+    const catalog = (await import('../src/locales/'+locale+'.js')).default;
+    for (const key of Object.keys(catalog)) complete.add(key);
+  }
+  for (const locale of values.slice(1)) {
+    for (const key of complete) {
+      const label = interfaceLabel(key, locale);
+      assert.ok(label, locale+' missing '+key);
+      assert.ok(label.trim() && !label.includes('<unk>'),locale+' invalid '+key);
+      assert.deepEqual(placeholders(label),placeholders(key),locale+' invalid '+key);
+    }
+  }
 });
 test('L1 removes native-language book metrics without mutating analysis or changing literal word counts', () => {
   const analysis = { lemmaCount: 9, wordCount: 100, vocabulary: { unit: 'lemmas', count: 7, lemmaCount: 9, characterCount: 3, characters: { total: 10, unique: 3, inventory: '中文书' }, byLanguage: [

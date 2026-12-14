@@ -114,7 +114,8 @@ const readingTime = openReadingTime(dir, { section: (book, key) => learning.voca
 const toolsForBook = bookTools({ learning, ai });
 const offlinePack = offlinePacks({ learning, mandarin, lookupSynonyms });
 const readingAccount = (visitor) => ({ id: readerSettings.get(visitor).accountId, owner: visitor?.id || '', expires: visitor?.expires ?? null });
-const proficiency = openProficiency(dir, { vocabulary:learning.vocabulary, readingTime, library, readerSettings, account:readingAccount });
+const proficiency = openProficiency(dir, { vocabulary:learning.vocabulary, readingTime, library, readerSettings, account:readingAccount,
+  visitorForOwner: accounts.visitorForOwner, zoneFor: visitor => reviews.zoneFor(visitor) });
 const reviews = openReviews(dir, {
   account: readingAccount, demo, activity: proficiency.activity,
   visitors: () => accounts.enabled ? accounts.list().filter(user => !user.disabled && (user.expiresAt == null || user.expiresAt > Date.now()))
@@ -134,6 +135,7 @@ const vocabularyMeaning = vocabularyMeanings({ vocabulary: learning.vocabulary, 
 const translations = demo ? null : openTranslations(dir, { accounts, library, learning, scheduler });
 function afterImport(book, details = {}, visitor) {
   const source = library.getBook(book.id, visitor);
+  proficiency.invalidate(visitor ?? accounts.visitorForOwner(source.owner, source.expires));
   learning.scheduleAudiobook(source, details);
   const target = details.sentenceTarget;
   if (target && !source.l1Folder && translations?.allowed(source.owner)
@@ -569,8 +571,8 @@ app.get('/api/settings/opds', (req, res) => res.json({
   authenticated: !demo && accounts.enabled, pageSize: opdsPageSize,
 }));
 app.get('/api/storage', async (req, res) => res.json(await storageFor(req.visitor)));
-app.get('/api/proficiency', (req,res)=>res.json(proficiency.summary(req.visitor, reviews.zoneFor(req.visitor))));
-app.put('/api/proficiency', (req,res)=>res.json(proficiency.save(req.body ?? {},req.visitor,reviews.zoneFor(req.visitor))));
+app.get('/api/proficiency', (req,res)=>res.json(proficiency.summary(req.visitor)));
+app.put('/api/proficiency', (req,res)=>res.json(proficiency.save(req.body ?? {},req.visitor)));
 app.get('/api/proficiency/reviews', async (req,res) => {
   res.set('Cache-Control','private, no-store').json(await reviews.catalogue(req.visitor,req.query.zone));
 });
@@ -593,7 +595,11 @@ app.get('/api/proficiency/reviews/:year.png', async (req,res) => {
 app.get('/api/reading-time', (req, res) => res.json(readingTime.summary(readingAccount(req.visitor))));
 app.post('/api/books/:id/reading-time', (req, res) => {
   const book = library.getBook(req.params.id, req.visitor), account = readingAccount(req.visitor);
-  try { res.json(readingTime.record(book, req.body ?? {}, account)); }
+  try {
+    const result = readingTime.record(book, req.body ?? {}, account);
+    if (result.recordedMs > 0) proficiency.changed(req.visitor);
+    res.json(result);
+  }
   catch (error) { if (error.accountChanged) return res.status(409).json({ error: error.message, accountChanged: true }); throw error; }
 });
 app.get('/api/discovery', (req, res) => res.json(discovery.status(req.visitor)));
@@ -704,6 +710,7 @@ app.post('/api/library/bulk', (req, res) => {
     }
   }
   if (action === 'read' || action === 'unread') learning.vocabulary.syncCompletions(req.visitor);
+  if (['read', 'unread', 'move'].includes(action)) proficiency.invalidate(req.visitor);
   res.json({ count: ids.length, failed });
 });
 app.get('/api/vocabulary', (req, res) => res.json(learning.vocabulary.catalogue(req.visitor, req.query)));
@@ -730,7 +737,9 @@ app.get('/api/books/:id/vocabulary/sections/:key', (req, res) => {
 app.post('/api/books/:id/vocabulary/seen', (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
   if (!req.visitor?.safeMode) learning.ensure(book);
-  res.json(learning.vocabulary.record(book, req.body ?? {}, req.visitor));
+  const result = learning.vocabulary.record(book, req.body ?? {}, req.visitor);
+  proficiency.changed(req.visitor);
+  res.json(result);
 });
 app.get('/api/books/:id/recommendations', (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
@@ -777,6 +786,7 @@ app.post('/api/books/:id/cover', ...demoUploads, uploadCover, async (req,res) =>
 app.patch('/api/books/:id', async (req, res) => {
   const details = await library.resolveBookDetails(req.params.id, req.body ?? {}, req.visitor);
   const book = library.editBook(req.params.id, details, req.visitor);
+  proficiency.invalidate(req.visitor);
   learning.ensure(library.getBook(book.id, req.visitor));
   res.json(book);
 });
@@ -784,6 +794,7 @@ app.patch('/api/books/:id/read-status', (req, res) => {
   const status = library.setReadStatus(req.params.id, req.body ?? {}, req.visitor);
   if (status.readAt && !req.visitor?.safeMode) learning.ensure(library.getBook(status.id, req.visitor));
   learning.vocabulary.syncCompletions(req.visitor);
+  proficiency.invalidate(req.visitor);
   res.json(status);
 });
 app.patch('/api/books/:id/currently-reading', (req, res) => res.json(library.setCurrentlyReading(req.params.id, req.body ?? {}, req.visitor)));
@@ -795,6 +806,7 @@ app.get('/api/archive/search', (req, res) => {
 });
 app.delete('/api/books/:id', async (req, res) => {
   await library.removeBook(req.params.id, req.visitor);
+  proficiency.invalidate(req.visitor);
   translations?.forget(req.params.id);
   pdfCleanup?.forget(req.params.id);
   await learning.remove(req.params.id);
@@ -896,7 +908,12 @@ app.get('/api/books/:id/file', (req, res) => {
 });
 app.get('/api/books/:id/cover', async (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
-  if (!book.thumbnailType || req.query.display === '1' && book.coverStyle !== 'auto') {
+  const generated = !book.thumbnailType || req.query.display === '1' && book.coverStyle !== 'auto';
+  if (req.query.thumb === '1' && (generated || book.coverStyle === 'auto')) {
+    const thumbnail = await library.shelfCover(book).catch(() => null);
+    if (thumbnail) return res.type('image/webp').send(thumbnail);
+  }
+  if (generated) {
     return res.type('image/png').send(await library.defaultCover(book));
   }
   res.type(book.thumbnailType).sendFile(library.coverPath(book), { dotfiles: 'allow' });

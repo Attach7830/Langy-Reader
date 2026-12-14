@@ -1,3 +1,5 @@
+import { interfaceLanguages } from '../shared/interface-languages.js';
+
 // Interface text only. Book content, generated explanations and dictionary
 // meanings keep their independently selected languages.
 const phrases = [
@@ -795,28 +797,76 @@ const phrases = [
 const messages = Object.fromEntries(phrases.map(([en, es, pt, zh]) => [en, { en, es, pt, zh }]));
 let language = 'en', observer;
 const sources = new WeakMap(), attributeSources = new WeakMap();
-const excluded = '#viewer,#word-help,.book-title,.book-meta,.book-cover,#reading-title,#reading-subtitle,#podcast-book-title,#narration-chapter,#summary-body,#summary-detail-body,#summary-detail-title,#summary-question-answer,#character-guide-output,#book-search-results,#learning-title,#offline-book-title,#book-metadata-status,.discovery-card > h2,.discovery-card > p,[data-user-content],datalist,script,style,textarea';
+const excluded = 'pre,code,kbd,#viewer,#word-help,.book-title,.book-meta,.book-cover,#reading-title,#reading-subtitle,#podcast-book-title,#narration-chapter,#summary-body,#summary-detail-body,#summary-detail-title,#summary-question-answer,#character-guide-output,#book-search-results,#learning-title,#offline-book-title,#book-metadata-status,.discovery-card > h2,.discovery-card > p,[data-user-content],datalist,script,style,textarea';
 export const interfaceLanguage = () => language;
+// Additional labels load once per chosen language. No reading material or
+// account information is submitted to a translation service.
+const catalogs = new Map();
+const loading = new Map();
+export function loadInterfaceLanguage(locale) {
+  if (locale === 'en' || catalogs.has(locale) || !interfaceLanguages.includes(locale)) return;
+  if (!loading.has(locale)) {
+    const task = import(`./locales/${locale}.js`).then(module => {
+      catalogs.set(locale, new Map(Object.entries(module.default)));
+      if (language === locale && globalThis.document?.body) scan(document.body);
+    }).catch(() => {
+      // A missing offline asset should never prevent opening a book.
+      console.warn('Interface language unavailable', locale);
+    }).finally(() => loading.delete(locale));
+    loading.set(locale, task);
+  }
+  return loading.get(locale);
+}
+
+export function interfaceLabel(key, locale = language) {
+  if (locale === 'en') return key;
+  return catalogs.get(locale)?.get(key) || messages[key]?.[locale];
+}
+
 export function translateUI(value, locale = language) {
-  if (messages[value]) return messages[value][locale] || value;
-  const parts = value.split(' · '), translated = parts.map((part) => {
-    const match = /^([^:]+): (.+)$/u.exec(part); return match && messages[match[1]] ? `${messages[match[1]][locale] || match[1]}: ${match[2]}` : part;
-  });
-  return translated.join(' · ');
+  if (locale === 'en' || !value) return value;
+  const lookup = key => interfaceLabel(key, locale);
+  const direct = lookup(value);
+  if (direct) return direct;
+  // Match generated control labels before splitting on separators. A book
+  // title may itself contain a separator or match a translated UI label.
+  const book = /^(Analysis and audio for |Book options for |Mark )(.+?)( as (?:un)?read)?$/u.exec(value);
+  if (book) {
+    const suffix = book[1] === 'Mark ' ? book[3] || '' : '';
+    const template = lookup(book[1] + '{book}' + suffix);
+    if (template) return template.replace('{book}', () => book[2] + (suffix ? '' : book[3] || ''));
+  }
+  const role = /^Role for (.+)$/u.exec(value);
+  if (role && lookup('Role')) return lookup('Role') + ' · ' + role[1];
+  const shortcut = /^(.+) hotkey$/u.exec(value);
+  if (shortcut) return (lookup('Hotkey') || lookup('Hotkeys') || 'Hotkey') + ' · ' + (lookup(shortcut[1]) || shortcut[1]);
+  return value.split(' · ').map(part => {
+    const exact = lookup(part);
+    if (exact) return exact;
+    const hotkey = /^(.+?) (\([^)]+\))$/u.exec(part);
+    if (hotkey && lookup(hotkey[1])) return lookup(hotkey[1]) + ' ' + hotkey[2];
+    const label = /^([^:]+): (.+)$/u.exec(part);
+    if (label && lookup(label[1])) return lookup(label[1]) + ': ' + label[2];
+    const count = /^([\p{N}.,٫٬]+(?:%| [KMGTPE]?i?B)?) (.+)$/u.exec(part);
+    if (count && lookup(count[2])) return count[1] + ' ' + lookup(count[2]);
+    const year = /^Your (\d{4}) Year in Review$/u.exec(part);
+    if (year) return (lookup('Year in Review') || 'Year in Review') + ' ' + year[1];
+    return part;
+  }).join(' · ');
 }
 function ignore(node) { return node.parentElement?.closest(excluded); }
 function text(node) {
   if (ignore(node) || !node.data?.trim()) return;
   let state = sources.get(node);
   if (!state || node.data !== state.rendered) state = { source: node.data };
-  const trimmed = state.source.trim(), next = state.source.replace(trimmed, translateUI(trimmed));
+  const trimmed = state.source.trim(), next = state.source.replace(trimmed, () => translateUI(trimmed));
   state.rendered = next; sources.set(node, state); if (node.data !== next) node.data = next;
 }
 function attributes(element) {
   if (!element.matches || element.closest(excluded)) return;
   if (element.tagName === 'OPTION' && !element.hasAttribute('value')) element.value = element.textContent;
   const saved = attributeSources.get(element) || {};
-  for (const name of ['title', 'aria-label', 'placeholder']) {
+  for (const name of ['title', 'aria-label', 'placeholder', 'alt']) {
     const value = element.getAttribute(name); if (!value) continue;
     let state = saved[name]; if (!state || value !== state.rendered) state = { source: value };
     state.rendered = translateUI(state.source); saved[name] = state; if (value !== state.rendered) element.setAttribute(name, state.rendered);
@@ -831,8 +881,10 @@ function scan(root) {
   const walker = document.createTreeWalker(root, 4); while (walker.nextNode()) text(walker.currentNode);
 }
 export function setInterfaceLanguage(value) {
-  language = ['en', 'es', 'pt', 'zh'].includes(value) ? value : 'en';
-  document.documentElement.lang = language; scan(document.body);
+  language = interfaceLanguages.includes(value) ? value : 'en';
+  document.documentElement.lang = language;
+  document.documentElement.dir = ['ar','ur'].includes(language) ? 'rtl' : 'ltr';
+  scan(document.body);
   const names = new Intl.DisplayNames(language, { type: 'language' });
   for (const option of document.querySelectorAll('#languages option')) { try { option.label = names.of(option.value); } catch {} }
   if (!observer && typeof MutationObserver !== 'undefined') {
@@ -841,6 +893,7 @@ export function setInterfaceLanguage(value) {
       else if (record.type === 'attributes') attributes(record.target);
       else for (const added of record.addedNodes) scan(added);
     } });
-    observer.observe(document.body, { subtree: true, characterData: true, childList: true, attributes: true, attributeFilter: ['title', 'aria-label', 'placeholder'] });
+    observer.observe(document.body, { subtree: true, characterData: true, childList: true, attributes: true, attributeFilter: ['title', 'aria-label', 'placeholder', 'alt'] });
   }
+  return loadInterfaceLanguage(language);
 }

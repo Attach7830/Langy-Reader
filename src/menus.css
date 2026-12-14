@@ -1,0 +1,245 @@
+/* Shared controls for the settings screen and book tools. */
+:is(.settings-page, #learning-dialog, #ocr-dialog, #book-actions-dialog, #review-dialog) {
+  --inset: clamp(14px, 2.5vw, 22px);
+  --target: 36px;
+  --nav-text: 13px;
+}
+:is(.settings-page, #learning-dialog, #book-actions-dialog, #review-dialog) .button {
+  font-size: 13px; min-height: var(--target); padding: 6px 10px; line-height: 1.35;
+  white-space: normal; gap: 7px; border-radius: 7px;
+}
+:is(.settings-page, #learning-dialog, #book-actions-dialog) :is(.button, .icon-button, summary) > :is(svg, span) { pointer-events: none; }
+:is(.settings-page, #learning-dialog, #book-actions-dialog) :is(.button, summary) svg { flex: none; width: 17px; height: 17px; }
+:is(.settings-page, #learning-dialog, #review-dialog) :is(.field, .checkbox-row, .field-note) { font-size: 13px; }
+:is(.settings-page, #learning-dialog) .form-stack { gap: 11px; min-width: 0; }
+:is(.settings-page, #learning-dialog) :is(.field, .form-stack) > :is(select, input:not([type=checkbox],[type=radio])) {
+  min-width: 0; min-height: var(--target); max-width: 100%; padding-block: 6px;
+}
+:is(.settings-page, #learning-dialog) .sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+:is(.settings-page .tabs, #learning-dialog .dialog-tabs, #ocr-dialog .dialog-tabs) {
+  display: flex; flex-wrap: nowrap; gap: 0; padding: 0 10px; overflow-x: auto;
+  scrollbar-width: thin; border-block-end: 1px solid var(--border);
+}
+:is(.settings-page .tabs, #learning-dialog .dialog-tabs, #ocr-dialog .dialog-tabs) button {
+  flex: 1 0 auto; padding: 8px 9px; min-height: 42px; font-size: var(--nav-text); font-weight: 600;
+  background: transparent; color: var(--muted); border: 0; border-radius: 0; white-space: nowrap;
+}
+:is(.settings-page .tabs, #learning-dialog .dialog-tabs, #ocr-dialog .dialog-tabs) button:is([aria-current=true], [aria-selected=true]) {
+  color: var(--brand); box-shadow: inset 0 -2px var(--brand); background: transparent;
+}
+:is(.settings-page .tabs, #learning-dialog .dialog-tabs, #ocr-dialog .dialog-tabs) button:hover { color: var(--ink); background: var(--well); }
+:is(.settings-page .tabs, #learning-dialog .dialog-tabs, #ocr-dialog .dialog-tabs) button:focus-visible { outline-offset: -3px; }
+.settings-page .settings-heading { padding: 10px var(--inset); gap: 12px; }
+.settings-heading h1 { font-size: 28px; line-height: 1.1; }
+.settings-page #settings-back { padding-inline-start: 0; color: var(--muted); }
+.settings-page [data-settings-panel] { padding: 16px var(--inset); grid-template-columns: minmax(0,1fr); gap: 14px; font-size: 14px; }
+.settings-page .settings-actions { padding: 10px var(--inset); }
+.settings-page #account-settings-status { font-size: 12px; padding: 0 var(--inset) 10px; }
+.settings-page [data-settings-panel] h3, #learning-dialog h3 { font: 600 15px/1.4 "DM Sans", sans-serif; margin: 0; }
+.fold-list, .setting-fold { min-width: 0; }
+.setting-fold, .account-archive { border-block-start: 1px solid var(--border); }
+.setting-fold > summary, .account-archive {
+  cursor: pointer; display: flex; align-items: center; gap: 11px; width: 100%; padding: 12px 3px;
+  font-weight: 600; font-size: 14px; line-height: 1.4; color: var(--ink); min-height: 46px;
+  list-style: none; text-align: start;
+}
+:is(.setting-fold, .account-user, #account-create-options) > summary::-webkit-details-marker { display: none; }
+.setting-fold > summary svg, .account-archive svg { color: var(--brand); flex: none; width: 17px; height: 17px; }
+.setting-fold > summary span { margin-inline-end: auto; }
+.setting-fold > summary small { color: var(--muted); font-weight: 400; font-size: 12px; text-align: end; }
+.setting-fold > summary::after, .account-summary::after {
+  content: ""; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg); margin: 0 6px 3px; flex: none;
+}
+.setting-fold[open] > summary::after, .account-user[open] > summary::after { transform: rotate(225deg); margin-block: 4px 0; }
+.setting-fold[open] > summary, .setting-fold > summary:hover, .account-archive:hover { color: var(--brand); }
+.setting-fold > :last-child:not(summary) { margin-bottom: 15px; }
+.setting-fold > .fold-content { padding-inline: 31px; }
+.setting-fold .form-stack > .button { justify-self: start; }
+.setup-help { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.setup-help > summary, #learning-evidence > summary { cursor: pointer; font-weight: 600; }
+.setup-help > :not(summary) { margin-block-start: 8px; }
+
+/* A single swatch row, live reader sample, then the reading essentials. */
+.appearance-sample { display: grid; grid-template-columns: 1.35fr 1fr; align-items: stretch; gap: 20px; }
+.settings-page .theme-options { grid-template-columns: repeat(5,minmax(0,1fr)); gap: clamp(6px,1vw,12px); }
+.theme-option { min-width: 0; align-content: start; font-weight: 400; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.theme-option:has(:checked) { color: var(--brand); font-weight: 600; }
+#font-preview {
+  display: grid; place-content: center; text-align: center; margin: 0; padding: 10px 16px; border: 1px solid var(--border);
+  border-radius: 8px; overflow-wrap: anywhere; min-width: 0; max-height: 9rem; overflow: auto;
+}
+.appearance-fields { display: grid; grid-template-columns: 1.25fr 1.1fr 1fr .65fr .7fr; gap: 12px; align-items: end; }
+.appearance-fields select, .appearance-fields input { width: 100%; }
+.settings-page #font-size-device-note { margin: -5px 0 0; font-size: 12px; color: var(--muted); }
+#font-options-fold fieldset { border: 0; padding: 0; margin: 0; }
+#library-options .field-note, #display-options .field-note { margin: 3px 0; }
+#library-options label + .field-note { margin-block-start: -7px; }
+#gesture-options .fold-content, #display-options .fold-content { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; }
+#gesture-options .setup-help { grid-column: 1/-1; }
+[data-settings-panel=devices] .setting-fold > summary { min-height: 55px; }
+[data-settings-panel=devices] .storage-status { padding: 0; margin: 0; }
+[data-settings-panel=devices] .fold-list { margin-top: 3px; }
+.settings-page #abs-connection { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#abs-connection > :not(.field) { grid-column: 1/-1; }
+
+/* Each summary is also the disclosure button for the corresponding user. */
+.account-identity, #account-create-options > summary, .shortcut-intro {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px; list-style: none; justify-content: space-between;
+}
+.account-identity > div:first-of-type { flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
+.account-identity strong { font-size: 16px; }
+.account-identity .button-row { gap: 4px; }
+.account-archive { background: transparent; border-width: 1px 0 0; border-style: solid; border-color: var(--border); }
+.account-archive svg:last-child { margin-inline-start: auto; color: var(--muted); }
+.account-avatar {
+  width: 32px; height: 32px; font-size: 13px; font-weight: 600; display: grid;
+  place-items: center; border-radius: 50%; color: var(--brand); background: var(--brand-soft);
+}
+.account-identity .account-avatar { width: 42px; height: 42px; font-size: 18px; }
+#account-panel #account-password-fields, #account-admin #account-create-fields {
+  border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end;
+}
+#account-create-fields :is(fieldset, .button) { grid-column: 1/-1; }
+#account-admin #account-create-options > summary { padding: 0; }
+#account-admin #account-create-options[open] > summary { margin-bottom: 18px; }
+#users-heading { font-size: 16px; }
+#user-total { margin-inline-start: 5px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#account-users { gap: 0; }
+#account-users .account-user { display: block; border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 0; }
+#account-admin .account-summary {
+  display: grid; list-style: none; gap: 10px; grid-template-columns: auto minmax(0,1fr) minmax(130px,.85fr) minmax(85px,.35fr) auto;
+  align-items: center; margin: 0; min-height: 52px; padding: 9px 3px;
+}
+.account-summary:hover, .account-user[open] .account-summary { color: var(--brand); }
+.account-state { display: contents; font-size: 13px; font-weight: 400; color: var(--muted); }
+.account-status { display: flex; align-items: center; gap: 7px; }
+.account-status::before { content: ""; width: 7px; height: 7px; background: var(--brand); border-radius: 50%; flex: none; }
+.account-status.disabled::before { background: var(--muted); }
+.account-user > :is(.button-row,details) { margin-inline-start: 45px; font-size: 13px; }
+.account-user > details { padding-block: 4px 9px; }
+.account-user > .button-row { gap: 5px; }
+.account-user details > .button { margin-block-start: 10px; }
+.account-user > .button-row > .button { font-size: 12.5px; padding-inline: 8px; }
+#shortcut-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 32px; align-items: start; }
+#shortcut-list h3 { font-size: 13px; color: var(--brand); padding-bottom: 5px; }
+.shortcut-group + .shortcut-group { margin-block-start: 15px; }
+.shortcut-row { min-height: 39px; font-size: 13px; gap: 8px; padding-block: 4px; }
+.shortcut-row:last-child { border: 0; }
+.shortcut-key { min-width: 38px; font-size: 13px; min-height: 26px; line-height: 1.25; flex: none; }
+.shortcut-key:hover { border-color: var(--focus); }
+
+/* Keep the book and its file details visible while browsing the tabs. */
+:is(#learning-dialog, #ocr-dialog, #book-actions-dialog, #review-dialog) .modal-header {
+  padding: 12px var(--inset); gap: 12px; align-items: center;
+}
+:is(#learning-dialog, #ocr-dialog, #book-actions-dialog, #review-dialog) .modal-header h2 {
+  font: 600 18px/1.28 "DM Sans", sans-serif; overflow-wrap: anywhere; margin: 0; letter-spacing: -.02em;
+}
+#learning-cover { flex: 0 0 39px; width: 39px; }
+#learning-cover .book-cover { padding: 0; border-radius: 3px; box-shadow: none; outline: none; }
+#learning-cover .book-cover > span { display: none; }
+.learning-heading { flex: 1; min-width: 0; }
+#learning-file-size { font-size: 12px; margin-top: 4px; }
+#learning-dialog .modal-body, #book-actions-dialog .modal-body, #review-dialog .modal-body {
+  padding: 15px var(--inset); font-size: 14px; line-height: 1.5; gap: 10px;
+}
+#learning-dialog .dialog-tabs:has([data-tab=translations]:not([hidden])) { display: flex; }
+#learning-dialog .dialog-tabs { flex-wrap: nowrap; }
+#learning-dialog [role=tabpanel] { gap: 12px; }
+.learning-metrics { display: flex; flex-wrap: wrap; background: var(--well); padding: 13px 0; border-radius: 9px; }
+.learning-metrics p { flex: 1 1 28%; min-width: 0; text-align: center; color: var(--muted); padding: 0 8px; font-size: 12px; }
+.learning-metrics p + p { border-inline-start: 1px solid var(--border); }
+.learning-metrics strong { display: block; font-size: 20px; color: var(--ink); line-height: 1.25; font-variant-numeric: tabular-nums; }
+.book-tool-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px 12px; }
+.book-tool-list:not(:has(> :not([hidden]))) { display: none; }
+#learning-dialog .book-tool-list .button, #generated-rescan > button.button {
+  justify-content: flex-start; text-align: start; gap: 10px; padding: 8px 5px; font-weight: 600; background: transparent;
+}
+#learning-dialog .book-tool-list .button:hover, #generated-rescan > button.button:hover { background: var(--well); }
+.book-tool-list svg, #generated-rescan svg { color: var(--brand); }
+.reading-estimate { border-top: 1px solid var(--border); padding-block-start: 10px; }
+.estimate-heading, .audio-current { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#learning-dialog .estimate-heading h3 { font-size: 13px; }
+#learning-estimate { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 6px; color: var(--brand); background: var(--brand-soft); }
+#retry-reading-estimate { margin-inline-start: auto; }
+#learning-dialog :is(#retry-reading-estimate, .audio-remove) { min-width: var(--target); min-height: var(--target); color: var(--muted); }
+#learning-dialog :is(#retry-reading-estimate, .audio-remove) svg { width: 16px; height: 16px; }
+#learning-dialog .audio-remove:hover { color: var(--danger); }
+#learning-reason { margin: 4px 0 10px; font-size: 14px; line-height: 1.55; }
+#learning-contents > summary { padding-bottom: 4px; }
+#learning-vocabulary { overflow: auto; }
+#learning-words > button { justify-self: start; }
+#learning-dialog #learning-audio { gap: 6px; }
+.audio-current { padding: 12px 14px; background: var(--well); border-radius: 9px; gap: 8px 14px; margin-bottom: 6px; }
+.audio-current > div { flex: 1 1 200px; min-width: 0; }
+.audio-current:not(:has(#book-audio-status:not(:empty),#generated-recordings > *,a:not([hidden]))) { display: none; }
+#book-audio-status { font-size: 14px; color: var(--ink); font-weight: 600; }
+#generated-recordings .button-row { gap: 4px; align-items: center; }
+#learning-dialog #generated-rescan { gap: 0; padding-bottom: 6px; }
+#generated-rescan .field-note { padding-inline: 5px; }
+#audio-generation.new-recording { border: 0; }
+#audio-generation > .button-row { margin-block: 5px 12px; }
+#learning-dialog #audio-upload-note { margin-bottom: 10px; }
+#learning-audio .fold-list > p:not([hidden]) { margin: 6px 0 12px; }
+#learning-audio .setting-fold > summary { font-size: 13px; }
+#learning-audio .setting-fold > .form-stack > button { justify-self: start; }
+#book-actions-dialog #book-actions-body { gap: 3px; padding: 8px; }
+#book-actions-body > .button { min-height: 40px; }
+#book-actions-body > .button.secondary { background: transparent; }
+#book-actions-body > .button.secondary:hover { background: var(--well); border-color: transparent; }
+/* Mirror the controls while preserving document and timeline coordinates. */
+:root[dir="rtl"] :is(#viewer, .book-cover, input[type=url], input[type=email], code, kbd, #reading-days) { direction: ltr; }
+:root[dir="rtl"] :is(.book-title, .book-meta, #reading-title, #learning-title, [data-user-content]) { unicode-bidi: plaintext; }
+:root[dir="rtl"] :is(.settings-page, #learning-dialog) :is(.field, .field-note, summary, .book-tool-list .button) { text-align: start; }
+:root[dir="rtl"] :is(.settings-page, #learning-dialog) :is(.button, .tabs button, .dialog-tabs button) { line-height: 1.55; }
+#review-dialog .button-row:has(> [hidden] + [hidden]) { display: none; }
+@media (max-width: 810px) {
+  .appearance-sample { grid-template-columns: 1fr; gap: 12px; }
+  .appearance-fields { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .appearance-fields > label { grid-column: span 2; }
+  .appearance-fields > label:nth-child(-n+2) { grid-column: span 3; }
+  #shortcut-list { gap: 18px; }
+}
+@media (max-width: 660px) {
+  .settings-page .settings-heading { padding-block: 7px; gap: 10px; }
+  .settings-heading h1 { font-size: 24px; }
+  .settings-page .tabs { gap: 0; padding: 0 6px; }
+  #shortcut-list, #account-panel #account-password-fields, #account-admin #account-create-fields,
+  #gesture-options .fold-content, #display-options .fold-content, .settings-page #abs-connection {
+    grid-template-columns: minmax(0,1fr);
+  }
+  #account-admin .account-summary { grid-template-columns: auto minmax(0,1fr) auto auto; grid-template-rows: auto auto; gap: 1px 9px; }
+  .account-summary .account-avatar { grid-row: 1/3; }
+  .account-tier { grid-column: 2; grid-row: 2; }
+  .account-status { grid-column: 3; grid-row: 1/3; }
+  .account-summary::after { grid-column: 4; grid-row: 1/3; }
+  .account-user > :is(.button-row,details) { margin-inline-start: 0; }
+  .setting-fold > .fold-content { padding-inline: 0; }
+  .setting-fold > summary small { max-width: 45%; }
+  .settings-page .field > :is(input,select) { font-size: 16px; }
+  .appearance-fields { gap: 10px 7px; }
+  .appearance-fields label.field { font-size: 12px; }
+  #font-preview { padding: 9px; }
+}
+@media (max-width: 490px) {
+  #learning-dialog { --nav-text: 12px; }
+  #learning-dialog .dialog-tabs { padding: 0 4px; }
+  #learning-dialog .dialog-tabs button { padding-inline: 5px; }
+  #learning-dialog .modal-header { gap: 9px; padding-block: 10px; }
+  #learning-dialog .modal-header h2 { font-size: 16px; }
+  #learning-dialog .book-tool-list { grid-template-columns: 1fr; gap: 0; }
+  .learning-metrics p { padding-inline: 4px; }
+  .learning-metrics strong { font-size: 18px; }
+  .appearance-fields label.field:nth-child(3) { grid-column: 1/-1; }
+  .appearance-fields label.field:nth-child(n+4) { grid-column: span 3; }
+  .settings-page .theme-option { font-size: 11px; }
+  .shortcut-intro { gap: 3px; }
+  .account-identity > .button-row { width: 100%; }
+}
+@media (pointer: coarse) {
+  :is(.settings-page, #learning-dialog, #ocr-dialog, #book-actions-dialog, #review-dialog) { --target: 44px; }
+  .shortcut-key { min-height: 38px; min-width: 44px; }
+}
