@@ -87,7 +87,7 @@ export function epubNarration(db) {
       return content.get(key);
     };
     const blocks = structure.get(book.id, current.key);
-    const headings = chapterHeadingCandidates(read(current.key), JSON.parse(blocks.speechBlocks || '[]'));
+    const headings = chapterHeadingCandidates(read(current.key), JSON.parse(blocks.speechBlocks || '[]'), current.title);
     // Present saved audiobook boundaries as editable exclusions in their sections.
     const cuts = exclusions.filter((range) => !chosen || chosen.has(range.key));
     if (start?.offset > 0) cuts.push({ key: start.key, from: 0, to: start.offset });

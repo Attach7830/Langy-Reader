@@ -43,9 +43,11 @@ For bundled Ollama, add `TRANSLATION_MODEL=translategemma:4b` to your Compose en
 
 For an existing book, open **Analysis & audio → Translations**, choose a language and select **Generate translation**. Langy saves the sentence pairs with the original book. You can choose English here even if you have no native language set. Generation uses the full indexed text, including sections excluded from narration. Scanned PDFs need OCR first. You can close the app while the server works. After correcting the text, use **Refresh sentence translations**.
 
-Choose **Read with translations** or **⋯ → Sentence translations** in the reader. The strip above the book shows the current sentence’s meaning. Hover over a word or tap it to see the usual word popup next to the text. When audio is paused, the strip follows the sentence you point to. **Hide** conceals the sentence meaning and **Show** brings it back. Close the strip with **×**.
+Choose **Read with translations** or press **T** in the reader to toggle the sentence strip. Change the key under **Settings → Hotkeys**. Longer translations scroll within the two-line strip. Hover over a word or tap it to see the usual word popup next to the text. When audio is paused, the strip follows the sentence you point to. **Hide** conceals the sentence meaning and **Show** brings it back. Close the strip with **×**.
 
-During playback the source highlight and meaning follow the recording’s timestamps, including after a seek or speed change. **Approximate timing** indicates estimated positions, including pages with only start and end times. Langy skips number-only headings and hides any previously saved translations for them. Pairs are private to the owner, require a connection to Langy and are unavailable in Safe mode and L1 folders.
+For Spanish, Langy gives the translator nearby sentences from the same section and hints for known regional vocabulary such as *esculcar*. Use **Refresh sentence translations** on a previously translated book to revisit these words. When the book and model are unchanged, Langy keeps the other saved sentences.
+
+During playback the source highlight and meaning follow the recording’s timestamps, including after a seek or speed change. **≈** indicates approximate timing, including pages with only start and end times. Langy skips number-only headings and hides any previously saved translations for them. Pairs are private to the owner, require a connection to Langy and are unavailable in Safe mode and L1 folders.
 
 If an earlier version created a translated copy, open **Translations** on the original and choose **Link existing translation** for that language. From the copy, **Open original book’s translations** takes you there. Langy checks the most recent export, its source text and the translation settings. It reuses matching sentence pairs and sends any unmatched passages to the configured model. If it cannot verify the copy, it translates from the original. Keep the copy until you have checked the pairs.
 
@@ -130,6 +132,10 @@ Year in Review covers January 1 through December 31. Its daily calendar adds tra
 Keep `.env` unchanged after changing an administrator password in the app: the in-app password survives normal restarts. Explicitly changing the initial `READER_USER` or `READER_PASSWORD` in `.env` is an administrator recovery path and revokes that account's old sessions. Back up the entire data directory, including `accounts.sqlite`, and keep credentials outside Git. Removing `READER_PASSWORD` after accounts have been created does not reopen anonymous access. An installation that has never configured accounts can still run in the existing trusted-LAN, passwordless mode.
 
 ## Reading controls
+
+While a library or book is loading, you can play **Page Flight**. Tap, click or press **Space** to keep the book aloft and collect stars. It uses the selected theme and closes as soon as loading finishes.
+
+In the EPUB audiobook text editor, turn on chapter spacing to preview a blank line after each detected heading. Save the selection to use the spacing in Langy, or download a formatted EPUB to keep a separate copy. Chapter pauses in the recording are controlled separately.
 
 The browser and Android app show a loading screen until the signed-in library and initial view are ready. It reports the current stage, elapsed time and saved-book counts during offline cache loading. Failed startup offers **Try again**. Background **Process queue** entries show section/passage counts during narration and vocabulary analysis, repair-window counts, download progress, current stages and elapsed time where available. Updated PaddleOCR services report live pages processed; older services and built-in OCR remain usable with a stage indicator when no percentage is available. Server status checks are distinct from worker progress, and a completed page/section counter does not mean that final file saving has finished. Rebuild `reader` for the shared app/browser interface and `paddle-ocr` for live OCR page counts; existing APKs load the updated interface from the server.
 
@@ -254,6 +260,7 @@ In the category editor, optionally choose a **Folder language**. Saving assigns 
 | P | Play or pause narration |
 | A | Show or hide the audio toolbar without pausing narration |
 | Y | Show or hide inline pinyin |
+| T | Show or hide the current sentence translation in a book with linked translations |
 | B | Return to the location before following an internal book link |
 | K, while text is selected | Bookmark the selected passage |
 | E, while text is selected | Explain the selected passage |

@@ -122,7 +122,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     tools.append(group('Audio', ['playback', 'audioToolbar', 'rewindAudio', 'forwardAudio']),
       group('Bookmarks and selection', ['bookmarks', 'bookmarkSelection', 'explainSelection']));
     $('#shortcut-list').replaceChildren(
-      group('Reading controls', ['previous', 'next', 'alternate', 'returnLocation', 'fullscreen', 'summary', 'pinyin']), tools);
+      group('Reading controls', ['previous', 'next', 'alternate', 'returnLocation', 'fullscreen', 'summary', 'pinyin', 'sentenceTranslation']), tools);
   }
 
   function section(name) {

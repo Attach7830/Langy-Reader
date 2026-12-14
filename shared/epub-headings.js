@@ -18,9 +18,27 @@ export function isChapterHeading(title, allowCounter = true) {
   return !title.endsWith('.') || /^[\p{L}.]+\s+(?:\d+|[IVXLCDM]+)\.$/iu.test(title);
 }
 
-export function chapterHeadingCandidates(text, blocks) {
+// Some books put the chapter number and its title in separate paragraphs.
+// Group them only at the section opening, using the contents label as evidence.
+export function openingHeadingSize(first, second, sectionTitle) {
+  if (!first || first.length > 150) return 0;
+  const compact = value => (value || '').replace(/\s+/gu, '');
+  const label = compact(sectionTitle);
+  const shortHan = /^[\p{Script=Han}]{1,12}$/u;
+  if (second && first.length + second.length < 150 && isChapterHeading(first)
+      && (compact(first + second) === label || counter.test(first) && shortHan.test(second)
+        && (!label || label === compact(first) || label === compact(second) || /^Section\d+$/iu.test(label)))) return 2;
+  if (label === compact(first) && !/[。！？!?…]$/u.test(first)) return 1;
+  return /^[1-9]\d{0,2}[.、]?\s+[\p{Script=Han}]{1,12}$/u.test(first) ? 1 : 0;
+}
+
+export function chapterHeadingCandidates(text, blocks, sectionTitle) {
   const candidates = [];
-  for (const { from, to, kind } of blocks) {
+  const line = block => block && text.slice(block.from, block.to).trim();
+  const opening = openingHeadingSize(line(blocks[0]), line(blocks[1]), sectionTitle);
+  if (opening) candidates.push({ from: blocks[0].from, to: blocks[opening - 1].to });
+  for (let index = opening; index < blocks.length; index++) {
+    const { from, to, kind } = blocks[index];
     if (to - from > 150) continue;
     const title = text.slice(from, to).trim();
     if (!/[\p{L}\p{N}]/u.test(title)) continue;
@@ -28,6 +46,18 @@ export function chapterHeadingCandidates(text, blocks) {
     candidates.push({ from, to });
   }
   return candidates;
+}
+
+// A single space separates indexed blocks. Use one code unit for a line
+// break in the selectable text so exclusions retain their original offsets.
+export function markHeadingBreaks(text, headings) {
+  let start = 0, result = '';
+  for (const { to } of headings || []) {
+    if (text[to] !== ' ') continue;
+    result += text.slice(start, to) + '\n';
+    start = to + 1;
+  }
+  return result + text.slice(start);
 }
 
 // Both the editor preview and generation use original UTF-16 offsets. An

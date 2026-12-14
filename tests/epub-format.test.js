@@ -3,7 +3,31 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import JSZip from 'jszip';
 import { formatEpub } from '../src/epub-format.js';
+import { spaceChapterHeadings } from '../src/epub-outline.js';
+import { chapterHeadingCandidates, markHeadingBreaks } from '../shared/epub-headings.js';
+import { readingText, readingBlocks } from '../shared/reading-text.js';
 import { maskMatches, patternMatcher, withoutMatches } from '../shared/exclusion-patterns.js';
+
+test('a split Chinese chapter gets one gap after the complete title without shifting exclusions', t => {
+  const dom = new JSDOM('<h1>2</h1><p><b>车老师</b></p><p>第二天[33]，来了一个小学老师。</p>');
+  t.after(() => dom.window.close());
+  const { body } = dom.window.document;
+  const original = readingText(body);
+  const headings = chapterHeadingCandidates(original.text, readingBlocks(original), '2 车老师');
+  assert.deepEqual(headings, [{ from: 0, to: 5 }]);
+  const visible = markHeadingBreaks(original.text, headings);
+  assert.equal(visible, '2 车老师\n第二天[33]，来了一个小学老师。');
+  assert.equal(visible.indexOf('[33]'),original.text.indexOf('[33]'));
+  assert.equal(spaceChapterHeadings(body, '2 车老师'), 1);
+  assert.equal(body.querySelector('h1').style.marginBottom, '');
+  assert.equal(body.querySelector('p').style.marginBottom, '1.25em');
+  assert.equal(readingText(body).text,original.text);
+  body.innerHTML = '<p>2 车老师</p><p>第二天，来了一个小学老师。</p>';
+  assert.equal(spaceChapterHeadings(body),1);
+  body.innerHTML = '<p>2</p><p>第二天，来了一个小学老师。</p>';
+  assert.equal(spaceChapterHeadings(body,'2 车老师'),1);
+  assert.equal(body.querySelector('p').style.marginBottom, '1.25em');
+});
 
 test('formatted copy separates titles and removes link actions without losing labels, notes, navigation or assets',async t=>{
   const dom=new JSDOM();

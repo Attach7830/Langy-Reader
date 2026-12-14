@@ -535,7 +535,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const textRanges = ranges ? JSON.stringify(ranges) : null;
     const textMasks = masks?.length ? JSON.stringify(masks) : null;
     const textCleanup = cleanup.length ? JSON.stringify(cleanup) : null;
-    const headings = detectHeadings && spokenHeadings(chapterHeadingCandidates(row.text, JSON.parse(row.speechBlocks || '[]')),
+    const headings = detectHeadings && spokenHeadings(chapterHeadingCandidates(row.text, JSON.parse(row.speechBlocks || '[]'), row.title),
       row.text, masks, cleanup, (from, to) => !ranges || ranges.some(([a, b]) => from >= a && to <= b));
     const textHeadings = headings?.length ? JSON.stringify(headings) : null;
     const candidates = db.prepare('SELECT * FROM audio WHERE book=? AND chapter=? AND digest=? AND options=? AND textRanges IS ? AND textCleanup IS ? AND textMasks IS ? AND textHeadings IS ? ORDER BY created DESC,rowid DESC')

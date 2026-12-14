@@ -1,7 +1,7 @@
 import { exclusionPatterns } from './exclusion-patterns.js';
 import { $, api, element, message } from './ui.js';
 import { cleanText } from '../shared/text-cleanup.js';
-import { spokenHeadings } from '../shared/epub-headings.js';
+import { markHeadingBreaks, spokenHeadings } from '../shared/epub-headings.js';
 import { patternMatcher } from '../shared/exclusion-patterns.js';
 
 export function epubNarrationEditor({ saved }) {
@@ -74,19 +74,31 @@ export function epubNarrationEditor({ saved }) {
     }
     summary.replaceChildren(...rows);
     summary.hidden = !rows.length;
+    const source = session.section?.text || '';
+    const laidOut = spacing.checked ? markHeadingBreaks(source, session.section?.headings) : source;
+    if (text.value !== laidOut) {
+      const { selectionStart, selectionEnd, scrollTop } = text;
+      text.value = laidOut;
+      text.setSelectionRange(selectionStart, selectionEnd);
+      text.scrollTop = scrollTop;
+    }
     headingPreview.hidden = !(detect.checked || spacing.checked) || !session.section;
     if (!headingPreview.hidden) {
-      const headings = spacing.checked ? spokenHeadings(session.section.headings, text.value, [], [], () => true) : spokenHeadings(session.section.headings, text.value, patternMatcher(patterns.values, links.checked)(text.value), cleanup,
-        (from, to) => !exclusions.some(cut => cut.key === session.section.key && cut.from < to && cut.to > from));
+      // Spacing follows printed headings even when a title is excluded from audio.
+      const headings = spacing.checked
+        ? (session.section.headings || []).map(({ from, to }) => ({ title: source.slice(from, to) }))
+        : spokenHeadings(session.section.headings, source, patternMatcher(patterns.values, links.checked)(source), cleanup,
+          (from, to) => !exclusions.some(cut => cut.key === session.section.key && cut.from < to && cut.to > from));
       const list = $('ol', headingPreview);
       list.replaceChildren(...headings.map(item => element('li', '', item.title)));
       list.hidden = !headings.length;
       $('details p', headingPreview).hidden = Boolean(headings.length);
     }
-    const filtered = patterns.preview(text.value, links.checked);
-    preview.hidden = !session.section || !cleanup.length && !patterns.values.length && !links.checked;
+    const filtered = patterns.preview(source, links.checked, spacing.checked ? session.section?.headings : undefined);
+    preview.hidden = !session.section || !cleanup.length && !patterns.values.length && !links.checked && !spacing.checked;
     if (!preview.hidden) {
-      const cleaned = cleanText(filtered, cleanup).replace(/\s+/gu, ' ').trim();
+      const cleaned = cleanText(filtered, cleanup).split('\n').map(line => line.replace(/\s+/gu, ' ').trim())
+        .filter(Boolean).join(spacing.checked ? '\n\n' : ' ');
       previewEmpty.hidden = /[\p{L}\p{N}]/u.test(cleaned);
       previewText.textContent = previewEmpty.hidden ? cleaned : '';
       previewText.hidden = !previewEmpty.hidden;
@@ -173,7 +185,7 @@ export function epubNarrationEditor({ saved }) {
   exclude.addEventListener('click', () => {
     const from = text.selectionStart, to = text.selectionEnd;
     if (to <= from) return;
-    session.exclusions.push({ key: session.section.key, from, to, preview: text.value.slice(from, Math.min(to, from + 140)).trim() });
+    session.exclusions.push({ key: session.section.key, from, to, preview: session.section.text.slice(from, Math.min(to, from + 140)).trim() });
     text.setSelectionRange(to, to);
     render();
   });
@@ -193,7 +205,8 @@ export function epubNarrationEditor({ saved }) {
   });
   download.addEventListener('click', async () => {
     const editor = session;
-    const options = { removeLinks: links.checked, spaceHeadings: spacing.checked };
+    const options = { removeLinks: links.checked, spaceHeadings: spacing.checked,
+      titles: new Map(editor.sections.map(item => [item.key, item.title])) };
     editor.downloading = true; controls();
     message('#epub-narration-error');
     try {

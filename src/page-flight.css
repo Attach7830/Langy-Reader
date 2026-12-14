@@ -1,0 +1,38 @@
+.startup-card:has(#startup-flight:not([hidden])) {
+  width: min(100%, 440px); gap: 10px;
+}
+.startup-card:has(#startup-flight:not([hidden])) #startup-detail:empty { display: none; }
+.flight-slot { width: 100%; min-width: 0; }
+#startup-flight { margin-top: 8px; }
+#book-flight {
+  position: absolute; top: 52%; left: 50%; transform: translate(-50%, -50%);
+  width: min(440px, calc(100% - 32px), max(175px, calc(140dvh - 385px)));
+}
+.flight-play {
+  display: block; width: 100%; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--border);
+  background: var(--surface); color: var(--ink); font: 600 14px/1.35 "DM Sans", system-ui, sans-serif;
+  box-shadow: var(--shadow); cursor: pointer; border-radius: 12px; touch-action: manipulation;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.flight-play:is(:hover,:focus-visible) { border-color: var(--brand); }
+.flight-play canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.flight-caption, .flight-score { display: flex; align-items: center; gap: 5px; }
+.flight-caption { padding: 10px 14px; justify-content: space-between; text-align: start; }
+.flight-score { font-variant-numeric: tabular-nums; color: var(--brand); }
+.flight-play[data-state="over"] .flight-hint { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-height: 610px) {
+  .startup-screen:has(#startup-flight:not([hidden])) { padding: 12px; }
+  .startup-card:has(#startup-flight:not([hidden])) { gap: 6px; width: min(100%, 53dvh); }
+  .startup-card:has(#startup-flight:not([hidden])) img { display: none; }
+  .startup-card:has(#startup-flight:not([hidden])) h1 { font-size: 24px; }
+  .flight-caption { padding: 7px 9px; font-size: 12px; }
+}
+@media (max-height: 490px) and (min-width: 570px) {
+  .startup-card:has(#startup-flight:not([hidden])) {
+    width: min(100%, 760px); grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+    padding-inline: 10px; column-gap: 24px; align-items: center;
+  }
+  .startup-card:has(#startup-flight:not([hidden])) > :not(#startup-flight) { grid-column: 1; }
+  #startup-flight { grid-column: 2; grid-row: 1 / span 8; margin-top: 0; }
+  #book-flight { top: 60%; }
+}

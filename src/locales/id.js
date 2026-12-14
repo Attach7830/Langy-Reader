@@ -1,5 +1,9 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Tap or press Space to fly": "Ketuk atau tekan Spasi untuk terbang",
+  "Collect the stars": "Kumpulkan bintang",
+  "Stars": "Bintang",
+  "Play again": "Main lagi",
   "Reading difficulty": "Tingkat kesulitan membaca",
   "Report text error": "Laporkan kesalahan teks",
   "Text errors": "Kesalahan teks",

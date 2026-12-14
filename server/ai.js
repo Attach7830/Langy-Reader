@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { francAll } from 'franc-min';
 import { normalizeLanguage, RequestError } from './books.js';
 import { textChunks } from './book-text.js';
+import { spanishRegionalHints } from './reading-lexicon.js';
 import { copiesOCRContext, withoutScanDebris } from './ocr-cleanup.js';
 import { openWebSearch, WebSearchError } from './web-search.js';
 
@@ -424,6 +425,10 @@ export async function openAISettings(dir, demo, { webSearch = openWebSearch(), r
       const context = typeof body.context === 'string' ? body.context.slice(0, 1400) : '';
       if (mode === 'context' && !context.trim()) throw new RequestError(422, 'An explanation needs surrounding text.');
       const source = { queryWord: word, passage: context, bookLanguage: languageName(language) };
+      if (/^es(?:-|$)/iu.test(language)) {
+        const hints = spanishRegionalHints(word, target);
+        if (hints.length) source.possibleMexicanSenses = hints;
+      }
       const options = { signal, limit: 140, timeout: 60_000 };
       if (mode === 'translation') return ask(config, `You are a dictionary for language learners. ${task} Answer in ${languageName(target)}.`, source, options);
       if (typeof body.lemma === 'string' && body.lemma.trim()) source.lemma = body.lemma.trim().slice(0, 100);

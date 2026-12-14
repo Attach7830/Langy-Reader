@@ -1,4 +1,4 @@
-import { isChapterHeading } from '../shared/epub-headings.js';
+import { isChapterHeading, openingHeadingSize } from '../shared/epub-headings.js';
 
 const headingSelector = 'h1, h2, h3, h4, h5, h6, [role="heading"]';
 const passages = `p, div, section, article, blockquote, pre, hr, ${headingSelector}`;
@@ -11,14 +11,20 @@ const clean = (text) => (text || '').replace(/\s+/gu, ' ').trim();
 
 // Change layout only. Keeping the same nodes and text preserves CFIs,
 // audiobook offsets and annotations, even for a title formatted as a paragraph.
-export function spaceChapterHeadings(body) {
+export function spaceChapterHeadings(body, sectionTitle) {
   let count = 0;
+  const blocks = [];
   for (const block of body.querySelectorAll(passages)) {
     if (block.closest(skipped) || block.closest('table,footer,[role="doc-pagebreak"],[role="doc-toc"]')
         || block.querySelector(passages) || block.getAttribute('epub:type') === 'pagebreak') continue;
     const title = clean(block.textContent);
-    if (!title || title.length > 150 || !/[\p{L}\p{N}]/u.test(title)) continue;
-    if (!block.matches(headingSelector) && !isChapterHeading(title)) continue;
+    if (title && /[\p{L}\p{N}]/u.test(title)) blocks.push({ block, title });
+  }
+  const opening = openingHeadingSize(blocks[0]?.title, blocks[1]?.title,
+    sectionTitle || body.ownerDocument.querySelector('head title')?.textContent);
+  for (const [index, { block, title }] of blocks.entries()) {
+    if (index < opening - 1 || title.length > 150) continue;
+    if (index !== opening - 1 && !block.matches(headingSelector) && !isChapterHeading(title)) continue;
     if (!block.style) {
       // Older, unnamespaced XHTML can arrive as a generic XML element.
       block.setAttribute('style',(block.getAttribute('style') || '')+';margin-bottom:1.25em!important;break-after:avoid!important');

@@ -11,14 +11,14 @@ import { sampleBook } from '../server/sample.js';
 import { extractBook } from '../server/book-text.js';
 import { openProcessScheduler } from '../server/process-scheduler.js';
 import { openTranslations, translationPassages } from '../server/translations.js';
-import { alignedTranslations, sentences } from '../server/sentence-translations.js';
+import { alignedTranslations, sentences, spanishContext } from '../server/sentence-translations.js';
 
 async function until(check) {
   for (let n = 0; n < 300; n++) { if (check()) return; await delay(10); }
   assert.fail('Timed out waiting for translation');
 }
 
-async function fixture(t, respond) {
+async function fixture(t, respond, target = 'Portuguese (pt)') {
   const dir = await mkdtemp(join(tmpdir(), 'langy-translate-'));
   const server = createServer(async (req, res) => {
     let data = '';
@@ -27,9 +27,9 @@ async function fixture(t, respond) {
     assert.equal(req.url, '/api/chat');
     assert.equal(stream, false);
     assert.equal(messages.length, 1);
-    assert.match(messages[0].content, /Spanish \(es\) to Portuguese \(pt\)/u);
+    assert.ok(messages[0].content.includes('Spanish (es) to ' + target));
     const text = messages[0].content.split('\n\n\n').at(-1);
-    const output = await respond(text);
+    const output = await respond(text, messages[0].content);
     res.end(JSON.stringify({ done: true, done_reason: output ? 'stop' : 'length', message: { content: output || 'Partial' } }));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -55,6 +55,58 @@ async function fixture(t, respond) {
   const app = openTranslations(dir, services);
   return { dir, app, book, library, visitor, connection, sections, scheduled, scheduler, restart:() => openTranslations(dir, services) };
 }
+
+test('Spanish hints are bounded, respect language boundaries and preserve source text', () => {
+  const text = 'Otra lengua. ' + '😺'.repeat(300) + ' Ana. La esculcó. Otra lengua.';
+  const plan = sentences({ text }, 'es');
+  const i = plan.findIndex(p => text.slice(p.from,p.to) === 'La esculcó.');
+  plan[i+1].source = 'en';
+  const context = spanishContext(text,plan,i);
+  assert.equal(context.after,'');
+  assert.ok(context.before.length <= 480 && context.before.isWellFormed() && context.before.endsWith('Ana.'));
+  assert.equal(context.possibleMexicanSenses[0].lemma,'esculcar');
+});
+
+test('Spanish sentence pairs get local context. Refresh upgrades only regional passages and preserves checkpoints', async t => {
+  const calls = [];
+  let echo = false;
+  const { dir, app, book, connection, sections } = await fixture(t, (sentence, prompt) => {
+    calls.push({sentence,prompt});
+    if (echo && sentence === 'La esculcó.') return prompt;
+    return sentence === 'La esculcó.' ? 'She rummaged through it.' : 'EN ' + sentence;
+  }, 'English (en)');
+  sections.splice(0,sections.length,'Llegó una mujer.', 'Sacó una petaca.', 'La esculcó.', 'Después se fue.');
+  app.save(connection);
+  const run = async () => {
+    app.queueSentences(book,'en');
+    await until(() => app.sentences.status(book,'en')?.state === 'ready');
+    return app.sentences.read(book,'en','epub:0');
+  };
+  const {job,text,pairs} = await run();
+  assert.deepEqual(calls.map(c => c.sentence),sections);
+  for (const phrase of ['Llegó una mujer.', 'maleta', 'registró', 'rummage through', 'small trunk', 'Después se fue.'])
+    assert.ok(calls[2].prompt.includes(phrase));
+  assert.equal(text.slice(pairs[2].from,pairs[2].to),'La esculcó.');
+  const db = new DatabaseSync(join(dir,'translations.sqlite'));
+  try {
+    db.prepare("UPDATE sentence_jobs SET signature=replace(signature,'es-context-1:','') WHERE id=?").run(job.id);
+    db.prepare("UPDATE sentence_parts SET translation='He carved it.' WHERE job=? AND start=?").run(job.id,pairs[2].from);
+  } finally { db.close(); }
+  calls.length = 0;
+  echo = true;
+  app.queueSentences(book,'en');
+  await until(() => app.sentences.status(book,'en')?.state === 'error');
+  assert.equal(app.sentences.read(book,'en','epub:0').pairs[2].translation,'He carved it.');
+  assert.deepEqual(calls.map(c => c.sentence), sections.slice(1,3));
+  echo = false;
+  calls.length = 0;
+  const updated = await run();
+  assert.deepEqual(calls.map(c => c.sentence), ['La esculcó.']);
+  assert.equal(updated.pairs[2].translation,'She rummaged through it.');
+  assert.equal(updated.job.complete,4);
+  await run();
+  assert.equal(calls.length,1);
+});
 
 test('translation keeps sentences together and never splits a surrogate pair', () => {
   assert.deepEqual(translationPassages('Hola. Adiós. Otro día.', 'es', 14), ['Hola. Adiós.', 'Otro día.']);

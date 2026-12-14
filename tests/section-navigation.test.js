@@ -3,6 +3,19 @@ import assert from 'node:assert/strict';
 import { adjacentSection } from '../src/section-navigation.js';
 import { coverSizeShortcut, findShortcut, readingShortcut } from '../src/reader-shortcuts.js';
 import { defaults } from '../src/settings.js';
+import { shortcutDefaults } from '../shared/reader-preferences.js';
+
+test('T toggles sentence translations without taking over an existing shortcut or typing', () => {
+  const key = (options = {}, keys = defaults.keys) =>
+    readingShortcut({ key: 't', preventDefault() {}, ...options }, { keys });
+  assert.equal(key(), 'sentenceTranslation');
+  for (const event of [{ ctrlKey: true }, { repeat: true }, { isComposing: true }, { target: { closest: () => true } }])
+    assert.equal(key(event), null);
+  const keys = shortcutDefaults({ playback: 't' });
+  assert.equal(keys.sentenceTranslation, '');
+  assert.equal(key({}, keys), 'playback');
+  assert.equal(key({ key: 'v' }, shortcutDefaults({ sentenceTranslation: 'v' })), 'sentenceTranslation');
+});
 
 test('section navigation follows logical boundaries and stops at the ends', () => {
   const entries = [0, 2, 7].map((position) => ({ position, target: position }));

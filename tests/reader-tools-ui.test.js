@@ -153,7 +153,11 @@ test('EPUB chapter detection previews titles and persists until reset', async t 
   assert.equal(detect.checked,false);
   assert.equal(form.querySelector('#epub-audio-heading-note').hidden,true);
   links.click();
-  assert.equal(form.querySelector('#epub-narration-preview p').textContent,'Chapter 2 More text');
+  assert.equal(form.querySelector('#epub-narration-preview p').textContent,'Chapter 2\n\nMore text');
+  assert.equal(form.elements.text.value,'Chapter 2\nMore text https://example.com/path');
+  spacing.click();
+  assert.equal(form.elements.text.value,'Chapter 2 More text https://example.com/path');
+  spacing.click();
   assert.equal(form.querySelector('#epub-format-actions').hidden,false);
   detect.click();
   assert.equal(preview.hidden, false);
@@ -1414,7 +1418,15 @@ test('one sentence meaning follows visible words, taps and the media clock even 
   first = false; reader.refresh();
   await until(()=>meaning()==='Goodbye.');
   assert.equal(calls,1);
+  $('#sentence-visibility').click();
+  reader.toggle();
+  assert.ok(!$('#sentence-display').hidden && reader.isOpen());
+  reader.toggle();
+  assert.ok(!reader.isOpen());
+  reader.toggle();
+  assert.ok(reader.isOpen());
   reader.available(false);
+  reader.toggle();
   assert.ok($('#sentence-panel').hidden && $('#sentence-toggle').hidden);
   assert.ok(!$('#stage').classList.contains('sentence-open'));
 });
