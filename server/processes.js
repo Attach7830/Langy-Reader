@@ -152,7 +152,7 @@ export function openProcesses(dir, { library, imageDrafts, pdfCleanup, translati
         job.state = running ? 'running' : job.kind === 'scheduled-narration' ? 'waiting' : 'queued';
         job.queuePosition = scheduled.position; job.priority = scheduled.priority; job.topPriority = scheduled.topPriority;
         job.paused = Boolean(waiting?.paused); job.pauseRequested = Boolean(running?.pauseRequested);
-        job.canPrioritize = (admin || !accounts?.enabled && owned?.canEdit !== false) && !job.decision;
+        job.canPrioritize = !demo && (admin || !accounts?.enabled && owned?.canEdit !== false) && !job.decision;
         if (waiting?.hold) {
           job.state='waiting'; job.phase='waiting'; job.detail=waiting.hold; job.paused=false;
           if (admin && waiting.hold === 'Awaiting administrator approval') job.approval=true;

@@ -53,6 +53,8 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body[data-safe-mode="true"] [data-full-access] { display: none !important; }
+body[data-local-demo] :is(a[href="#discover"], [data-search-phrase], [data-external-service]) { display: none !important; }
+body[data-local-demo] .mobile-navigation { grid-template-columns: repeat(3, 1fr); }
 html, body { margin: 0; min-height: 100%; }
 body { background: var(--ground); color: var(--ink); font-size: 15px; }
 button, input, select { font: inherit; }

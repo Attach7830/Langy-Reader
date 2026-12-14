@@ -79,10 +79,14 @@ def main():
                     "if (process.env.READER_DEMO !== '1') process.exit(1)"], check=True)
     warnings.simplefilter("error", getpass.GetPassWarning)
     configure(sys.argv[1].lower(), getpass.getpass("Paste the demo tunnel token (hidden): ").strip())
-    config = json.loads(subprocess.check_output([*COMPOSE, "config", "--format", "json"]))
+    # A rotated connector must remain attached to the isolated reader network.
+    isolated = subprocess.check_output([*COMPOSE, "exec", "-T", "reader", "node", "-p",
+                                        "Boolean(process.env.READER_DEMO_HOST)"], text=True).strip() == "true"
+    compose = [*COMPOSE[:6], "-f", "compose.public-demo.yaml"] if isolated else COMPOSE
+    config = json.loads(subprocess.check_output([*compose, "config", "--format", "json"]))
     if Path(config["secrets"]["cloudflare_tunnel_token"]["file"]).resolve() != TOKEN.resolve():
         sys.exit("Stopped. Compose did not select the dedicated demo token.")
-    subprocess.run([*COMPOSE, "up", "-d", "--no-deps", "--no-build", "--force-recreate", "tunnel"], check=True)
+    subprocess.run([*compose, "up", "-d", "--no-deps", "--no-build", "--force-recreate", "tunnel"], check=True)
     print("Demo connector started. Verify both public hostnames.")
 
 

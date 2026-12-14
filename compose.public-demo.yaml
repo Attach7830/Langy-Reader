@@ -1,0 +1,111 @@
+# Standalone update for an existing, dedicated demo. Never merge with compose.yaml.
+name: langy-demo
+
+x-restricted: &restricted
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+  logging:
+    options:
+      max-size: "5m"
+      max-file: "2"
+
+services:
+  reader:
+    <<: *restricted
+    image: langy-demo-reader:public
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=384m,mode=1777"]
+    cpus: 2
+    mem_limit: 2g
+    environment:
+      PORT: "8080"
+      READER_DATA: /data
+      READER_DEMO: "1"
+      READER_DEMO_HOST: langy.srtw.win
+      READER_DEMO_AUDIO_PREVIEW: "1"
+      READER_MODEL: ${LANGY_DEMO_MODEL:-qwen3:4b-instruct-2507-q4_K_M}
+      READER_LANGUAGE_URL: http://language:8000
+      OLLAMA_URL: http://ollama:11434
+    volumes: ["library:/data"]
+    networks: [front, back]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r => {if (!r.ok) process.exit(1)}).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 15s
+
+  language:
+    <<: *restricted
+    image: langy-demo-language:public
+    init: true
+    cpus: 2
+    mem_limit: 3g
+    environment:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      HF_HUB_OFFLINE: "1"
+    networks: [back]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 8s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  ollama:
+    <<: *restricted
+    image: langy-demo-ollama:public
+    init: true
+    cpus: 3
+    mem_limit: 6g
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_MAX_QUEUE: "8"
+    networks: [back]
+    healthcheck:
+      test: ["CMD-SHELL", "OLLAMA_HOST=127.0.0.1:11434 ollama list >/dev/null"]
+      interval: 8s
+      timeout: 5s
+      retries: 8
+      start_period: 10s
+
+  tunnel:
+    <<: *restricted
+    image: cloudflare/cloudflared:2026.10.7
+    command: tunnel --no-autoupdate run --token-file /run/secrets/cloudflare_tunnel_token
+    secrets: [cloudflare_tunnel_token]
+    depends_on:
+      reader:
+        condition: service_healthy
+    networks: [default, front]
+
+volumes:
+  library:
+    name: langy-demo_library
+    external: true
+
+secrets:
+  cloudflare_tunnel_token:
+    file: ./.secrets/demo-tunnel-token
+
+networks:
+  default:
+    name: langy-demo_default
+    external: true
+  front:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  back:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated

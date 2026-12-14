@@ -680,6 +680,19 @@ sudo python3 scripts/setup-demo-tunnel.py DEMO_TUNNEL_ID
 
 This checks the token against the supplied ID, sets `CLOUDFLARE_TOKEN_FILE=./.secrets/demo-tunnel-token` in `.env.demo` and recreates only the demo connector. It also works for existing installations that used the shared default. Afterward, check `/api/account` on each hostname without signing in. The demo should return `"demo":true` and your personal reader should return `"demo":false`. A successful `/healthz` response alone cannot distinguish the two.
 
+### Update the tunnel-only public demo
+
+After the dedicated connector is running, use this command for the first upgrade and subsequent updates. It expects the existing `langy-demo_library` volume, a separate demo model and Docker Engine 28 or newer. Supply the demo tunnel ID or its first eight digits. Keep the token in the dedicated secret file.
+
+```bash
+git pull --ff-only origin main &&
+sudo python3 scripts/update-demo.py DEMO_TUNNEL_ID
+```
+
+The updater builds from the committed source and reuses the demo's local model. It checks the demo volume and connector before switching services. It runs the reader and language services on internal bridges. Only the connector joins the outbound network. It publishes no ports, including the former loopback port 8089. Check the demo at `https://langy.srtw.win/healthz`. Use the updater for future upgrades to keep the isolated network configuration.
+
+Visitors can use the bundled books, limited uploads, generated covers, reading profiles and local language tools. Narration is a preview. External searches, cover URLs, online font catalogues, and personal integrations stay off.
+
 Once the tunnel is healthy, open [langy.srtw.win](https://langy.srtw.win), open the sample book and press **S**. The first answer can take longer while the model loads.
 
 ## Troubleshooting

@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { once } from 'node:events';
 import { mkdtemp, open, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { createServer as createHTTPServer } from 'node:http';
+import { createServer as createHTTPServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -26,7 +26,7 @@ const deviceHeaders = (user = 'reader', password = 'test-reader-password') => ({
   'Content-Type': 'application/json',
 });
 
-async function fixture(t, { demo = false, password = 'test-reader-password', syncUser = '', syncPassword = '', languageURL = 'http://127.0.0.1:1' } = {}) {
+async function fixture(t, { demo = false, demoHost = '', password = 'test-reader-password', syncUser = '', syncPassword = '', languageURL = 'http://127.0.0.1:1' } = {}) {
   const folder = await mkdtemp(join(tmpdir(), 'langy-progress-'));
   const library = await openLibrary(folder);
   const bytes = await sampleBook();
@@ -46,7 +46,8 @@ async function fixture(t, { demo = false, password = 'test-reader-password', syn
     child = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env,
       PORT: String(port), READER_DATA: folder, READER_DEMO: demo ? '1' : '0',
       READER_USER: 'reader', READER_PASSWORD: password, READER_SYNC_USER: syncUser, READER_SYNC_PASSWORD: syncPassword,
-      READER_LANGUAGE_URL: languageURL, READER_KOKORO_URL: '',
+      READER_LANGUAGE_URL: languageURL, READER_KOKORO_URL: '', READER_KOKORO_API_KEY: '', READER_SEARCH_URL: '',
+      READER_DEMO_HOST: demoHost, READER_DEMO_AUDIO_PREVIEW: '1',
     }, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (value) => { output = (output + value).slice(-12000); });
     child.stderr.on('data', (value) => { output = (output + value).slice(-12000); });
@@ -87,6 +88,41 @@ test('account reader settings require login, enforce same-origin writes, and per
   await response(base, '/api/settings/reader', { method: 'PATCH', headers: json, body: '{"revision":1,"changes":{"apiKey":"never-store"}}', status: 422 });
   base = await f.start(); const restored = await response(base, '/api/settings/reader', { headers: json });
   assert.deepEqual(restored, saved); assert.equal(JSON.stringify(restored).includes('test-reader-password'), false);
+});
+
+test('public demo accepts its own hostname, isolates visitors and blocks external services', async (t) => {
+  const host = 'demo.example.test';
+  const f = await fixture(t, { demo: true, demoHost: host, password: '' });
+  const base = await f.start();
+  const visit = (path, body, authority = host) => new Promise((resolve, reject) => {
+    const request = httpRequest(base + path, {
+      method: body ? 'POST' : 'GET', headers: { Host: authority, 'Content-Type': 'application/json' },
+    }, (response) => {
+      let text = '';
+      response.setEncoding('utf8').on('data', part => { text += part; });
+      response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, text }));
+    });
+    request.on('error', reject);
+    request.end(body ? JSON.stringify(body) : undefined);
+  });
+  assert.equal((await fetch(base + '/')).status, 421);
+  const wrong = await visit('/api/library', null, 'private.example.test');
+  assert.equal(wrong.status, 421);
+  assert.equal(wrong.headers['set-cookie'], undefined);
+  const response = await visit('/api/library', null, host + ':443');
+  assert.equal(response.status, 200);
+  const library = JSON.parse(response.text);
+  assert.equal(library.demo, true);
+  assert.equal(library.localOnly, true);
+  assert.equal(library.storage.scope, 'demo');
+  assert.ok(library.books.length > 0 && !library.books.some(book => book.id === 'sync-book'));
+  const fonts = await visit('/api/fonts');
+  assert.equal(fonts.status, 200);
+  assert.ok(fonts.headers['set-cookie']);
+  for (const path of ['/api/admin/users', '/api/discovery', '/api/fonts/catalogue', '/api/covers', '/api/book-catalogue']) {
+    assert.equal((await visit(path)).status, 403, path);
+  }
+  assert.equal((await visit('/api/ai/phrase', { web: true })).status, 403);
 });
 
 test('demo reader settings are isolated by the signed visitor cookie', async (t) => {

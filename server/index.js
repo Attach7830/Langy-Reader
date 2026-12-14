@@ -52,7 +52,7 @@ import { openAudiobookshelf } from './audiobookshelf.js';
 import { offlinePacks } from './offline-pack.js';
 import { learningLanguages } from '../shared/learning-languages.js';
 import { maxPdfBoxes, maxPdfBoxImageBytes, maxPdfBoxUpload } from '../shared/pdf-regions.js';
-import { demoUploadLimit, demoBookLimit, demoStorageLimit, limitJobs, visitorMiddleware } from './demo.js';
+import { demoUploadLimit, demoBookLimit, demoStorageLimit, limitJobs, visitorMiddleware, publicDemoHost, publicDemoOnly } from './demo.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 // Only the built-in startup guard may run inline. API-only tests can run without a build.
@@ -67,12 +67,14 @@ function allowStartupGuard(res) {
     .replace("script-src 'self'", `script-src 'self' 'sha256-${guardHash}'`));
 }
 const demo = process.env.READER_DEMO === '1';
+const demoHost = publicDemoHost(process.env);
 const dir = resolve(process.env.READER_DATA || join(root, 'data'));
 await verifyStorage(dir);
 const limits = demo ? { upload: demoUploadLimit, books: demoBookLimit, storage: demoStorageLimit } : null;
 let accountStorage, imageDrafts;
 const reserveStorage = (owner, bytes) => accountStorage ? accountStorage.reserve(owner, bytes) : Promise.resolve(() => {});
-const library = await openLibrary(dir, limits, { reserveStorage, knownSharingUser: (id) => accounts.ownerForUser(id) !== undefined });
+const library = await openLibrary(dir, limits, { reserveStorage, knownSharingUser: (id) => accounts.ownerForUser(id) !== undefined,
+  coverDownload: demoHost ? () => { throw new RequestError(403, 'Upload a cover image in the demo.'); } : undefined });
 const scheduler = openProcessScheduler(dir, { paused: true });
 const password = process.env.READER_PASSWORD || '';
 const accounts = await openAccounts(dir, { demo, username: process.env.READER_USER || 'reader', password, reservedUsernames: [process.env.READER_SYNC_USER] });
@@ -163,6 +165,7 @@ const parseApiBody = express.json({ limit: '320kb', strict: true });
 app.disable('x-powered-by');
 // Keep route and authorization matching consistent, including owner-only tools.
 app.set('case sensitive routing', true);
+if (demoHost) app.use(publicDemoOnly(demoHost));
 
 app.use((req, res, next) => {
   res.set({
@@ -278,7 +281,12 @@ app.use('/api', (req, _res, next) => demo ? next() : withAI(req.visitor, next));
 
 if (demo) {
   const identifyVisitor = await visitorMiddleware(dir);
-  app.use(['/api/library', '/api/categories', '/api/books', '/api/storage', '/api/vocabulary', '/api/discovery', '/api/processes', '/api/settings/reader', '/api/settings/ai-cache', '/api/reading-time', '/api/imports/convert', '/api/imports/web', '/api/proficiency'], identifyVisitor);
+  app.use(['/api/library', '/api/categories', '/api/books', '/api/fonts', '/api/storage', '/api/vocabulary', '/api/discovery', '/api/processes', '/api/settings/reader', '/api/settings/ai-cache', '/api/reading-time', '/api/imports/convert', '/api/imports/web', '/api/proficiency'], identifyVisitor);
+  if (demoHost) {
+    const blocked = () => { throw new RequestError(403, 'External services are unavailable in the public demo.'); };
+    app.use(['/api/discovery', '/api/fonts/catalogue', '/api/fonts/download', '/api/covers', '/api/book-catalogue'], blocked);
+    app.post('/api/ai/phrase', (req, _res, next) => req.body?.web === true ? blocked() : next());
+  }
   app.post(['/api/ai/word', '/api/ai/summary', '/api/ai/phrase', '/api/mandarin/word', '/api/mandarin/readings', '/api/mandarin/pinyin'], identifyVisitor);
   await library.pruneDemoBooks();
   await learning.prune();
@@ -681,6 +689,7 @@ app.get('/api/library', async (req, res) => {
   const reader = learning.vocabulary.profile(req.visitor);
   res.json({
     ...snapshot,
+    ...(demoHost ? { localOnly: true } : {}),
     sentenceTranslationEnabled: !safeMode && Boolean(translations?.allowed(req.visitor?.id || '')),
     progress: demo ? null : progressSync.snapshot(req.visitor),
     storage: safeMode ? null : await storageFor(req.visitor),

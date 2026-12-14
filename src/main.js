@@ -806,7 +806,7 @@ async function route() {
     showScreen('proficiency'); window.scrollTo(0, 0); document.title='Reading profile · Langy Reader';
     $('#proficiency-title').focus({preventScroll:true}); await proficiency.open(); return;
   }
-  if (location.hash === '#discover' && safeMode) history.replaceState(null, '', '#library');
+  if (location.hash === '#discover' && (safeMode || library.state.localOnly)) history.replaceState(null, '', '#library');
   if (location.hash === '#discover') {
     if (activeBook) { closeReader(); await vocabulary.flush(); }
     showScreen('discovery'); document.title = 'Discover books · Langy Reader';
@@ -1096,6 +1096,7 @@ try {
   void readingSync.flushSaved();
   void refreshOfflineReader();
   settingsUI.setDemo(snapshot.demo);
+  document.body.toggleAttribute('data-local-demo', Boolean(snapshot.localOnly));
   $('#about-link').hidden = false;
   window.addEventListener('hashchange', route);
   startup.report({ label: location.hash.startsWith('#read/') ? 'Opening your book…' : 'Preparing your library…' });

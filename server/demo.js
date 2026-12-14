@@ -10,6 +10,30 @@ export const demoUploadLimit = 20 * 1024 * 1024;
 export const demoBookLimit = 4;
 export const demoStorageLimit = 512 * 1024 * 1024;
 
+// The public stack is reachable only through its own connector. Check the
+// original Host before serving even the app shell or issuing a visitor cookie.
+export function publicDemoHost(env) {
+  const host = env.READER_DEMO_HOST?.trim().toLowerCase();
+  if (!host) return '';
+  if (env.READER_DEMO !== '1' || env.READER_DEMO_AUDIO_PREVIEW !== '1'
+    || !/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/u.test(host)
+    || ['READER_PASSWORD','READER_SYNC_PASSWORD','READER_KOKORO_URL','READER_KOKORO_API_KEY','READER_SEARCH_URL'].some(key => env[key])) {
+    throw new Error('Public demo requires isolated demo settings and audio preview.');
+  }
+  return host;
+}
+
+export function publicDemoOnly(host) {
+  return (req, res, next) => {
+    const authority = req.get('host')?.toLowerCase();
+    const probe = req.method === 'GET' && req.path === '/healthz' && req.socket.remoteAddress === '127.0.0.1';
+    if (!probe && authority !== host && authority !== host + ':443') {
+      return res.status(421).set('Cache-Control', 'no-store').end();
+    }
+    next();
+  };
+}
+
 export async function visitorMiddleware(dir) {
   const path = join(dir, 'demo-secret');
   let secret;

@@ -525,10 +525,10 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <label class="field">Upload cover image
             <input id="bulk-cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif">
           </label>
-          <label class="field">Or paste an image link
+          <label class="field" data-external-service>Or paste an image link
             <input id="bulk-cover-url" type="url" maxlength="4096" autocomplete="off" autocapitalize="none" placeholder="https://…" spellcheck="false">
           </label>
-          <p class="field-note">JPEG, PNG, WebP, GIF or AVIF · 4 MiB max · Public HTTPS links only</p>
+          <p class="field-note" data-external-service>JPEG, PNG, WebP, GIF or AVIF · 4 MiB max · Public HTTPS links only</p>
         </div>
         <p id="bulk-cover-error" class="form-error" role="alert" hidden></p>
       </div>
@@ -862,7 +862,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <details class="setting-fold" id="font-options-fold" data-full-access>
             <summary><i data-lucide="type" aria-hidden="true"></i><span>Imported fonts</span></summary>
             <div class="fold-content form-stack">
-              <fieldset class="form-stack"><legend class="sr-only">Imported fonts</legend><p class="field-note">Use your own TTF, OTF, WOFF or WOFF2 fonts for EPUB reading. Up to 10 fonts, 32 MiB each and 128 MiB per account. Fonts are private to your account and cached on this device. PDF pages keep their original typography.</p><label class="field">Font file<input id="font-file" type="file" accept=".ttf,.otf,.woff,.woff2"></label><label class="field">Font name<input id="font-import-name" maxlength="100" placeholder="Optional display name"></label><button id="import-font" class="button secondary" type="button">Import font</button><details class="form-stack"><summary>Download a free font</summary><p class="field-note">Search Google Fonts through Fontsource, or paste a direct font link from <a href="https://fonts.google.com/" target="_blank" rel="noopener noreferrer">Google Fonts</a>, <a href="https://fontsource.org/" target="_blank" rel="noopener noreferrer">Fontsource</a> or the official Noto repository. A language subset includes only its listed characters; other scripts use Langy’s fallback fonts. Review the font’s licence on its source page.</p><label class="field">Font family<input id="free-font-query" maxlength="80" placeholder="For example: Lora"></label><button id="free-font-search" class="button secondary small" type="button">Search free fonts</button><label class="field">Family<select id="free-font-family"><option value="">Choose a font</option></select></label><label class="field">Language subset, weight and style<select id="free-font-variant"><option value="">Choose a variant</option></select></label><button id="free-font-download" class="button secondary small" type="button">Download selected font</button><label class="field">Or paste a direct font file URL<input id="font-download-url" type="url" maxlength="4096" placeholder="https://…/font.ttf"></label><button id="download-font-url" class="button secondary small" type="button">Download font from URL</button></details><p id="font-import-status" class="field-note" role="status" hidden></p><div id="imported-font-list" class="form-stack"></div></fieldset>
+              <fieldset class="form-stack"><legend class="sr-only">Imported fonts</legend><p class="field-note">Use your own TTF, OTF, WOFF or WOFF2 fonts for EPUB reading. Up to 10 fonts, 32 MiB each and 128 MiB per account. Fonts are private to your account and cached on this device. PDF pages keep their original typography.</p><label class="field">Font file<input id="font-file" type="file" accept=".ttf,.otf,.woff,.woff2"></label><label class="field">Font name<input id="font-import-name" maxlength="100" placeholder="Optional display name"></label><button id="import-font" class="button secondary" type="button">Import font</button><details class="form-stack" data-external-service><summary>Download a free font</summary><p class="field-note">Search Google Fonts through Fontsource, or paste a direct font link from <a href="https://fonts.google.com/" target="_blank" rel="noopener noreferrer">Google Fonts</a>, <a href="https://fontsource.org/" target="_blank" rel="noopener noreferrer">Fontsource</a> or the official Noto repository. A language subset includes only its listed characters; other scripts use Langy’s fallback fonts. Review the font’s licence on its source page.</p><label class="field">Font family<input id="free-font-query" maxlength="80" placeholder="For example: Lora"></label><button id="free-font-search" class="button secondary small" type="button">Search free fonts</button><label class="field">Family<select id="free-font-family"><option value="">Choose a font</option></select></label><label class="field">Language subset, weight and style<select id="free-font-variant"><option value="">Choose a variant</option></select></label><button id="free-font-download" class="button secondary small" type="button">Download selected font</button><label class="field">Or paste a direct font file URL<input id="font-download-url" type="url" maxlength="4096" placeholder="https://…/font.ttf"></label><button id="download-font-url" class="button secondary small" type="button">Download font from URL</button></details><p id="font-import-status" class="field-note" role="status" hidden></p><div id="imported-font-list" class="form-stack"></div></fieldset>
             </div>
           </details>
         </div>
@@ -1251,12 +1251,12 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
             <legend>Book cover</legend>
             <div id="book-cover-options" class="book-cover-options"></div>
             <p class="field-note">Choose a design, or keep Original / automatic to use the stored cover image.</p>
-            <div class="cover-field-row">
+            <div class="cover-field-row" data-external-service>
               <label class="field">Cover image URL<input name="coverUrl" type="url" maxlength="4096" placeholder="https://example.org/cover.jpg" autocomplete="off" aria-describedby="cover-url-help"></label>
               <button id="book-import-cover" class="button secondary small" type="button" hidden>Import cover from URL</button>
             </div>
-            <p id="cover-url-help" class="field-note">Use a public HTTPS image up to 4 MiB (JPEG, PNG, WebP, GIF or AVIF). Langy saves a copy. Leave blank to keep the current cover.</p>
-            <div class="cover-field-row">
+            <p data-external-service id="cover-url-help" class="field-note">Use a public HTTPS image up to 4 MiB (JPEG, PNG, WebP, GIF or AVIF). Langy saves a copy. Leave blank to keep the current cover.</p>
+            <div class="cover-field-row" data-external-service>
               <label class="field">Cover search source
                 <select id="book-cover-provider">
                   <option value="auto">Automatic · no key required</option>
