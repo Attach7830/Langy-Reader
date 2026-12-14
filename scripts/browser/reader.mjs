@@ -69,9 +69,9 @@ try {
     catch (error) { const diagnostic = await page.evaluate(() => { const prefs = JSON.parse(localStorage.getItem('langy-settings-v1') || '{}'), audio = document.querySelector('#narration-audio'); return { page: document.querySelector('#page-label')?.textContent, section: document.querySelector('#position-detail')?.textContent, size: prefs.size, touchSize: prefs.touchSize, touch: matchMedia('(pointer:coarse)').matches, scale: visualViewport.scale, feedback: document.querySelector('#text-size-feedback')?.textContent, status: document.querySelector('#narration-status')?.textContent, src: audio?.getAttribute('src'), ready: audio?.readyState, paused: audio?.paused, time: audio?.currentTime, selection: document.querySelector('#viewer iframe')?.contentWindow?.getSelection()?.toString(), error: audio?.error?.message }; }).catch(() => null); results.push({ name, pass: false, error: error.stack, diagnostic }); console.error('FAIL', name, error.message, JSON.stringify(diagnostic)); await page.screenshot({ path: `${output}/${results.length}-failure.png` }).catch(() => {}); }
   }
   async function swipe(dx, dy = 0, wiggle = false, selector = '.reading-main') {
-    // The audio toolbar changes the height of the EPUB. Wait for the new
-    // frame to fit before sending another gesture through that frame.
-    if (dy && selector === '.reading-main') {
+    // The player also moves when it switches layouts. Wait for EPUB reflow
+    // before targeting either the text or the newly positioned toolbar.
+    if (dy) {
       await page.waitForFunction(() => {
         const viewer = document.querySelector('#viewer'), frame = viewer.querySelector('iframe');
         return frame?.contentDocument?.readyState === 'complete' && Math.abs(frame.clientHeight - viewer.clientHeight) <= 1;
@@ -119,6 +119,7 @@ try {
     assert.equal(await page.locator('.book-edit').first().isVisible(), false);
     await page.locator('.book-mobile-menu').first().click();
     await page.locator('#book-actions-dialog').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#book-actions-dialog, .book-card').getByText('Read', { exact: true }).count(), 0);
     assert.equal(await page.locator('#book-actions-dialog .book-word-count, #book-actions-dialog .book-metrics').count(), 0);
     assert.equal(await page.locator('#book-actions-dialog').getByRole('button', { name: 'Save offline', exact: true }).count(), 0, 'a phone browser is still the web version');
     await page.locator('#book-actions-dialog [data-close]').click();
@@ -229,6 +230,20 @@ try {
       await page.locator(`[data-book="${ids[0]}"] .book-series`).filter({ hasText: 'Book 3' }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await page.screenshot({ path: output + '/series-mobile.png' });
+      await page.locator('.library-view-options summary').click();
+      await page.locator('#select-books').click();
+      for (const id of ids) await page.locator(`[data-book="${id}"] .book-check`).check();
+      await page.locator('#bulk-actions').click();
+      await page.locator('#bulk-action').selectOption('series');
+      assert.ok(await page.locator('#bulk-apply').isDisabled());
+      await page.locator('#bulk-series').fill('Browser stories');
+      await page.locator('#bulk-start').fill('7');
+      assert.equal(await page.locator('#bulk-titles').getAttribute('start'), '7');
+      assert.match(await page.locator('#bulk-titles li').first().textContent(), /Series book 2\.5/);
+      await page.locator('#bulk-apply').click();
+      await page.locator(`[data-book="${ids[0]}"] .book-series`).filter({ hasText: 'Book 7' }).waitFor();
+      await page.locator(`[data-book="${ids[1]}"] .book-series`).filter({ hasText: 'Book 8' }).waitFor();
+      assert.deepEqual(await page.locator('#books .book-card').evaluateAll(cards => cards.map(card => card.dataset.book)), ids);
     } finally { for (const id of ids) await context.request.delete(base + '/api/books/' + id); await page.reload(); await page.locator(`[data-book="${book.id}"]`).waitFor(); }
   });
   await check('PDF tools keeps wrapped titles and authors inside their own selectable rows', async () => {
@@ -414,9 +429,19 @@ try {
     await page.locator('#downloads-dialog').waitFor({ state: 'visible' });
     await page.touchscreen.tap(3, 3); await page.locator('#downloads-dialog').waitFor({ state: 'hidden' });
   });
+  await check('Ctrl+F and Command+F focus and reselect library search', async () => {
+    await page.keyboard.press('Control+f');
+    const search = page.locator('#search:focus');
+    await search.waitFor();
+    await search.fill('Reader');
+    await page.keyboard.press('Meta+f');
+    assert.deepEqual(await search.evaluate(field => [field.selectionStart, field.selectionEnd]), [0, 6]);
+    await search.fill(''); await search.blur();
+    await page.locator('#books .book-card').first().waitFor();
+  });
   await check('mobile library supports all column counts, list, covers only and a persistent queue dismissal delay', async () => {
     const options = page.locator('.library-view-options'); await options.locator('summary').click();
-    for (const layout of ['1', '2', '3', '4', 'list']) {
+    for (const layout of ['1', '2', '3', '4', '5', '6', 'list']) {
       await page.locator('#library-layout').selectOption(layout);
       await page.waitForFunction((value) => document.querySelector('#books').dataset.layout === value, layout);
       const columns = await page.locator('#books').evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
@@ -543,9 +568,13 @@ try {
       const box = range.getBoundingClientRect(), offset = frame.getBoundingClientRect(), host = document.querySelector('#viewer').getBoundingClientRect();
       return box.width > 0 && box.left + offset.left < host.right && box.right + offset.left > host.left && box.top + offset.top < host.bottom && box.bottom + offset.top > host.top;
     };
-    async function searchJump() {
-      await page.locator('#reader-more > summary').click();
-      await page.locator('#book-tools-button').click(); await page.locator('#book-search-form [name=query]').fill('faro violeta');
+    async function searchJump(shortcut = false) {
+      if (shortcut) await page.frameLocator('#viewer iframe').first().locator('body').press('Control+f');
+      else {
+        await page.locator('#reader-more > summary').click();
+        await page.locator('#book-tools-button').click();
+      }
+      await page.locator('#book-search-form [name=query]:focus').fill('faro violeta');
       await page.getByRole('button', { name: 'Search whole book', exact: true }).click();
       const result = page.locator('.book-search-result'); await result.waitFor(); assert.equal(await result.count(), 1); await result.click();
       await page.waitForFunction(() => document.querySelector('#position-detail').textContent === 'Section 2 of 3');
@@ -554,7 +583,7 @@ try {
       assert.ok(Number((await page.locator('#page-label').textContent()).match(/Page (\d+)/)[1]) > 1, 'the jump must reach the passage within the chapter');
       assert.equal(await page.locator('#reader-message[data-problem="true"]').isVisible(), false);
     }
-    await searchJump(); await page.locator('#return-location').click();
+    await searchJump(true); await page.locator('#return-location').click();
     await page.waitForFunction(({ id, before }) => JSON.parse(localStorage.getItem('langy-progress-v1') || '{}')[id]?.target === before, { id: book.id, before });
     assert.equal(await page.locator('#reading-subtitle').textContent(), 'Primera parte');
     await searchJump(); const savedTarget = await position(); await page.reload(); await page.locator('#viewer iframe').first().waitFor();
@@ -642,6 +671,11 @@ try {
     await page.getByRole('button', { name: 'Primera parte', exact: true }).tap();
     const source = page.frameLocator('#viewer iframe').first().locator('#source');
     await source.waitFor({ state: 'visible' });
+    assert.equal(await source.evaluate(node => getComputedStyle(node).userSelect), 'none');
+    for (const type of ['selectstart', 'contextmenu']) {
+      assert.equal(await source.evaluate((node, type) =>
+        node.dispatchEvent(new Event(type, { bubbles: true, cancelable: true })), type), false);
+    }
     const [first, last, extension] = await source.evaluate((paragraph) => ['viajera', 'tranquila', 'cerca'].map((word) => {
       const node = paragraph.firstChild, start = node.data.indexOf(word), range = document.createRange();
       range.setStart(node, start); range.setEnd(node, start + word.length);
@@ -653,12 +687,13 @@ try {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: first.x, y: first.y }] });
     await delay(100);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: first.x + 16, y: first.y + 2 }] });
-    await delay(330);
+    await delay(520);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: last.x, y: last.y }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.locator('[data-bookmark-selection]').waitFor({ state: 'visible' });
     const highlight = () => source.evaluate(() => [...CSS.highlights.get('langy-passage')].map((range) => range.toString()).join(''));
     assert.equal(await highlight(), 'viajera llegó a una casa tranquila');
+    assert.equal(await source.evaluate(() => document.getSelection().isCollapsed), true);
     const handle = await page.locator('[data-selection-edge="end"]').boundingBox();
     assert.ok(handle.width >= 44 && handle.height >= 44);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: handle.x + handle.width / 2, y: handle.y + 18 }] });
@@ -994,10 +1029,14 @@ try {
       range.setStart(node, from); range.setEnd(node, from + 7); const r = range.getBoundingClientRect(), f = window.frameElement.getBoundingClientRect(); return { x: f.x + r.x + r.width / 2, y: f.y + r.y + r.height / 2 }; });
     await page.touchscreen.tap(point.x, point.y); await delay(450); assert.equal(await page.locator('#word-help').isVisible(), false);
     await page.keyboard.press('s'); assert.equal(await page.locator('#summary-panel').isVisible(), false);
-    await source.evaluate(paragraph => { const range = document.createRange(), node = paragraph.firstChild; range.setStart(node, 0); range.setEnd(node, 10); getSelection().removeAllRanges(); getSelection().addRange(range); document.dispatchEvent(new Event('selectionchange')); });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await delay(600);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.locator('[data-bookmark-selection]').waitFor({ state: 'visible' });
     assert.equal(await page.locator('[data-explain-phrase]').isVisible(), false);
-    await source.evaluate(() => getSelection().removeAllRanges());
+    assert.equal(await source.evaluate(() => getSelection().isCollapsed), true);
+    await page.touchscreen.tap(point.x, point.y);
+    await page.locator('[data-bookmark-selection]').waitFor({ state: 'hidden' });
     await page.locator('#reader-more > summary').click(); await page.locator('#book-tools-button').click();
     assert.equal(await page.locator('#book-search-form').isVisible(), true); assert.equal(await page.locator('#character-guide-tools').isVisible(), false);
     await page.locator('#book-tools-dialog [data-close]').click();
@@ -1061,6 +1100,7 @@ try {
     });
     await desktopPage.locator('#book-actions-dialog').getByRole('button', { name: 'Analysis & audio', exact: true }).click();
     await desktopPage.locator('#learning-dialog').waitFor({ state: 'visible' });
+    assert.equal(await desktopPage.locator('#learning-dialog').getByText('Read', { exact: true }).count(), 0);
     assert.equal(await desktopPage.locator('#learning-overview').isVisible(), true);
     await desktopPage.locator('#learning-tab-overview').press('ArrowRight');
     assert.equal(await desktopPage.locator('#learning-words').isVisible(), true);
@@ -1105,6 +1145,10 @@ try {
       });
       await currentPage.goto(base + '/?abs-reading-check=' + readingBook.id + '#read/' + readingBook.id);
       await currentPage.locator('#abs-sync-status').filter({ hasText: 'synced by book percentage' }).waitFor();
+      // Let the initial font and viewport reflow settle before measuring an intentional turn.
+      await currentPage.locator('#reader-message').waitFor({ state: 'hidden' });
+      await currentPage.frameLocator('#viewer iframe').first().locator('body').evaluate(node => node.ownerDocument.fonts.ready.then(() => true));
+      await currentPage.waitForTimeout(250);
       assert.equal(writes.length, 0, 'opening must not overwrite ABS progress');
       const before = await currentPage.evaluate((id) => JSON.parse(localStorage.getItem('langy-progress-v1') || '{}')[id]?.target, readingBook.id);
       const countBeforeTurn = writes.length;

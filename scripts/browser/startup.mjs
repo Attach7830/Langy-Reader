@@ -195,7 +195,7 @@ try {
       misses++;
       return permanent || misses <= 2 ? route.fulfill({ status: 404, body: 'Gone' }) : route.continue();
     });
-    await tab.locator('[data-book="' + book.id + '"] .book-read-action').click();
+    await tab.locator('[data-book="' + book.id + '"] .book-cover').click();
     if (permanent) {
       await tab.getByText('Could not load the reader. Check your connection and reload this page.', { exact: true }).first().waitFor();
       assert.equal(misses, 4);
@@ -276,7 +276,7 @@ try {
         assert.doesNotMatch(await page.locator('meta[name="viewport"]').getAttribute('content'), /viewport-fit/u);
       };
       await checkLibrary();
-      await page.locator(`[data-book="${books[0].id}"] .book-read-action`).click();
+      await page.locator(`[data-book="${books[0].id}"] .book-title`).click();
       await page.locator('#viewer iframe').first().waitFor({ state: 'attached' });
       assert.match(await page.locator('meta[name="viewport"]').getAttribute('content'), /viewport-fit=cover/u);
       await page.locator('#reader-screen .back-button').click();
@@ -292,6 +292,12 @@ try {
       assert.equal(await cards.nth(2).locator('.book-check').isChecked(), true);
       await cards.first().locator('.book-title').click(shiftClick);
       assert.equal(await page.locator('#books .book-check:checked').count(), 3);
+      const reverseOrder = (await cards.locator('.book-title').allTextContents()).slice(0, 3).reverse();
+      await page.locator('#bulk-actions').click();
+      await page.locator('#bulk-action').selectOption('series');
+      const preview = await page.locator('#bulk-titles li').allTextContents();
+      assert.deepEqual(preview.map(text => text.split(' · ')[0]), reverseOrder);
+      await page.locator('#bulk-dialog button[data-close]').first().click();
       assert.equal(context.pages().length, 1);
       assert.equal(new URL(page.url()).hash, '#library');
       await page.locator('#bulk-cancel').click();

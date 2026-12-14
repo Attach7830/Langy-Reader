@@ -18,9 +18,9 @@ test('completed tasks expire from completion time, survive reload, and never dis
 });
 
 test('auto-dismiss minutes and library layouts validate as account preferences', () => {
-  for (const layout of ['auto', '1', '2', '3', '4', 'list']) assert.doesNotThrow(() => validatePreferences({ libraryLayout: layout, coversOnly: true, processDismissMinutes: 2.5 }));
+  for (const layout of ['auto', '1', '2', '3', '4', '5', '6', 'list']) assert.doesNotThrow(() => validatePreferences({ libraryLayout: layout, coversOnly: true, processDismissMinutes: 2.5 }));
   for (const processDismissMinutes of [-1, Infinity, '5', 10081]) assert.throws(() => validatePreferences({ processDismissMinutes }));
-  assert.throws(() => validatePreferences({ libraryLayout: '6' }));
+  assert.throws(() => validatePreferences({ libraryLayout: '7' }));
 });
 
 test('dismissed failures stay dismissed after reloading while new attempts and approvals remain visible', () => {

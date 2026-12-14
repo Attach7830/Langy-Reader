@@ -128,6 +128,34 @@ test('EPUB section selection opens passage exclusions and saves cleanup for the 
   assert.deepEqual(submitted, { revision: 'edition', sectionKeys: sections.map(({ key }) => key), exclusions: [], cleanup: [] });
 });
 
+test('EPUB chapter detection previews titles and persists until reset', async t => {
+  const dom = await browser(t);
+  let selection = { sectionKeys: null, exclusions: [] };
+  globalThis.fetch = async (path, options = {}) => {
+    if (options.method === 'PUT') selection = JSON.parse(options.body);
+    return Response.json({ state: 'ready', revision: 'a', selection, sections: [{ key: 'one', title: 'Section 1' }],
+      section: { key: 'one', text: 'Chapter 2 More text', headings: [{ from: 0, to: 9 }] } });
+  };
+  const editor = epubNarrationEditor({ saved() {} });
+  const form = document.querySelector('#epub-narration-form'), detect = form.querySelector('#epub-detect-headings');
+  const preview = form.querySelector('#epub-heading-preview');
+  const save = () => form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+  const open = async () => { editor.open({ id: 'test' }); await until(() => !detect.disabled); };
+  await open();
+  assert.equal(detect.checked, false);
+  detect.click(); await until(() => !form.elements.text.disabled);
+  assert.equal(preview.hidden, false);
+  assert.equal(preview.querySelector('li').textContent, 'Chapter 2');
+  assert.equal(form.elements.included.selectedOptions.length, 1);
+  save(); await until(() => !form.closest('dialog').open);
+  assert.equal(selection.detectHeadings, true);
+  await open();
+  assert.equal(detect.checked, true);
+  form.querySelector('#epub-narration-reset').click();
+  assert.equal(detect.checked, false);
+  assert.equal(preview.hidden, true);
+});
+
 test('rapid successive edits open the requested book and an older refresh cannot reset the newer save', async (t) => {
   const dom = await browser(t); let releaseRefresh, releaseSecond, holdRefresh = false, refreshing = false, savingSecond = false;
   const refreshGate = new Promise((resolve) => { releaseRefresh = resolve; }), secondGate = new Promise((resolve) => { releaseSecond = resolve; });
@@ -635,17 +663,19 @@ test('format and shared-book filters combine, persist in preferences and expose 
   const ui = libraryScreen({ progress, onRemove() {}, preferences: () => preferences, changePreferences(value) { saved = value; preferences = { ...preferences, ...value }; } }); t.after(() => ui.dispose()); await ui.refresh();
   assert.equal(document.querySelector('#shared-books-control').hidden, false); assert.equal(document.querySelectorAll('#books .book-card').length, 2);
   assert.equal(document.querySelector('[aria-label="Edit Received shared book"]'), null);
-  const viewLinks = (selector) => [...document.querySelectorAll(selector)].map((link) => [link.textContent, link.hash]);
-  const editions = [['Read', '#read/own']];
   const card = () => document.querySelector('[data-book="own"]');
+  const coverLink = () => card().querySelector('.book-cover').closest('a');
   assert.equal(card().querySelectorAll('a[href^="#read/"]').length, 1);
-  assert.equal(card().querySelector('.book-read-action').textContent, 'Read');
+  assert.equal(card().querySelector('.book-title').closest('a'), coverLink());
+  assert.equal(coverLink().getAttribute('aria-label'), 'Read Own shared book');
+  assert.equal(coverLink().querySelector('.button'), null);
+  assert.equal(document.querySelector('#learning-dialog a[href^="#read/"], #learning-read'), null);
   assert.equal(card().querySelector('.book-pdf-tools').textContent, 'PDF tools');
   assert.equal(document.querySelector('[data-book="theirs"] .book-pdf-tools'), null);
-  assert.equal(card().querySelector('.book-read-action').closest('a').hash, '#read/own');
+  assert.equal(coverLink().hash, '#read/own');
   assert.equal(document.querySelector('#switch-format').closest('header').className, 'reader-top');
   document.querySelector('[data-book="own"] .book-mobile-menu').click();
-  assert.deepEqual(viewLinks('#book-actions-body a:not([download])'), editions);
+  assert.equal(document.querySelector('#book-actions-body a:not([download])'), null);
   const simplified = document.querySelector('#book-actions-body a[download]');
   assert.equal(simplified.textContent, 'Download simplified EPUB');
   assert.equal(simplified.pathname, '/api/books/own/download.epub');
@@ -654,14 +684,14 @@ test('format and shared-book filters combine, persist in preferences and expose 
   progress.own.readingFormat = 'epub';
   books[0].starredAt = Date.now();
   await ui.refresh();
-  assert.equal(card().querySelector('.book-read-action').closest('a').hash, '#read/own/epub');
+  assert.equal(coverLink().hash, '#read/own/epub');
   assert.doesNotMatch(card().textContent, /Resume|Read PDF|Read simplified EPUB/);
   card().querySelector('.book-mobile-menu').click();
-  assert.deepEqual(viewLinks('#book-actions-body a:not([download])'), [['Read','#read/own/epub']]);
+  assert.equal(document.querySelector('#book-actions-body a:not([download])'), null);
   document.querySelector('#book-actions-dialog').close();
   books[0].epubRevision = null;
   await ui.refresh();
-  assert.equal(card().querySelector('.book-read-action').closest('a').hash, '#read/own');
+  assert.equal(coverLink().hash, '#read/own');
   const toggle = document.querySelector('#show-shared-books'); toggle.checked = false; toggle.dispatchEvent(new dom.window.Event('change'));
   assert.deepEqual(saved, { showSharedBooks: false }); assert.equal(document.querySelectorAll('#books .book-card').length, 1); assert.match(document.querySelector('#books').textContent, /Own shared book/u);
   assert.equal(document.querySelector('#books .book-format').textContent, 'PDF · OCR');
@@ -811,7 +841,7 @@ test('library format labels and every selected layout render independently of th
   };
   const ui = libraryScreen({ progress: {}, onRemove() {}, preferences: () => prefs, changePreferences(change) { prefs = { ...prefs, ...change }; } }); t.after(() => ui.dispose()); await ui.refresh();
   assert.deepEqual([...document.querySelectorAll('.book-format')].map((node) => node.textContent), ['EPUB', 'PDF']);
-  for (const layout of ['1', '2', '3', '4', 'list']) {
+  for (const layout of ['1', '2', '3', '4', '5', '6', 'list']) {
     const input = document.querySelector('#library-layout'); input.value = layout; input.dispatchEvent(new dom.window.Event('change'));
     assert.equal(document.querySelector('#books').dataset.layout, layout); assert.equal(prefs.libraryLayout, layout);
   }
@@ -874,6 +904,32 @@ test('folder editor loads its ABS link, saves a folder-scoped change and keeps e
   const link = folderAudiobookshelf(); await link.load({ id: 'folder' }); assert.equal(document.querySelector('#category-abs-folder').value, 'one'); await link.save('folder'); assert.equal(writes.length, 0);
   const input = document.querySelector('#category-abs-folder'); input.value = 'two'; input.dispatchEvent(new dom.window.Event('change')); await link.save('folder');
   assert.deepEqual(writes[0], ['/api/settings/audiobookshelf/categories/folder', { destination: { libraryId: 'lib', folderId: 'two' } }]);
+});
+
+test('a blocked scheduled audiobook retries analysis in place without showing generation progress', async t => {
+  let panel, retry;
+  t.after(() => panel?.dispose());
+  await browser(t);
+  const job = { id: 'scheduled-narration:book', bookId: 'book', kind: 'scheduled-narration',
+    state: 'waiting', label: 'Scheduled audiobook', detail: 'Book analysis failed.', retryAnalysis: true };
+  globalThis.fetch = async (path, options = {}) => {
+    if (options.method === 'POST') {
+      retry = path;
+      job.retryAnalysis = false; job.detail = 'Book analysis is in progress.';
+      return Response.json({});
+    }
+    return Response.json({ accountId: 'reader', jobs: [job] });
+  };
+  panel = processQueue(); panel.setAccount('reader');
+  document.querySelector('#open-process-queue').click();
+  const card = () => document.querySelector('[data-process="scheduled-narration:book"]');
+  await until(() => card());
+  assert.equal(card().querySelector('progress'), null);
+  assert.match(card().textContent, /Needs attention/);
+  [...card().querySelectorAll('button')].find(button => button.textContent === 'Analyze again').click();
+  await until(() => card()?.textContent.includes('in progress'));
+  assert.equal(retry, '/api/books/book/learning');
+  assert.doesNotMatch(card().textContent, /Analyze again/);
 });
 
 test('Process approval buttons submit an explicit decision and completed work respects the chosen delay', async (t) => {

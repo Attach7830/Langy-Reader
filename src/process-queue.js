@@ -25,7 +25,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
     clearTimeout(expiry); const remaining = history.expiresIn(minutes);
     if (remaining != null) { expiry = setTimeout(render, remaining); expiry?.unref?.(); }
     const count = entries.filter(active).length + local.downloads.filter(active).length;
-    const failed = entries.some((job) => job.state === 'failed') || local.downloads.some((job) => job.state === 'failed');
+    const failed = entries.some((job) => job.state === 'failed' || job.retryAnalysis) || local.downloads.some((job) => job.state === 'failed');
     for (const selector of ['#process-queue-count', '#mobile-process-count']) {
       const badge = $(selector); if (badge) { badge.textContent = String(count || (failed ? '!' : '')); badge.hidden = !count && !failed; }
     }
@@ -75,7 +75,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           if (job.title) title.setAttribute('data-user-content', ''); card.append(title);
           if (!job.foreign && !job.title && job.kind === 'archive') card.append(archiveTitleActions(job, { refresh }));
         }
-        const state = job.reviewScan || job.reviewCleanup ? 'Ready for review' : job.retryScan ? 'Needs attention' : ({ queued: 'Queued', running: 'In progress', waiting: 'Waiting', failed: 'Needs attention', completed: 'Finished', cancelled: 'Cancelled' })[job.state] || job.state;
+        const state = job.reviewScan || job.reviewCleanup ? 'Ready for review' : job.retryScan || job.retryAnalysis ? 'Needs attention' : ({ queued: 'Queued', running: 'In progress', waiting: 'Waiting', failed: 'Needs attention', completed: 'Finished', cancelled: 'Cancelled' })[job.state] || job.state;
         const detail = (job.reviewScan || job.reviewCleanup) && job.detail === 'Ready for review' ? '' : job.detail || (job.nextAttempt ? `Retry at ${new Date(job.nextAttempt).toLocaleTimeString()}` : '');
         const status = element('p', 'field-note');
         status.append(element('span', '', state));
@@ -89,7 +89,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
         if (active(job) && job.priority > 0) priorityBadges.append(element('span', 'book-read-badge', translateUI('Priority raised')));
         if (active(job) && job.priority < 0) priorityBadges.append(element('span', 'book-read-badge', translateUI('Priority lowered')));
         if (priorityBadges.childElementCount) card.append(priorityBadges);
-        if (active(job)) {
+        if (active(job) && job.kind !== 'scheduled-narration') {
           const progress = processProgress(job), bar = document.createElement('progress'); bar.max = 100;
           if (progress.percent != null) bar.value = progress.percent;
           bar.setAttribute('aria-label', job.label); if (progress.text) bar.setAttribute('aria-valuetext', progress.text);
@@ -129,6 +129,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           }
         }
         for (const [label, path] of [
+          ...(job.retryAnalysis ? [['Analyze again', `/api/books/${encodeURIComponent(job.bookId)}/learning`]] : []),
           ...(job.retryScan ? [['Retry OCR', `/api/imports/image-drafts/${encodeURIComponent(job.retryScan)}/start`]] : []),
           ...(job.retryOcr ? [['Retry OCR', `/api/books/${encodeURIComponent(job.bookId)}/ocr/jobs/${encodeURIComponent(job.retryOcr)}/retry`]] : []),
           ...(job.checkUpload ? [['Check ABS upload', `/api/books/${encodeURIComponent(job.bookId)}/audiobookshelf/jobs/${encodeURIComponent(job.checkUpload)}/check`]] : []),

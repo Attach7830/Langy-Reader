@@ -62,6 +62,29 @@ test('a schedule waits for connection and analysis, can be cancelled, and limits
   f.scheduler.pump(); assert.equal(f.queued.includes('waiting'), true); assert.equal(f.queued.length, 5);
 });
 
+test('a failed analysis blocks a schedule until analysis succeeds, preserving the original request', t => {
+  const f = fixture(t), book = f.add('waiting', 'error');
+  f.scheduler.schedule(book, { autoAudiobook: true, audiobookDelayMinutes: 1 });
+  f.time(1060001);
+  const notice = () => f.scheduler.status(book).notice;
+  const state = f.db.prepare('UPDATE analyses SET state=?');
+  f.scheduler.pump();
+  assert.match(notice(), /analysis failed.*Analyze again/);
+  assert.deepEqual(f.queued, []);
+  state.run('cancelled'); assert.match(notice(), /cancelled/);
+  state.run('queued'); assert.match(notice(), /analysis to start/);
+  state.run('running'); assert.match(notice(), /in progress/);
+  state.run('ready'); f.connected(false); assert.match(notice(), /Connect Kokoro/);
+  f.connected(true);
+  f.db.exec("INSERT INTO book_audio VALUES('a','a','assembling'),('b','b','queued'),('c','c','queued')");
+  f.scheduler.pump(); assert.match(notice(), /queue is full/);
+  f.db.exec("UPDATE book_audio SET state='ready' WHERE id='a'");
+  assert.match(notice(), /Ready to enter/);
+  f.scheduler.pump(); f.scheduler.pump();
+  assert.deepEqual(f.queued, ['waiting']);
+  assert.equal(notice(), '');
+});
+
 test('failed scheduling needs a manual retry and demos cannot schedule jobs', (t) => {
   const f = fixture(t), book = f.add('failed'); f.scheduler.schedule(book, { autoAudiobook: true, audiobookDelayMinutes: 1 });
   f.time(1060000); f.fail(true); f.scheduler.pump(); assert.equal(f.scheduler.status(book).state, 'error');

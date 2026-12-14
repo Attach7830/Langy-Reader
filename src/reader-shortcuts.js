@@ -1,5 +1,10 @@
 import { eventKey } from './settings.js';
 
+export function findShortcut(event) {
+  return !event.defaultPrevented && !event.isComposing && !event.altKey && !event.shiftKey
+    && Boolean(event.ctrlKey) !== Boolean(event.metaKey) && event.key?.toLowerCase() === 'f';
+}
+
 export function readingShortcut(event, settings) {
   if (event.defaultPrevented || event.target?.closest?.('input, textarea, select, [contenteditable]')) return null;
   if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {

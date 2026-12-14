@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
+import { scheduledNarrationQuery, scheduledNarrationWait } from './import-narration.js';
 
 const pending = new Set(['queued', 'running', 'generating', 'aligning', 'assembling', 'syncing', 'linking', 'awaiting_confirmation', 'downloading', 'converting', 'importing', 'scanning', 'searching', 'ranking', 'retry_wait', 'needs_action', 'waiting']);
 const state = (value) => ['error', 'failed', 'needs_review'].includes(value) ? 'failed' : ['retry_wait', 'needs_action', 'waiting', 'awaiting_confirmation'].includes(value) ? 'waiting'
@@ -121,9 +122,13 @@ export function openProcesses(dir, { library, imageDrafts, pdfCleanup, translati
     read('learning.sqlite', "SELECT id,book,state,error,created,bytes FROM ivoox_imports ORDER BY created DESC", (row) => add('ivoox', row, 'Download iVoox audio', { detail: row.bytes ? `${(row.bytes / 1024 ** 2).toFixed(1)} MiB downloaded` : '' }));
     for (const row of learning.textProcesses()) add('indexing', row, 'Index book text and count words');
     if (!demo) {
-      read('learning.sqlite', "SELECT book,due,minutes,state,error FROM import_narration WHERE state IN ('waiting','error')", (row) => add('scheduled-narration', row, 'Scheduled audiobook', {
-        created: row.due - row.minutes * 60000, detail: row.due > Date.now() ? `Starts after ${new Date(row.due).toLocaleString()}` : 'Waiting for Kokoro, analysis and a generation slot',
-      }));
+      const configured = learning.settings?.().connected, now = Date.now();
+      read('learning.sqlite', scheduledNarrationQuery + " WHERE p.state IN ('waiting','error')", (row) => {
+        const job = add('scheduled-narration', row, 'Scheduled audiobook', {
+          created: row.due - row.minutes * 60000, detail: scheduledNarrationWait(row, configured, now),
+        });
+        if (job?.cancellable && ['error', 'cancelled'].includes(row.analysis)) job.retryAnalysis = true;
+      });
       for (const row of admin ? archive.processRows() : archive.list(visitor)) add('archive', row, 'Download book', { book: row.book?.id, progress: row.total ? row.bytes / row.total * 100 : null, detail: row.notice || '' });
       read('pdf-ocr.sqlite', 'SELECT json FROM jobs ORDER BY rowid DESC', (value) => { const row = JSON.parse(value.json); add('ocr', row, row.mode === 'rotate' ? 'Rotate PDF' : row.mode === 'reflow' ? 'Rebuild EPUB from PDF text' : 'Scan PDF with OCR', {
         book: row.source, detail: row.notice || '',

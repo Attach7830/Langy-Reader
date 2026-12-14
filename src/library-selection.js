@@ -5,11 +5,12 @@ const personal = [
   ['star', 'Mark as Currently reading'], ['unstar', 'Remove from Currently reading'],
   ['aside', 'Set aside'], ['return', 'Return to shelf'],
 ];
-const ownerActions = [['share', 'Share books with users'], ['move', 'Move to category'], ['analyze', 'Analyze again']];
+const ownerActions = [['share', 'Share books with users'], ['move', 'Move to category'], ['series', 'Set series'], ['analyze', 'Analyze again']];
 
 export function librarySelection({ render, refresh, safeMode }) {
   const start = $('#select-books'), toolbar = $('#bulk-toolbar'), all = $('#bulk-all'), actions = $('#bulk-actions');
   const dialog = $('#bulk-dialog'), action = $('#bulk-action'), folder = $('#bulk-folder'), apply = $('#bulk-apply');
+  const seriesFields = $('#bulk-series-fields'), series = $('#bulk-series'), firstNumber = $('#bulk-start'), titles = $('#bulk-titles');
   const selected = new Set();
   let active = false, busy = false, snapshot, visible = [], anchor, batch, targets, request, disposed = false;
 
@@ -83,15 +84,23 @@ export function librarySelection({ render, refresh, safeMode }) {
 
   function validate() {
     $('#bulk-language').hidden = action.value !== 'move' || !folder.selectedOptions[0]?.dataset.language;
+    if (action.value === 'series' && firstNumber.validity.valid) titles.start = firstNumber.valueAsNumber;
+    else titles.removeAttribute('start');
     apply.disabled = busy || !targets.length || (action.value === 'share' && !$('#bulk-users input:checked'))
-      || (action.value === 'move' && !folder.value);
+      || (action.value === 'move' && !folder.value)
+      || (action.value === 'series' && (!series.value.trim() || !firstNumber.validity.valid));
   }
   function chooseAction() {
     const ownerOnly = ownerActions.some(([name]) => name === action.value);
     targets = ownerOnly ? batch.filter(book => book.canEdit !== false && !book.sharedWithMe) : batch;
     $('#bulk-excluded').hidden = targets.length === batch.length;
     $('#bulk-summary').textContent = 'Books included: ' + targets.length;
-    $('#bulk-titles').replaceChildren(...targets.map(book => element('li', '', [book.title, book.author].filter(Boolean).join(' · '))));
+    seriesFields.hidden = seriesFields.disabled = action.value !== 'series';
+    if (action.value === 'series') {
+      firstNumber.max = String(1000000 - Math.max(0, targets.length - 1));
+      $('#bulk-review').open = true;
+    }
+    titles.replaceChildren(...targets.map(book => element('li', '', [book.title, book.author].filter(Boolean).join(' · '))));
     $('#bulk-sharing').hidden = action.value !== 'share';
     $('#bulk-destination').hidden = action.value !== 'move';
     $('#bulk-analysis').hidden = action.value !== 'analyze';
@@ -101,7 +110,11 @@ export function librarySelection({ render, refresh, safeMode }) {
     validate();
   }
   actions.addEventListener('click', () => {
-    batch = snapshot.books.filter(book => selected.has(book.id));
+    // A Set retains pick order across filters. Removing and reselecting a book moves it to the end.
+    const byId = new Map(snapshot.books.map(book => [book.id, book]));
+    batch = Array.from(selected, id => byId.get(id)).filter(Boolean);
+    series.value = '';
+    firstNumber.value = '1';
     const options = ownerActions.filter(([key]) => key !== 'share' || snapshot.sharingAvailable);
     if (!batch.some(book => book.canEdit !== false && !book.sharedWithMe)) options.length = 0;
     action.replaceChildren(...[...options, ...personal].map(([key, name]) => new Option(name, key)));
@@ -121,6 +134,7 @@ export function librarySelection({ render, refresh, safeMode }) {
   $('#bulk-users').addEventListener('change', validate);
   action.addEventListener('change', chooseAction);
   folder.addEventListener('change', validate);
+  seriesFields.addEventListener('input', validate);
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   function cancelUsers() { request?.abort(); request = null; }
   dialog.addEventListener('close', cancelUsers);
@@ -129,6 +143,10 @@ export function librarySelection({ render, refresh, safeMode }) {
     if (busy || apply.disabled || !dialog.open) return;
     const body = { action: action.value, bookIds: targets.map(book => book.id) };
     if (body.action === 'share') body.shareWith = $$('#bulk-users input:checked').map(input => input.value);
+    if (body.action === 'series') {
+      body.series = series.value.trim();
+      body.seriesIndex = firstNumber.valueAsNumber;
+    }
     if (body.action === 'move') body.categoryId = folder.value === 'none' ? '' : folder.value;
     busy = true;
     message('#bulk-error');
@@ -188,6 +206,7 @@ export function librarySelection({ render, refresh, safeMode }) {
         const check = event.target === input ? input.checked : !selected.has(book.id);
         const from = visible.findIndex(item => item.id === anchor), to = visible.indexOf(book);
         const range = event.shiftKey && from >= 0 ? visible.slice(Math.min(from, to), Math.max(from, to) + 1) : [book];
+        if (event.shiftKey && from > to) range.reverse();
         for (const { id } of range) check ? selected.add(id) : selected.delete(id);
         anchor = book.id;
         syncChecks();

@@ -94,7 +94,8 @@ export function bookNarration({ db, folder, library, demo, previewAudio = false,
     db.exec('BEGIN IMMEDIATE');
     try {
       for (const section of readable) {
-        const part = queuePart(book, section.key, replace, selection?.included.get(section.key));
+        const settings = selection?.included.get(section.key);
+        const part = queuePart(book, section.key, replace, selection?.detectHeadings ? { ...settings, detectHeadings: true } : settings);
         parts.push({ key: section.key, id: part.id, digest: section.digest });
       }
       db.prepare('INSERT INTO book_audio(id,book,digest,options,state,parts,created,textSelection) VALUES(?,?,?,?,?,?,?,?)')
@@ -191,7 +192,15 @@ export function bookNarration({ db, folder, library, demo, previewAudio = false,
         segments.push({ key: part.chapter, title: section.title, start, end, scale, audioId: part.id,
           textHash: part.digest, approximate: timings.some((word) => word.estimated), ...(section.reviewed ? { pageOnly: true } : {}) });
         const timed = timings.filter((word) => word.start != null);
-        const original = JSON.parse(section.markers || '[]');
+        let original = JSON.parse(section.markers || '[]');
+        if (part.textHeadings) {
+          // Keep linked contents and replace approximate distance markers with detected chapters.
+          const at = new Map(original.filter(marker => !marker.title.startsWith('Reading marker · ')).map(marker => [marker.from, marker]));
+          for (const { from, title } of JSON.parse(part.textHeadings)) {
+            if (!at.has(from) || /^Section \d+$/u.test(at.get(from).title)) at.set(from, { from, title });
+          }
+          original = [...at.values()].sort((a, b) => a.from - b.from);
+        }
         const ranges = part.textRanges ? JSON.parse(part.textRanges) : null, first = ranges?.[0][0] ?? 0;
         const selected = ranges ? original.filter((marker) => ranges.some(([from, to]) => from <= marker.from && marker.from < to)) : original;
         if (ranges && selected[0]?.from !== first) {

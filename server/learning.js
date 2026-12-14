@@ -11,6 +11,7 @@ import { RequestError } from './books.js';
 import { extractBook, languageChunks } from './book-text.js';
 import { pdfTranscripts } from './pdf-transcript.js';
 import { epubNarration } from './epub-narration.js';
+import { chapterHeadingCandidates, spokenHeadings } from '../shared/epub-headings.js';
 import { narrationChunks, narrationWord } from './narration-text.js';
 import { selectedTextParts } from './selected-text.js';
 import { narrationOptions, sectionLanguages } from './language-voices.js';
@@ -116,7 +117,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   const transcripts = pdfTranscripts(db);
   const narrationSelection = epubNarration(db);
   const audioColumns = new Set(db.prepare('PRAGMA table_info(audio)').all().map(({ name }) => name));
-  for (const name of ['textRanges', 'textCleanup', 'textMasks']) {
+  for (const name of ['textRanges', 'textCleanup', 'textMasks', 'textHeadings']) {
     if (!audioColumns.has(name)) db.exec(`ALTER TABLE audio ADD COLUMN ${name} TEXT`);
   }
   migrateSpanishFutureSubjunctive(db);
@@ -497,7 +498,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     return result;
   }
 
-  function queue(book, key, replace = false, start = true, { ranges = null, cleanup = [], masks } = {}) {
+  function queue(book, key, replace = false, start = true, { ranges = null, cleanup = [], masks, detectHeadings } = {}) {
     if (!config.baseUrl) throw new RequestError(422, 'Connect a Kokoro server in Settings → Narration.');
     const row = chapter(book, key);
     if (!/[\p{L}\p{N}]/u.test(row.text)) throw new RequestError(422, 'This section has no selectable text for narration.');
@@ -506,15 +507,18 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const textRanges = ranges ? JSON.stringify(ranges) : null;
     const textMasks = masks?.length ? JSON.stringify(masks) : null;
     const textCleanup = cleanup.length ? JSON.stringify(cleanup) : null;
-    const candidates = db.prepare('SELECT * FROM audio WHERE book=? AND chapter=? AND digest=? AND options=? AND textRanges IS ? AND textCleanup IS ? AND textMasks IS ? ORDER BY created DESC,rowid DESC')
-      .all(book.id, key, row.digest, JSON.stringify(options), textRanges, textCleanup, textMasks);
+    const headings = detectHeadings && spokenHeadings(chapterHeadingCandidates(row.text, JSON.parse(row.speechBlocks || '[]')),
+      row.text, masks, cleanup, (from, to) => !ranges || ranges.some(([a, b]) => from >= a && to <= b));
+    const textHeadings = headings?.length ? JSON.stringify(headings) : null;
+    const candidates = db.prepare('SELECT * FROM audio WHERE book=? AND chapter=? AND digest=? AND options=? AND textRanges IS ? AND textCleanup IS ? AND textMasks IS ? AND textHeadings IS ? ORDER BY created DESC,rowid DESC')
+      .all(book.id, key, row.digest, JSON.stringify(options), textRanges, textCleanup, textMasks, textHeadings);
     const running = candidates.find((candidate) => ['queued', 'generating', 'aligning'].includes(candidate.state));
     if (running) return publicAudio(running);
     const cached = candidates.find((candidate) => candidate.state === 'ready' && hasUsableTimings(candidate.timings, candidate.duration));
     if (!replace && cached) return publicAudio(cached);
     const id = randomUUID();
-    db.prepare("INSERT INTO audio(id,book,chapter,digest,options,state,created,textRanges,textCleanup,textMasks) VALUES(?,?,?,?,?,'queued',?,?,?,?)")
-      .run(id, book.id, key, row.digest, JSON.stringify(options), Date.now(), textRanges, textCleanup, textMasks);
+    db.prepare("INSERT INTO audio(id,book,chapter,digest,options,state,created,textRanges,textCleanup,textMasks,textHeadings) VALUES(?,?,?,?,?,'queued',?,?,?,?,?)")
+      .run(id, book.id, key, row.digest, JSON.stringify(options), Date.now(), textRanges, textCleanup, textMasks, textHeadings);
     if (start) void work();
     return publicAudio(db.prepare('SELECT * FROM audio WHERE id=?').get(id));
   }
@@ -600,11 +604,15 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const temporary = join(folder, job.id);
     await mkdir(temporary, { recursive: true });
     const language = db.prepare('SELECT language FROM analyses WHERE book=?').get(job.book).language;
-    const signature = JSON.stringify([job.digest, job.options, job.textRanges, job.textCleanup, job.textMasks, row.text, row.speechBlocks, row.languages]);
+    const signature = JSON.stringify([job.digest, job.options, job.textRanges, job.textCleanup, job.textMasks, job.textHeadings, row.text, row.speechBlocks, row.languages]);
     let checkpoint = pausedAudio.get(job.id); pausedAudio.delete(job.id);
     if (checkpoint?.signature !== signature) {
       const cleanup = JSON.parse(job.textCleanup || '[]'), words = textWords(row.text, language);
       const source = job.textMasks ? { ...row, text: maskMatches(row.text, JSON.parse(job.textMasks)) } : row;
+      if (job.textHeadings) {
+        const starts = new Set(JSON.parse(job.textHeadings).map(heading => heading.from));
+        source.speechBlocks = JSON.parse(row.speechBlocks).map(block => starts.has(block.from) ? { ...block, kind: 'heading' } : block);
+      }
       const spokenWords = words.map((token, tokenIndex) => ({ ...token, tokenIndex,
         word: narrationWord(source.text.slice(token.from, token.to).trim(), cleanup) })).filter(({ word }) => word);
       checkpoint = { signature, book: job.book, spokenWords, timings: words.map((word) => ({ ...word, start: null, end: null })), files: [],

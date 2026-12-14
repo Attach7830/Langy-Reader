@@ -37,6 +37,30 @@ function fixture(t, options = {}) {
 
 function doubleTap(f, x, root = f.target) { f.gesture(x, x, { root }); click(root, x); f.tick(80); f.gesture(x, x, { root }); return click(root, x); }
 
+test('the Android bridge reserves text selection in PDF and EPUB passages only', t => {
+  let app = false;
+  const { host, target, nav } = fixture(t, { managedSelection: () => app });
+  target.className = 'textLayer';
+  const iframe = host.ownerDocument.createElement('iframe');
+  host.append(iframe);
+  const frame = iframe.contentDocument;
+  frame.body.innerHTML = '<p>Reading text</p><textarea></textarea><div contenteditable="true">Note</div>';
+  nav.bind(frame);
+  const passage = frame.querySelector('p');
+  const blocked = (node, type) => pointer(type, node, 160).defaultPrevented;
+  for (const enabled of [false, true, false]) {
+    app = enabled;
+    nav.refresh();
+    assert.equal(host.classList.contains('managed-selection'), enabled);
+    assert.equal(frame.querySelector('style').textContent.includes('user-select:none'), enabled);
+    for (const type of ['selectstart', 'contextmenu']) {
+      for (const node of [target, passage, passage.firstChild]) assert.equal(blocked(node, type), enabled);
+      for (const node of [host.querySelector('input'), frame.querySelector('textarea'), frame.querySelector('[contenteditable]')])
+        assert.equal(blocked(node, type), false);
+    }
+  }
+});
+
 test('single word taps never turn pages; outer double taps turn exactly once', (t) => {
   const f = fixture(t);
   f.gesture(495, 495); click(f.target, 495); assert.deepEqual(f.turns, []);

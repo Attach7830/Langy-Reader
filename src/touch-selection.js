@@ -1,4 +1,5 @@
 import { caretAt } from './words.js';
+import { androidApp } from './platform.js';
 
 export function touchSelection({ roots, changed }) {
   const viewer = document.querySelector('#viewer');
@@ -11,12 +12,25 @@ export function touchSelection({ roots, changed }) {
 
   function place() {
     if (!connected()) {
+      selection?.overlay?.remove();
       handles.hidden = true;
       return;
     }
     const { root, range } = selection;
     const frame = root.ownerDocument.defaultView.frameElement?.getBoundingClientRect();
     const clip = viewer.getBoundingClientRect();
+    if (selection.overlay) {
+      // Older WebViews lack CSS Highlights. Paint the range in the host
+      // without handing selection back to Android's text toolbar.
+      const { overlay } = selection;
+      overlay.style.cssText = `left:${clip.left}px;top:${clip.top}px;width:${clip.width}px;height:${clip.height}px`;
+      overlay.replaceChildren(...Array.from(range.getClientRects(), rect => {
+        const mark = document.createElement('span');
+        const x = rect.left + (frame?.left || 0) - clip.left, y = rect.top + (frame?.top || 0) - clip.top;
+        mark.style.cssText = `left:${x}px;top:${y}px;width:${rect.width}px;height:${rect.height}px`;
+        return mark;
+      }));
+    }
     handles.hidden = false;
     for (const handle of handles.children) {
       const start = handle.dataset.selectionEdge === 'start', edge = range.cloneRange();
@@ -31,6 +45,7 @@ export function touchSelection({ roots, changed }) {
   function clear() {
     if (!selection) return;
     const { root, range, native } = selection;
+    selection.overlay?.remove();
     root.ownerDocument.defaultView?.CSS?.highlights?.delete('langy-passage');
     if (native.rangeCount && native.getRangeAt(0) === range) native.removeAllRanges();
     selection = drag = undefined;
@@ -105,7 +120,12 @@ export function touchSelection({ roots, changed }) {
       const current = selection = { root, range, native, original: range.cloneRange() };
       const win = doc.defaultView;
       if (win.CSS?.highlights && win.Highlight) win.CSS.highlights.set('langy-passage', new win.Highlight(range));
-      else native.addRange(range);
+      else if (androidApp()) {
+        current.overlay = document.createElement('div');
+        current.overlay.className = 'passage-overlay';
+        current.overlay.setAttribute('aria-hidden', 'true');
+        handles.before(current.overlay);
+      } else native.addRange(range);
       place();
       changed(true);
       return {

@@ -9,6 +9,26 @@ export function importNarrationOptions(body = {}) {
   return { autoAudiobook: true, audiobookDelayMinutes: minutes };
 }
 
+const generationLimit = 3;
+const generationCount = "SELECT count(*) AS count FROM book_audio WHERE state IN ('queued','assembling')";
+
+// Report the same prerequisites the scheduler uses, without contacting the speech service.
+export const scheduledNarrationQuery = `SELECT p.*, a.state AS analysis,
+  CASE WHEN p.state='waiting' AND a.state='ready' THEN (${generationCount}) END AS pending
+  FROM import_narration p LEFT JOIN analyses a ON a.book=p.book`;
+
+export function scheduledNarrationWait(row, configured, now) {
+  if (row.state !== 'waiting') return row.error || '';
+  if (row.analysis === 'error') return 'Book analysis failed. Analyze again to resume narration.';
+  if (row.analysis === 'cancelled') return 'Book analysis was cancelled. Analyze again to resume narration.';
+  if (!configured) return 'Connect Kokoro in Settings → Narration.';
+  if (row.due > now) return `Starts after ${new Date(row.due).toLocaleString()}`;
+  if (row.analysis === 'running') return 'Book analysis is in progress.';
+  if (row.analysis !== 'ready') return 'Waiting for book analysis to start.';
+  if (row.pending >= generationLimit) return 'The audiobook queue is full. Waiting for a recording to finish.';
+  return 'Ready to enter the audiobook queue.';
+}
+
 export function importNarration({ db, library, configuration, queue, scheduler, demo = false, now = Date.now }) {
   db.exec(`CREATE TABLE IF NOT EXISTS import_narration (
     book TEXT PRIMARY KEY REFERENCES analyses(book) ON DELETE CASCADE,
@@ -22,12 +42,10 @@ export function importNarration({ db, library, configuration, queue, scheduler, 
   }
   let pumping = false;
   function status(book) {
-    const row = db.prepare('SELECT due,minutes,state,recording,error FROM import_narration WHERE book=?').get(book.id);
+    const row = db.prepare(scheduledNarrationQuery + ' WHERE p.book=?').get(book.id);
     if (!row) return null;
-    return { ...row, notice: row.state === 'waiting' ? !configuration().baseUrl
-      ? 'Automatic audiobook scheduled. Connect Kokoro in Settings → Narration to generate it.'
-      : now() < row.due ? `Automatic audiobook scheduled ${row.minutes} minutes after import.`
-        : 'Automatic audiobook waiting for text analysis and an available generation slot.' : row.error || '' };
+    const { due, minutes, state, recording, error } = row;
+    return { due, minutes, state, recording, error, notice: scheduledNarrationWait(row, configuration().baseUrl, now()) };
   }
   return {
     status,
@@ -54,7 +72,7 @@ export function importNarration({ db, library, configuration, queue, scheduler, 
     },
   };
   function admit() {
-    let slots = Math.max(0, 3 - db.prepare("SELECT count(*) AS count FROM book_audio WHERE state IN ('queued','assembling')").get().count);
+    let slots = Math.max(0, generationLimit - db.prepare(generationCount).get().count);
     const due = db.prepare("SELECT p.book,a.owner FROM import_narration p JOIN analyses a ON a.book=p.book WHERE p.state='waiting' AND p.due<=? AND a.state='ready' ORDER BY p.due,p.book").all(now());
     if (scheduler && slots && due.length > 1) {
       const positions = new Map(scheduler.snapshot().queued.map(job => [job.id, job.position]));

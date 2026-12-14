@@ -199,6 +199,19 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
     await bulk('share', { shareWith: [reader], bookIds: [...ids, 'missing'] }, 404);
     for (const action of ['share', 'move', 'analyze'])
       await bulk(action, { shareWith: [reader], categoryId: '', bookIds: [...ids, received.id] }, 403);
+    await bulk('series', { series: 'Test', bookIds: [...ids, received.id] }, 403);
+    await bulk('series', { series: '  ' }, 422);
+    await bulk('series', { series: 'Test', seriesIndex: 1000000 }, 422);
+    await bulk('series', { series: 'Test', seriesIndex: 1.5 }, 422);
+    assert.equal((await byId(first.id)).series, '');
+    assert.deepEqual(await bulk('series', { series: '  My   series  ', seriesIndex: 7, bookIds: [second.id, second.id, first.id] }),
+      { count: 2, failed: [] });
+    assert.equal((await byId(second.id)).series, 'My series');
+    assert.equal((await byId(second.id)).seriesIndex, 7);
+    assert.equal((await byId(first.id)).seriesIndex, 8);
+    await bulk('series', { series: 'Default order' });
+    assert.equal((await byId(first.id)).seriesIndex, 1);
+    assert.equal((await byId(second.id)).seriesIndex, 2);
     assert.deepEqual((await byId(first.id)).shareWith, [other]);
     assert.deepEqual((await byId(second.id)).shareWith, []);
     await bulk('delete', {}, 422);

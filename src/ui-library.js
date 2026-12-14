@@ -202,7 +202,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       else if (job.kind === 'cover') showBook(book);
       else {
         const audio = ['narration', 'scheduled-narration', 'audio-section', 'repair', 'recording', 'ivoox', 'audiobookshelf'];
-        const tab = audio.includes(job.kind) ? 'audio' : job.kind === 'translation' ? 'translations' : 'overview';
+        const tab = audio.includes(job.kind) && !job.retryAnalysis ? 'audio' : job.kind === 'translation' ? 'translations' : 'overview';
         void showLearning(book, { tab });
       }
     } else if (job?.kind === 'archive') { location.hash = '#library'; const panel = $('#archive-downloads'); panel.open = true; panel.scrollIntoView?.({ block: 'center' }); }
@@ -283,7 +283,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       actions.append(badge);
     }
     if (actions.childElementCount) info.append(actions);
-    if (!selection.active()) info.append(element('span', 'button secondary book-read-action', 'Read'));
     link.append(cover, info);
     if (saved) {
       const track = element('span', 'progress-track');
@@ -392,19 +391,19 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     const mobileActions = element('button', 'icon-button book-mobile-menu', '•••'); mobileActions.type = 'button'; mobileActions.setAttribute('aria-haspopup', 'dialog'); mobileActions.setAttribute('aria-label', `Book options for ${book.title}`);
     mobileActions.addEventListener('click', () => {
       const dialog = $('#book-actions-dialog'), content = $('#book-actions-body'); $('#book-actions-title').textContent = book.title;
-      const open = element('a', 'button primary', 'Read');
-      open.href = link.href;
-      const links = [open];
+      content.replaceChildren();
       if (!epubDownload.hidden) {
         const download = epubDownload.cloneNode(true);
         download.className = 'button secondary';
-        links.push(download);
+        download.addEventListener('click', () => dialog.close());
+        content.append(download);
       }
-      for (const action of links) action.addEventListener('click', () => dialog.close());
-      const buttons = [...detail.querySelectorAll('button')].map((source) => {
+      for (const source of detail.querySelectorAll('button')) {
         const button = element('button', 'button secondary', source === edit ? 'Edit book details' : source.textContent); button.type = 'button'; button.disabled = source.disabled;
-        button.addEventListener('click', () => { dialog.close(); source.click(); }); return button;
-      }); content.replaceChildren(...links, ...buttons); dialog.showModal();
+        button.addEventListener('click', () => { dialog.close(); source.click(); });
+        content.append(button);
+      }
+      dialog.showModal();
     });
     controls.append(mobileActions, star);
     return card;
@@ -512,7 +511,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   function renderLearning(id) {
     const result = learningParts.result;
     setEpubDownload($('#learning-epub-download'), { ...learningBook, epubRevision: result.epubRevision }, snapshot.offline);
-    $('#learning-read').href = readLink({ ...learningBook, epubRevision: result.epubRevision });
     const listEntry = snapshot.books.find((book) => book.id === id);
     if (listEntry && result.epubRevision !== undefined && listEntry.epubRevision !== result.epubRevision) {
       listEntry.epubRevision = result.epubRevision;
@@ -764,7 +762,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     const book = learningBook;
     if (editablePdf(book)) { learningDialog.close(); pdfReview.open(book); }
   });
-  $('#learning-read').addEventListener('click', () => learningDialog.close());
   $('#edit-epub-narration').addEventListener('click', () => {
     const book = learningBook;
     if (book?.format === 'epub' && book.canEdit !== false && !snapshot.demo) { learningDialog.close(); epubNarration.open(book); }

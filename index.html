@@ -159,7 +159,7 @@
       <div class="library-toolbar">
         <label class="search-field">
           <i data-lucide="search"></i>
-          <input type="search" id="search" placeholder="Search…" aria-label="Search title, author or series" autocomplete="off">
+          <input type="search" id="search" aria-keyshortcuts="Control+f Meta+f" placeholder="Search…" aria-label="Search title, author or series" autocomplete="off">
         </label>
         <button class="button quiet small mobile-filters-toggle" id="mobile-filters-toggle" type="button" aria-expanded="false" aria-controls="library-filters"><i data-lucide="settings-2"></i><span>Filters</span><span id="filter-count" hidden></span></button>
         <details class="library-view-options">
@@ -173,7 +173,7 @@
               <button type="button" class="button quiet small" id="mobile-edit-category" data-full-access disabled>Edit selected collection</button>
             </div>
             <div class="view-preferences">
-              <label class="field">Library layout<select id="library-layout"><option value="auto">Automatic</option><option value="1">1 column</option><option value="2">2 columns</option><option value="3">3 columns</option><option value="4">4 columns</option><option value="list">List</option></select></label>
+              <label class="field">Library layout<select id="library-layout"><option value="auto">Automatic</option><option value="1">1 column</option><option value="2">2 columns</option><option value="3">3 columns</option><option value="4">4 columns</option><option value="5">5 columns</option><option value="6">6 columns</option><option value="list">List</option></select></label>
               <label class="checkbox-row library-sidebar-option"><input id="library-show-sidebar" type="checkbox" aria-controls="library-rail" checked> Show sidebar</label>
               <label class="checkbox-row"><input id="library-covers-only" type="checkbox"> Covers only</label>
               <label id="shared-books-control" class="checkbox-row shared-books-toggle" hidden><input id="show-shared-books" type="checkbox" checked> Show shared books</label>
@@ -344,7 +344,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <button class="icon-button" id="sync-progress" type="button" title="Sync reading progress" aria-label="Sync reading progress" aria-controls="sync-position-dialog" hidden><i data-lucide="rotate-ccw"></i></button>
         <a class="icon-button" id="reader-epub-download" aria-label="Download EPUB" hidden><i data-lucide="download"></i></a>
         <button class="icon-button" id="bookmarks-button" type="button" title="Bookmarks (M)" aria-label="Bookmarks"><i data-lucide="bookmark"></i></button>
-        <button class="icon-button" id="book-tools-button" type="button" title="Search book and character guide" aria-label="Search book and character guide"><i data-lucide="search"></i></button>
+        <button class="icon-button" id="book-tools-button" aria-keyshortcuts="Control+f Meta+f" type="button" title="Search book and character guide" aria-label="Search book and character guide"><i data-lucide="search"></i></button>
         <button class="icon-button" id="sentence-toggle" type="button" aria-label="Sentence translations" title="Sentence translations" aria-controls="sentence-panel" aria-expanded="false" hidden><i data-lucide="languages"></i></button>
         <button class="icon-button" id="fullscreen" type="button" title="Full screen" aria-label="Full screen" aria-pressed="false"><i data-lucide="maximize"></i></button>
         <button class="icon-button" id="immersion-toggle" type="button" title="Immersion mode" aria-label="Immersion mode" aria-pressed="false"><i data-lucide="book-open"></i></button>
@@ -459,13 +459,19 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
     </footer>
   </dialog>
   <nav class="mobile-navigation" id="mobile-navigation" aria-label="App navigation"><a href="#library" aria-label="Library"><i data-lucide="library-big"></i><span>Library</span></a><button type="button" data-open-processes data-full-access aria-label="Process queue"><i data-lucide="download"></i><span>Processes</span><span id="mobile-process-count" hidden></span></button><a href="#discover" data-full-access aria-label="Discover books"><i data-lucide="sparkles"></i><span>Discover</span></a><button type="button" data-settings="reading" aria-label="Settings"><i data-lucide="settings-2"></i><span>Settings</span></button></nav>
+  <datalist id="book-series-options"></datalist>
   <dialog class="modal" id="bulk-dialog" aria-labelledby="bulk-title">
     <header class="modal-header"><h2 id="bulk-title">Book actions</h2><button class="icon-button" type="button" data-close aria-label="Close">×</button></header>
     <form id="bulk-form">
       <div class="modal-body form-stack">
         <label class="field">Action<select id="bulk-action" required></select></label>
         <p class="field-note" id="bulk-excluded" hidden>Only books you own are included in this action.</p>
-        <details id="bulk-review"><summary id="bulk-summary"></summary><ul id="bulk-titles" data-user-content></ul></details>
+        <fieldset id="bulk-series-fields" class="form-grid" hidden disabled>
+          <label class="field">Series<input id="bulk-series" list="book-series-options" maxlength="200" autocomplete="off" required></label>
+          <label class="field">Start at<input id="bulk-start" type="number" min="0" max="1000000" step="1" value="1" required></label>
+          <p class="field-note">This replaces each book’s series and numbers the books in selection order.</p>
+        </fieldset>
+        <details id="bulk-review"><summary id="bulk-summary"></summary><ol id="bulk-titles" data-user-content></ol></details>
         <fieldset id="bulk-sharing" class="book-sharing-users" hidden>
           <legend>Choose users</legend>
           <div id="bulk-users" class="book-sharing-list"></div>
@@ -978,7 +984,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <label class="field">Title <input name="title" maxlength="250" placeholder="From the book or filename"></label>
           <label class="field">Author <input name="author" maxlength="200" placeholder="Optional"></label>
           <button id="image-download" type="button" class="button secondary small" hidden>Download EPUB</button>
-          <div class="form-grid"><label class="field">Series<input name="series" list="book-series-options" maxlength="200" placeholder="Optional series name" autocomplete="off"><datalist id="book-series-options"></datalist></label><label class="field">Book number<input name="seriesIndex" type="number" min="0" max="1000000" step="any" placeholder="Optional · e.g. 1 or 2.5" disabled></label></div>
+          <div class="form-grid"><label class="field">Series<input name="series" list="book-series-options" maxlength="200" placeholder="Optional series name" autocomplete="off"></label><label class="field">Book number<input name="seriesIndex" type="number" min="0" max="1000000" step="any" placeholder="Optional · e.g. 1 or 2.5" disabled></label></div>
           <fieldset class="book-cover-picker">
             <legend>Book cover</legend>
             <div id="book-cover-options" class="book-cover-options"></div>
@@ -1099,7 +1105,6 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <p id="learning-stats"></p>
         <p id="learning-word-count" class="field-note"></p>
         <div class="button-row">
-          <a class="button secondary small" id="learning-read">Read</a>
           <button class="button quiet small" id="edit-book-languages" type="button">Set book languages</button>
           <a class="button secondary small" id="learning-epub-download" hidden>Download EPUB</a>
           <button class="button secondary small" id="learning-pdf-tools" type="button" hidden>PDF tools</button>
@@ -1286,8 +1291,17 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <div class="epub-narration-actions">
           <button class="button secondary small" id="epub-narration-all" type="button">Select all sections</button>
         </div>
+        <label class="checkbox-row"><input type="checkbox" id="epub-detect-headings" disabled> Detect chapter headings</label>
         <div id="epub-narration-section-tools" class="form-stack" hidden>
           <label class="field">Section to edit<select name="section"></select></label>
+          <div id="epub-heading-preview" hidden>
+            <p class="field-note">Detected headings add chapter markers and pauses when you next generate audio for the selected sections.</p>
+            <details open>
+              <summary>Headings in this section</summary>
+              <ol class="epub-narration-preview-text" data-user-content dir="auto"></ol>
+              <p class="field-note" hidden>No chapter headings detected in this section.</p>
+            </details>
+          </div>
           <fieldset class="epub-narration-cleanup">
             <legend>Clean up selected sections</legend>
             <div class="epub-narration-actions">

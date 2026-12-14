@@ -46,6 +46,12 @@ test('process overview filters book ownership and projects only status fields fr
   assert.equal(result.jobs.find((job) => job.kind === 'narration').state, 'running', 'active child narration must not appear queued');
   db.prepare('INSERT INTO worker_progress VALUES(?,?,?)').run('audio:one', 'one', JSON.stringify({ phase: 'aligning', complete: 2, total: 8, unit: 'passages', startedAt: stamp, updatedAt: stamp + 1000 }));
   db.prepare('INSERT INTO worker_progress VALUES(?,?,?)').run('audio:two', 'two', JSON.stringify({ phase: 'aligning', complete: 7, total: 8, unit: 'passages', startedAt: stamp, privateField: 'must-not-leak' }));
+  db.exec("UPDATE analyses SET state='error' WHERE book='one'");
+  const scheduled = () => process.list({ id: 'one' }).jobs.find(job => job.kind === 'scheduled-narration');
+  assert.equal(scheduled().retryAnalysis, true);
+  assert.match(scheduled().detail, /analysis failed/);
+  db.exec("UPDATE analyses SET state='running' WHERE book='one'");
+  assert.equal(scheduled().retryAnalysis, undefined);
   const narrated = process.list({ id: 'one' }).jobs.find((job) => job.kind === 'narration');
   assert.equal(narrated.progress, 25); assert.equal(narrated.phase, 'aligning');
   assert.deepEqual(narrated.counter, { complete: 0, total: 1, unit: 'sections' });

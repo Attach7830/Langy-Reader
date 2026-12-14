@@ -11,6 +11,22 @@ import { openLearning } from '../server/learning.js';
 import { openProcessScheduler } from '../server/process-scheduler.js';
 import { textWords } from '../shared/reading-text.js';
 import { pdfEpub } from '../src/pdf-epub.js';
+import { chapterHeadingCandidates, spokenHeadings } from '../shared/epub-headings.js';
+
+test('chapter detection uses whole blocks, excludes prose and respects passage exclusions and cleanup', () => {
+  const lines = ['Chapter 1', 'Read chapter 3 for details.', 'Capítulo IV — Las olas', 'Capítulo 2 trata de lecturas.',
+    'CAPÍTULO PRIMEIRO', '第十二章 冬天', 'A title without numbers', '2014', 'Epilogue'];
+  let text = '';
+  const blocks = lines.map((line, index) => {
+    const from = text.length;
+    text += line + ' ';
+    return { from, to: from + line.length, kind: index === 6 ? 'heading' : 'paragraph' };
+  });
+  const candidates = chapterHeadingCandidates(text, blocks);
+  assert.deepEqual(candidates.map(({ from, to }) => text.slice(from, to)), [0, 2, 4, 5, 6, 8].map(i => lines[i]));
+  const selected = spokenHeadings(candidates, text, [[blocks[4].from, blocks[4].to]], ['numerals'], from => from !== blocks[2].from);
+  assert.deepEqual(selected.map(h => h.title), ['Chapter', lines[5], lines[6], lines[8]]);
+});
 
 async function until(check) {
   for (let attempt = 0; attempt < 600; attempt++) {
@@ -25,7 +41,7 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   const dir = await mkdtemp(join(tmpdir(), 'langy-epub-narration-'));
   const library = await openLibrary(dir), scheduler = openProcessScheduler(dir);
   const mixedText = 'A2B Pīnyīn cafe\u0301（你好①２٣Ⅳ，朋友！）★';
-  const passages = ['Foreword to skip.', 'Skip opening. Keep this sentence. Ignore this aside. Keep the ending.',
+  const passages = ['Chapter One\n\nForeword to skip.\n\nCapítulo IV\n\nThe second half.', 'Skip opening. Keep this sentence. Ignore this aside. Keep the ending.',
     'Skip the entire interlude.', 'Last words here. Skip closing.', mixedText];
   const bytes = Buffer.from(await pdfEpub({ id: 'book', title: 'EPUB narration', language: 'en' }, {
     pages: passages.map((text, index) => ({ number: index + 1, title: `Section ${index + 1}`, text })),
@@ -187,6 +203,24 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   assert.equal(spoken.length, 0, 'unchanged full-book sections still use cached audio');
 
   const whole = { revision: restored.revision, sectionKeys, exclusions: [] };
+  assert.throws(() => learning.saveEpubAudioText(book, { ...whole, detectHeadings: 'false' }), { status: 422 });
+  const analyzedBefore = analyzedText.length;
+  const withHeadings = learning.saveEpubAudioText(book, { ...whole, detectHeadings: true });
+  assert.equal(learning.epubAudioText(book, 'epub:0').selection.detectHeadings, true);
+  assert.equal(withHeadings.section.headings.length, 2);
+  assert.equal(learning.info(book).state, 'ready');
+  assert.throws(() => learning.saveEpubAudioText(book, whole), { status: 409 });
+  const detected = await ready(learning.queueBook(book).id);
+  assert.notEqual(detected.id, nextFull.id);
+  assert.deepEqual(spoken, ['Chapter One.', 'Foreword to skip.', 'Capítulo IV.', 'The second half.']);
+  const markers = detected.markers.filter(m => m.key === 'epub:0');
+  assert.deepEqual(markers.map(m => m.title), ['Chapter One', 'Capítulo IV']);
+  assert.equal(markers[1].from, withHeadings.section.text.indexOf('Capítulo IV'));
+  assert.ok(markers[1].time > markers[0].time + 2.5, 'the narrated heading has a pause');
+  assert.equal(learning.queueBook(book).id, detected.id);
+  assert.equal(analyzedText.length, analyzedBefore, 'chapter detection alone does not reanalyze the book');
+  whole.revision = learning.saveEpubAudioText(book, { ...whole, revision: withHeadings.revision }).revision;
+  spoken.length = 0;
   assert.throws(() => learning.saveEpubAudioText(book, { ...whole, cleanup: ['unknown'] }), { status: 422 });
   assert.throws(() => learning.saveEpubAudioText(book, {
     ...whole, sectionKeys: ['epub:0'], cleanup: ['latin'],

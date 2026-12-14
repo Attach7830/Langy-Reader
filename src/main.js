@@ -29,6 +29,7 @@ import { sentenceReader } from './sentence-reader.js';
 import { readingVocabulary } from './reading-vocabulary.js';
 import { renderSummaryDetail } from './summary-detail.js';
 import { pageNavigation } from './page-navigation.js';
+import { androidApp } from './platform.js';
 import { bookContents } from './book-contents.js';
 import { bookPageJump } from './book-page-jump.js';
 import { pageTurnQueue, readerDeadline } from './reader-navigation.js';
@@ -36,7 +37,7 @@ import { readingPreferences, readingFontSize, fontSizeChange, noteTouchPinch } f
 import { temporaryControls } from './reader-peek.js';
 import { discoveryScreen } from './ui-discovery.js';
 import { locationHistory } from './location-history.js';
-import { readingShortcut } from './reader-shortcuts.js';
+import { findShortcut, readingShortcut } from './reader-shortcuts.js';
 import { accountSession, beforeSignOut } from './auth.js';
 import { accountPanel } from './ui-accounts.js';
 import { userFonts } from './user-fonts.js';
@@ -101,7 +102,7 @@ const pageTurns = pageTurnQueue({ perform: performMove, busy(value) {
   moving = value;
   if (!value && activeBook && summaryQueued) { summaryQueued = false; summarize(); }
 } });
-const pageGestures = pageNavigation({ host: $('.reading-main'),
+const pageGestures = pageNavigation({ host: $('.reading-main'), managedSelection: androidApp,
   enabled: () => Boolean(activeBook && renderer && !document.querySelector('dialog[open]')),
   canSwipe: () => settings.swipeToTurn !== false && !viewer.classList.contains('pdf-panning'),
   canTap: () => settings.tapToTurn === true,
@@ -124,6 +125,7 @@ const pageGestures = pageNavigation({ host: $('.reading-main'),
   pinch: pinchText,
   turn: (direction) => { viewer.focus({ preventScroll: true }); void move(direction); },
 });
+window.addEventListener('langy-native-media-ready', pageGestures.refresh);
 const pinyin = pinyinOverlay({ host: viewer, preferences: comprehensionPreferences, renderer: () => renderer, book: () => activeBook, request: api });
 const pinyinButton = pinyinToolbar({ button: $('#pinyin-toggle'), preferences: () => settings, book: () => activeBook,
   change: (showPinyin) => { applySettings({ ...settings, showPinyin }); toast(showPinyin ? 'Pinyin shown' : 'Pinyin hidden'); } });
@@ -905,6 +907,24 @@ function contents() { words.clear(); contentsUI.open(); }
 for (const id of ['jump-page', 'page-label']) $(`#${id}`).addEventListener('click', () => { words.clear(); pageJump.open(); });
 
 function keydown(event) {
+  if (findShortcut(event)) {
+    if (document.body.dataset.auth !== 'ready' || document.querySelector('dialog[open]:not(#book-tools-dialog)')) return;
+    const field = event.target?.closest?.('input, textarea, [contenteditable]');
+    if (field && !field.matches('#search, #book-search-form [name="query"]')) return;
+    if (!$('#library-screen').hidden) {
+      event.preventDefault();
+      if (event.repeat) return;
+      $('.library-view-options').open = false;
+      $('#search').focus();
+      $('#search').select();
+    } else if (!readerScreen.hidden && activeBook && renderer) {
+      event.preventDefault();
+      if (event.repeat) return;
+      $('#reader-more').open = false;
+      bookTools.open();
+    }
+    return;
+  }
   if (!activeBook || !renderer || document.querySelector('dialog[open]') || event.defaultPrevented
     || event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
   if (phrases.keydown(event) || words.keydown?.(event)) return;

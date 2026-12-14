@@ -38,6 +38,15 @@ export function readingBookTools({ book, renderer, preferences, request, go, tex
     } catch (error) { if (version === epoch && error.name !== 'AbortError') { guide.replaceChildren(); message('#book-tools-error', error.message); } }
   });
   dialog.addEventListener('close', () => { epoch++; controller?.abort(); });
-  $('#book-tools-button').addEventListener('click', () => { if (book()) { guide.replaceChildren(); results.replaceChildren(); message('#book-tools-error'); dialog.showModal(); } });
-  return { reset() { epoch++; controller?.abort(); if (dialog.open) dialog.close(); } };
+  function open() {
+    if (!book()) return;
+    if (!dialog.open) {
+      guide.replaceChildren(); results.replaceChildren(); message('#book-tools-error');
+      dialog.showModal();
+    }
+    form.elements.query.focus();
+    form.elements.query.select();
+  }
+  $('#book-tools-button').addEventListener('click', open);
+  return { open, reset() { epoch++; controller?.abort(); if (dialog.open) dialog.close(); } };
 }

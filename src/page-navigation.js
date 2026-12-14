@@ -6,7 +6,7 @@ const holdSlop = 20;
 
 export function pageNavigation({ host, turn, enabled = () => true, canSwipe = () => true, canTap = () => false, canDoubleTap = () => true,
   canCenterTap = () => false, centerTap = () => {}, centerDoubleTap, wordAt = () => false, wordDoubleTap, swipeUp, swipeDown,
-  pinch: onPinch, canPan = () => false, panBy, selectPassage, passageSelected = () => false, dismissPassage = () => {},
+  pinch: onPinch, canPan = () => false, panBy, selectPassage, managedSelection = () => false, passageSelected = () => false, dismissPassage = () => {},
   now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const bindings = new Map(), pointers = new Map(), doc = host.ownerDocument, viewport = doc.defaultView.visualViewport;
   const originalTouch = host.style.touchAction;
@@ -41,7 +41,15 @@ export function pageNavigation({ host, turn, enabled = () => true, canSwipe = ()
   function policy() {
     const action = zoomed() ? 'auto' : canPan() && !panBy ? 'pan-x pan-y' : 'none';
     host.style.touchAction = action; host.classList.toggle('reader-native-zoom', zoomed());
-    const css = 'html,body,body * {touch-action:' + action + ' !important;}';
+    // EPUBs have their own documents. Suppress WebView selection only in the
+    // app, keeping editable fields and the browser's ordinary selection intact.
+    const managed = managedSelection();
+    host.classList.toggle('managed-selection', managed);
+    const css = 'html,body,body * {touch-action:' + action + ' !important;}' + (managed ? `
+      html,body,body * { -webkit-user-select:none !important; user-select:none !important; }
+      body :is(input,textarea,select,[contenteditable]:not([contenteditable="false"]),[contenteditable]:not([contenteditable="false"]) *) {
+        -webkit-user-select:text !important; user-select:text !important;
+      }` : '');
     for (const { style } of bindings.values()) if (style && style.textContent !== css) style.textContent = css;
   }
   function reset() {
@@ -212,7 +220,14 @@ export function pageNavigation({ host, turn, enabled = () => true, canSwipe = ()
       // Prevent a browser fling from claiming the next tap after we handle the drag.
       if (gesture.passage || gesture.locked || !canPan() || panBy) event.preventDefault();
     });
+    function blockNativeSelection(event) {
+      if (!managedSelection() || !event.cancelable || ignored(event.target)) return;
+      const target = event.target.nodeType === 1 ? event.target : event.target.parentElement;
+      if (!outer || target?.closest('.textLayer')) event.preventDefault();
+    }
+    listen('selectstart', blockNativeSelection);
     listen('contextmenu', (event) => {
+      blockNativeSelection(event);
       if (!gesture?.word || gesture.source !== source || gesture.type !== 'touch') return;
       if (!gesture.passage) beginPassage(gesture);
       if (gesture.passage) consume(event);
@@ -298,6 +313,6 @@ export function pageNavigation({ host, turn, enabled = () => true, canSwipe = ()
   bind(doc); viewport?.addEventListener('resize', policy); doc.addEventListener('pointerup', outside, true);
   return { bind, refresh: policy,
     reset() { reset(); for (const [root, item] of [...bindings]) if (root !== doc) item.unbind(); },
-    destroy() { reset(); for (const item of [...bindings.values()]) item.unbind(); host.style.touchAction = originalTouch; host.classList.remove('reader-native-zoom'); viewport?.removeEventListener('resize', policy); doc.removeEventListener('pointerup', outside, true); },
+    destroy() { reset(); for (const item of [...bindings.values()]) item.unbind(); host.style.touchAction = originalTouch; host.classList.remove('reader-native-zoom', 'managed-selection'); viewport?.removeEventListener('resize', policy); doc.removeEventListener('pointerup', outside, true); },
   };
 }

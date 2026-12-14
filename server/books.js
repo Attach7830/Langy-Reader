@@ -656,12 +656,12 @@ export async function openLibrary(dir, limits = null, {
       } catch (error) { db.exec('ROLLBACK'); throw error; }
       return publicBook(getBook(id, visitor), visitor);
     },
-    bulkBooks({ action, bookIds, shareWith, categoryId }, visitor) {
+    bulkBooks({ action, bookIds, shareWith, categoryId, series, seriesIndex = 1 }, visitor) {
       if (!Array.isArray(bookIds) || !bookIds.length || bookIds.some(id => typeof id !== 'string' || !id))
         throw new RequestError(422, 'Select at least one book.');
-      if (!['share', 'move', 'analyze', 'read', 'unread', 'star', 'unstar', 'aside', 'return'].includes(action))
+      if (!['share', 'move', 'series', 'analyze', 'read', 'unread', 'star', 'unstar', 'aside', 'return'].includes(action))
         throw new RequestError(422, 'Choose a book action.');
-      const ownerOnly = ['share', 'move', 'analyze'].includes(action);
+      const ownerOnly = ['share', 'move', 'series', 'analyze'].includes(action);
       const recipients = action === 'share' ? sharing({ shareWith }, visitor).recipients : null;
       if (action === 'share' && !recipients?.length) throw new RequestError(422, 'Choose at least one user to share with.');
       if (action === 'move' && typeof categoryId !== 'string') throw new RequestError(422, 'Choose a category.');
@@ -671,11 +671,18 @@ export async function openLibrary(dir, limits = null, {
         const books = [...new Set(bookIds)].map(id => getBook(id, visitor));
         if (ownerOnly && books.some(book => book.owner !== editable(visitor)))
           throw new RequestError(403, 'Only the book owner can change this shared book.');
+        const sequence = action === 'series' && seriesDetails({ series, seriesIndex });
+        if (sequence && !sequence.series) throw new RequestError(422, 'Enter a series name.');
+        if (sequence && (!Number.isInteger(sequence.seriesIndex) || sequence.seriesIndex + books.length - 1 > 1000000))
+          throw new RequestError(422, 'Choose a whole starting number so that no book exceeds 1,000,000.');
+        const numberBook = sequence && db.prepare('UPDATE books SET series=?,seriesIndex=?,updatedAt=? WHERE id=?');
         const grant = recipients && db.prepare('INSERT OR IGNORE INTO book_shares(book,recipient) VALUES(?,?)');
         const move = action === 'move' && db.prepare('UPDATE books SET categoryId=?,language=?,languages=?,updatedAt=? WHERE id=?');
-        for (const book of books) {
+        for (const [index, book] of books.entries()) {
           const { id } = book;
-          if (action === 'share') {
+          if (numberBook) {
+            numberBook.run(sequence.series, sequence.seriesIndex + index, Date.now(), id);
+          } else if (action === 'share') {
             // Add grants in place so concurrent shares and existing audiences survive.
             if (!book.shared) for (const user of recipients) grant.run(id, user);
           } else if (action === 'move') {
@@ -689,7 +696,7 @@ export async function openLibrary(dir, limits = null, {
             this.setAside(id, { setAside: action === 'aside' }, visitor);
           }
         }
-        if (grant || move) touch();
+        if (grant || move || numberBook) touch();
         db.exec('COMMIT');
         return books.map(book => book.id);
       } catch (error) { db.exec('ROLLBACK'); throw error; }
