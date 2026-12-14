@@ -10,6 +10,7 @@ import { sampleBook } from '../server/sample.js';
 import { extractBook } from '../server/book-text.js';
 import { openProcessScheduler } from '../server/process-scheduler.js';
 import { openTranslations, translationPassages } from '../server/translations.js';
+import { alignedTranslations, sentences } from '../server/sentence-translations.js';
 
 async function until(check) {
   for (let n = 0; n < 300; n++) { if (check()) return; await delay(10); }
@@ -143,4 +144,55 @@ test('sentence pairs resume, survive restart, stay private and never create a se
   assert.equal(next.read(book,'pt','epub:0').pairs.length,0);
   next.forget(book.id);
   assert.equal(next.status(book,'pt'),null);
+});
+
+test('link an existing translated EPUB to the original without translating matching sentences again', async t => {
+  const calls = [];
+  const { app, book, library, visitor, connection, sections, restart } = await fixture(t, text => {
+    calls.push(text);
+    return 'Primeiro. Segundo.';
+  });
+  app.save(connection);
+  sections.splice(0,2,'Primero. Segundo.');
+  const { job } = app.queue(book, {target:'pt'});
+  await until(() => app.status(book).job.state === 'ready');
+  const copy = library.getBook(job.id, visitor);
+  assert.equal(app.status(copy).original, book.id);
+  assert.equal(app.status({...copy,owner:'other'}).original, undefined);
+  assert.throws(() => app.queueSentences(book, 'bad-target', ''), {status:422});
+  assert.throws(() => app.queueSentences(book, 'es', 'pt'), {status:422});
+  const linked = app.queueSentences(book, 'pt', '');
+  await until(() => app.status(book).sentences.state === 'ready');
+  assert.deepEqual(calls, ['Primero. Segundo.']);
+  const next = restart();
+  assert.equal(next.status(book).sentences.id, linked.id);
+  assert.equal(next.status({...book,owner:'other'}).sentences,null);
+  assert.equal(next.status({...book,l1Folder:true}).sentences,null);
+  assert.equal(next.status({...book,canEdit:false}).sentences,null);
+  assert.deepEqual(next.sentences.read(book,'pt','epub:0').pairs.map(p => p.translation), ['Primeiro.', 'Segundo.']);
+  assert.equal(library.snapshot(visitor).books.length,2);
+  assert.equal(next.status(book).job.output, copy.id);
+});
+
+test('a merged sentence in an old copy is translated again to avoid shifting the pairs', async t => {
+  const calls = [];
+  const { app, book, connection, sections } = await fixture(t, text => {
+    calls.push(text);
+    return calls.length === 1 ? 'Uma frase só.' : 'PT ' + text;
+  });
+  app.save(connection);
+  sections.splice(0,2,'Primero. Segundo.');
+  app.queue(book, {target:'pt'});
+  await until(() => app.status(book).job.state === 'ready');
+  app.queueSentences(book, undefined, 'pt');
+  await until(() => app.status(book).sentences.state === 'ready');
+  assert.deepEqual(calls, ['Primero. Segundo.','Primero.','Segundo.']);
+  assert.deepEqual(app.sentences.read(book,'pt','epub:0').pairs.map(p => p.translation), ['PT Primero.', 'PT Segundo.']);
+});
+
+test('a PDF paragraph with a different sentence count does not shift later translations', () => {
+  const page = {text:'Uno. Dos.\n\nTres. Cuatro.'};
+  const copy = {text:'One and two. Three. Four.', speechBlocks:[{from:0},{from:13}]};
+  const matches = alignedTranslations(page, sentences(page,'es'), copy, 'en');
+  assert.deepEqual([...matches],[[page.text.indexOf('Tres'),'Three.'],[page.text.indexOf('Cuatro'),'Four.']]);
 });

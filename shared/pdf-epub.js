@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { repairSplitWords } from './ocr-words.js';
+import { isOcrContinuation, repairSplitWords } from './ocr-words.js';
 import { isChapterHeading } from './epub-headings.js';
 
 const xmlCharacters = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
@@ -48,9 +48,19 @@ function pageContent(page, next, book, chapterHeadings, grouped) {
   // Preserve the generated chapter title and format only the scanned lines.
   const detect = chapterHeadings && book.chapterBreaks;
   if (detect) body = body.split(/\r?\n/u).map(line => isChapterHeading(line.trim(), false) ? '\n' + line.trim() + '\n' : line).join('\n');
-  const content = paragraphs(body).map((part, index) => {
+  const blocks = paragraphs(body).map((part, index) => {
     const tag = headings.includes(index) || (detect && isChapterHeading(part, false)) ? 'h2' : 'p';
-    return `<${tag} dir="auto">${xml(part)}</${tag}>`;
+    return { tag, part };
+  });
+  let continuing = false;
+  const content = blocks.map(({ tag, part }, index) => {
+    const nextBlock = blocks[index + 1];
+    // Preserve both nodes for reader locations and only change their layout.
+    const join = (book.format === 'pdf' || chapterHeadings) && tag === 'p' && nextBlock?.tag === 'p'
+      && isOcrContinuation(part, nextBlock.part, book.language);
+    const style = join || continuing ? ' style="display:inline;margin:0"' : '';
+    continuing = join;
+    return '<' + tag + ' dir="auto"' + style + '>' + xml(part) + '</' + tag + '>' + (join ? ' ' : '');
   }).join('');
   if (!grouped) return heading + content;
   return `<div id="page-${xml(number)}" data-pdf-page="${xml(number)}">${heading}${content}</div>${separator}`;

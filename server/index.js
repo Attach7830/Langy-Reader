@@ -324,16 +324,24 @@ if (translations) {
   };
   app.get('/api/books/:id/translation', (req, res) => {
     const book = source(req), native = nativeLanguage(req.visitor);
-    res.json({ ...translations.status(book), native, sentences: translations.sentences.status(book, native) });
+    res.json({ ...translations.status(book), native });
   });
   app.get('/api/books/:id/sentence-translations', (req, res) => {
     const key = typeof req.query.key === 'string' ? req.query.key : '';
-    res.json(translations.sentences.read(source(req), nativeLanguage(req.visitor), key));
+    const book = source(req);
+    res.json(translations.sentences.read(book, translations.sentences.current(book)?.target, key));
   });
   app.post('/api/books/:id/sentence-translations', (req, res) => {
-    res.status(202).json(translations.sentences.queue(source(req), nativeLanguage(req.visitor)));
+    res.status(202).json(translations.queueSentences(source(req), req.body?.target, nativeLanguage(req.visitor)));
   });
-  app.post('/api/books/:id/translation', (req, res) => res.status(202).json(translations.queue(source(req), req.body ?? {})));
+  app.post('/api/books/:id/translation', (req, res) => {
+    const book = source(req), native = nativeLanguage(req.visitor);
+    // Only the separate-EPUB action can create a library item, even when
+    // an older browser still posts the old "Translate book" payload.
+    if (req.body?.mode === 'epub') translations.queue(book, req.body);
+    else translations.queueSentences(book, req.body?.target, native);
+    res.status(202).json({ ...translations.status(book), native });
+  });
   app.post('/api/books/:id/translation/preview', async (req, res) => {
     const controller = new AbortController();
     res.on('close', () => controller.abort());
@@ -660,7 +668,7 @@ app.get('/api/library', async (req, res) => {
     return { ...book, ...(safeMode ? { canEdit: false } : {}),
       ...(book.format === 'pdf' ? { epubRevision: learning.epubRevision(source) } : {}),
       ...(book.format === 'epub' ? learning.epubReaderOptions(source) : {}),
-      sentenceTranslation: safeMode ? null : translations?.sentences.status(source, native),
+      sentenceTranslation: safeMode ? null : translations?.sentences.current(source),
       learning: learningLanguages(analysis, native), audioSynced: learning.audioSynced(book) };
   });
   const reader = learning.vocabulary.profile(req.visitor);

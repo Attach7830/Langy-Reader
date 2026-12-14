@@ -107,7 +107,17 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const folderABS = folderAudiobookshelf();
   $('#category-dialog').addEventListener('close', () => folderABS.cancel());
   const learningDialog = $('#learning-dialog');
-  const translation = translationPanel(learningDialog, refresh);
+  const translation = translationPanel(learningDialog, refresh, {
+    readLink,
+    openSource(id) {
+      const original = snapshot.books.find(book => book.id === id);
+      if (original) void showLearning(original, { tab: 'translations' });
+    },
+    setSentences(id, job) {
+      const book = snapshot.books.find(book => book.id === id);
+      if (book) book.sentenceTranslation = job;
+    },
+  });
   const learningTabs = dialogTabs(learningDialog, tab => {
     if (tab === 'translations') translation.load();
   });

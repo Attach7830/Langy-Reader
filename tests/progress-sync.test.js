@@ -588,3 +588,32 @@ test('import saves L1 sentences only on request and keeps them after restarting 
   assert.deepEqual(await read(),result);
   assert.equal(calls,total);
 });
+
+test('book translation defaults to linked sentences without L1, including requests from older clients', async t => {
+  const model = createHTTPServer(async (req,res) => {
+    for await (const _ of req) {}
+    res.end(JSON.stringify({done:true,done_reason:'stop',message:{content:'Uma frase.'}}));
+  }).listen(0,'127.0.0.1');
+  await once(model,'listening');
+  t.after(() => model.close());
+  const f = await fixture(t), base = await f.start();
+  await response(base,'/api/settings/translation',{headers:json,method:'PUT',body:JSON.stringify({
+    enabled:true,model:'test',baseUrl:'http://127.0.0.1:' + model.address().port })});
+  const books = async () => (await response(base,'/api/library',{headers:json})).books;
+  const before = await books();
+  const path = '/api/books/sync-book/';
+  const post = (route, data) => response(base, path+route, {headers:json,method:'POST',body:JSON.stringify(data),status:202});
+  const result = await post('translation',{target:'pt',autoAudiobook:true});
+  assert.equal(result.job,undefined);
+  assert.equal(result.sentences.target,'pt');
+  const read = () => response(base,path + 'sentence-translations?key=epub%3A0',{headers:json});
+  let pairs = await read();
+  for (let n=0;n<200 && ['queued','running'].includes(pairs.job?.state);n++) { await delay(50); pairs = await read(); }
+  assert.equal(pairs.job?.state,'ready',JSON.stringify(pairs.job));
+  assert.equal(pairs.pairs[0].translation,'Uma frase.');
+  const direct = await post('sentence-translations',{target:'pt'});
+  assert.equal(direct.id,result.sentences.id);
+  const after = await books();
+  assert.equal(after.find(b=>b.id==='sync-book').sentenceTranslation.target,'pt');
+  assert.deepEqual(after.map(b=>b.id).sort(),before.map(b=>b.id).sort());
+});

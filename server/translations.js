@@ -4,7 +4,8 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { RequestError } from './books.js';
-import { textChunks } from './book-text.js';
+import { extractBook, textChunks } from './book-text.js';
+import { baseLanguage } from '../shared/language.js';
 import { textEpub } from './sample.js';
 import { PROCESS_YIELD } from './process-scheduler.js';
 
@@ -71,12 +72,13 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
     { enabled: false, members: false, baseUrl: process.env.OLLAMA_URL || 'http://127.0.0.1:11434', model: 'translategemma:4b' };
   const active = new Map(), previews = new Map();
   const row = book => db.prepare('SELECT * FROM jobs WHERE book=?').get(book);
+  const sourceOfCopy = db.prepare("SELECT book FROM jobs WHERE id=? AND owner=? AND state='ready'");
   const allowed = owner => {
     const policy = accounts.policyForOwner(owner);
     return config.enabled && policy.active && !policy.safeMode && (!accounts.enabled || policy.role === 'admin' || config.members);
   };
   const sentences = sentenceTranslations({ db, library, learning, accounts, scheduler, allowed,
-    connection: () => config, translate, chunks: translationPassages });
+    connection: () => config, translate, chunks: translationPassages, existingCopy });
   function save(input) {
     let url;
     try { url = new URL(input.baseUrl); } catch { throw problem('Enter an Ollama server URL.'); }
@@ -92,9 +94,40 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
   }
   function status(book) {
     const job = row(book.id);
-    return { enabled: allowed(book.owner), languages, source: book.language,
+    return { enabled: allowed(book.owner), languages, source: book.language, sentences: sentences.current(book),
+      original: sourceOfCopy.get(book.id,book.owner)?.book,
       job: job && { id: job.id, target: job.target, state: job.state, complete: job.complete, total: job.total,
         error: job.error, audio: Boolean(job.audio), output: job.state === 'ready' ? job.id : null } };
+  }
+  function queueSentences(book, target, native) {
+    target ??= native;
+    if (!target || (target !== native && !languages.includes(target))) throw problem('Choose a translation language.');
+    if (baseLanguage(book.language) === baseLanguage(target) && !book.languages?.some(code => baseLanguage(code) !== baseLanguage(target)))
+      throw problem('Choose a language different from the book language.');
+    return sentences.queue(book, target);
+  }
+  async function existingCopy(book, target, sections) {
+    const job = row(book.id);
+    if (job?.state !== 'ready' || job.owner !== book.owner || job.target !== target) return;
+    try {
+      const copy = library.getBook(job.id, accounts.visitorForOwner(book.owner));
+      if (copy.owner !== book.owner || !copy.canEdit || copy.format !== 'epub' || copy.language !== target) return;
+      // Only the stored job can identify the copy. Never match by title or
+      // borrow a shared book. The old export used the audiobook selection.
+      const exported = learning.translationSections(book);
+      if (hash([config.baseUrl,config.model,book.language,target,exported]) !== job.signature) return;
+      const text = value => value.replace(/\s+/gu,' ').trim();
+      const included = sections.filter(section => section.text.trim());
+      if (included.length !== exported.length || included.some((section,i) => text(section.text) !== text(exported[i]))) return;
+      const chapters = await extractBook(copy, library.filePath(copy));
+      if (chapters.length !== included.length) return;
+      let n = 0;
+      return sections.map(section => section.text.trim() ? chapters[n++] : null);
+    } catch {
+      // A removed copy or an outdated audio selection must not prevent
+      // generation from the original book.
+      return;
+    }
   }
   function prepare(book, target) {
     if (!allowed(book.owner)) throw new RequestError(403, 'Book translation is disabled for this account.');
@@ -210,7 +243,7 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
   for (const job of db.prepare("SELECT * FROM jobs WHERE state='queued'").all()) start(job);
   return {
     settings: admin => admin ? config : { managed: true, enabled: config.enabled && config.members },
-    save, status, queue, preview, forget, sentences, allowed,
+    save, status, queue, queueSentences, preview, forget, sentences, allowed,
     list: () => [...db.prepare("SELECT * FROM jobs WHERE state!='ready'").all(), ...sentences.list()],
     cancel(book, id) {
       if (sentences.cancel(book,id)) return;

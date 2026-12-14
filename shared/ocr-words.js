@@ -23,3 +23,27 @@ export function repairSplitWords(text, language, lookup) {
       return prefix;
     });
 }
+
+// A blank line can split a noun phrase, especially inside a scanned spread.
+const articles = {
+  es: /\S\s+(?:el|la|los|las|un|una|unos|unas|del|al)$/iu,
+  pt: /\S\s+(?:o|a|os|as|um|uma|uns|umas|do|da|dos|das|no|na|nos|nas|ao|aos)$/iu,
+  en: /\S\s+(?:the|a|an)$/iu,
+};
+
+export function isOcrContinuation(left, right, language) {
+  const code = language?.split('-')[0];
+  return Object.hasOwn(articles, code) && articles[code].test(left.trimEnd()) && /^\p{Ll}/u.test(right.trimStart());
+}
+
+// Keep UTF-16 offsets stable for the saved pairs, even for CRLF or a run
+// of empty lines. Intl.Segmenter otherwise ends a sentence at each newline.
+export function ocrSentenceText(text, language, headings = []) {
+  const parts = text.split(/(\r?\n\s*\r?\n)/u);
+  for (let i = 1; i < parts.length; i += 2) {
+    const index = (i - 1) / 2;
+    if (!headings.includes(index) && !headings.includes(index + 1) && isOcrContinuation(parts[i-1], parts[i+1], language))
+      parts[i] = ' '.repeat(parts[i].length);
+  }
+  return parts.join('');
+}

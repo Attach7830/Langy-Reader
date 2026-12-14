@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import JSZip from 'jszip';
-import { repairSplitWords } from '../shared/ocr-words.js';
+import { repairSplitWords, ocrSentenceText } from '../shared/ocr-words.js';
+import { sentences } from '../server/sentence-translations.js';
 import { pdfEdition, pdfEpub } from '../src/pdf-epub.js';
 
 const book = { id: 'test', format: 'pdf', title: 'Lectura', language: 'es', sectionHeadings: true };
@@ -68,4 +69,32 @@ test('image chapters are distinct even if the text looks like a continuation', a
   const pages = [{ number: 1, text: 'Una frase' }, { number: 2, text: 'sin título' }];
   const zip = await JSZip.loadAsync(await pdfEpub(book, { pages, chapterHeadings: true }));
   assert.match(await zip.file('EPUB/page-2.xhtml').async('string'), /<h1 dir="auto">Page 2<\/h1>/);
+});
+
+test('in-page OCR gaps after articles reflow without changing the source, page anchors or headings', async () => {
+  const text = 'De otro modo: la basura es el\n\nconcepto de un fenómeno.\n\nOtro párrafo.\n\nVuelve a la\n\nsección especial\n\ncontinúa aquí.';
+  const pages = [{ number: 3, text, headings: [4] }];
+  for (const chapterHeadings of [false, true]) {
+    const zip = await JSZip.loadAsync(await pdfEpub(book, { pages, chapterHeadings }));
+    const xhtml = await zip.file('EPUB/page-3.xhtml').async('string');
+    const dom = new JSDOM(xhtml, { contentType: 'application/xhtml+xml' });
+    const { body } = dom.window.document;
+    assert.match(body.textContent, /la basura es el concepto de un fenómeno/);
+    const paragraphs = [...body.querySelectorAll('p')];
+    assert.deepEqual(paragraphs.map(p => p.style.display), ['inline','inline','','','']);
+    assert.equal(body.querySelector('h2').textContent, 'sección especial');
+    assert.equal(pages[0].text, text);
+    dom.window.close();
+  }
+});
+
+test('the same OCR gap produces one translatable sentence without moving the next sentence', () => {
+  const original = 'La basura es el\r\n\r\nconcepto de un fenómeno. Otra frase.';
+  const text = ocrSentenceText(original,'es');
+  assert.equal(text.length,original.length);
+  const pairs = sentences({ text },'es');
+  assert.deepEqual(pairs.map(({from,to}) => original.slice(from,to)),['La basura es el\r\n\r\nconcepto de un fenómeno.','Otra frase.']);
+  assert.equal(ocrSentenceText(original,'es',[0]),original);
+  assert.equal(ocrSentenceText(original,'es',[1]),original);
+  assert.equal(ocrSentenceText('Abrió la\n\nPuerta del Sol','es'),'Abrió la\n\nPuerta del Sol');
 });

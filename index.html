@@ -1200,25 +1200,38 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
       </section>
       <section id="book-translation" role="tabpanel" aria-labelledby="learning-tab-translations" tabindex="0" hidden>
         <p id="translation-setup" class="field-note" hidden>Enable book translation in Settings → Narration or ask the administrator.</p>
-        <div id="sentence-options" hidden>
-          <button type="button" class="button secondary small" id="sentence-start">Save sentence translations</button>
-          <p class="field-note" id="sentence-status" role="status"></p>
-        </div>
+        <button type="button" class="button secondary small" id="translation-source" hidden>Open original book’s translations</button>
         <div id="translation-options" class="settings-fields" hidden>
-          <p class="field-note">Save the audiobook text as a separate EPUB. The original stays unchanged. Images and layout are omitted.</p>
           <label class="field">Translation language <select id="translation-target"></select></label>
-          <label class="checkbox-row"><input type="checkbox" id="translation-audio"> Schedule audiobook after translation</label>
-          <div>
-            <button type="button" class="button secondary small" id="translation-preview">Preview passage</button>
-            <button type="button" class="button primary small" id="translation-start">Translate book</button>
+          <div id="sentence-options" class="settings-fields">
+            <p class="field-note">Translations stay with this book. Tap a sentence in the translation panel to show or hide its translation.</p>
+            <p id="translation-reuse" class="field-note" hidden>Langy will reuse matching sentences from your existing copy and translate the rest.</p>
+            <p class="field-note" id="sentence-status" role="status"></p>
+            <div class="button-row">
+              <a class="button primary small" id="translation-read" hidden>Read with translations</a>
+              <button type="button" class="button primary small" id="translation-start">Generate translation</button>
+            </div>
           </div>
-          <div id="translation-sample" hidden>
-            <h4>Original</h4><p id="translation-original" data-user-content dir="auto"></p>
-            <h4>Translation</h4><p id="translation-result" data-user-content dir="auto"></p>
-          </div>
+          <p id="sentence-limited" class="field-note" hidden>Sentence translations are disabled in L1 folders.</p>
+          <details id="translation-copy">
+            <summary>Create a separate EPUB</summary>
+            <div class="settings-fields">
+              <p class="field-note">Save the audiobook text as a separate EPUB. The original stays unchanged. Images and layout are omitted.</p>
+              <label class="checkbox-row"><input type="checkbox" id="translation-audio"> Schedule audiobook after translation</label>
+              <div class="button-row">
+                <button type="button" class="button secondary small" id="translation-preview">Preview passage</button>
+                <button type="button" class="button secondary small" id="translation-copy-start">Create a separate EPUB</button>
+              </div>
+              <div id="translation-sample" hidden>
+                <h4>Original</h4><p id="translation-original" data-user-content dir="auto"></p>
+                <h4>Translation</h4><p id="translation-result" data-user-content dir="auto"></p>
+              </div>
+              <p class="field-note" id="translation-copy-status" role="status"></p>
+              <a class="button secondary small" id="translation-open" hidden>Read translation</a>
+            </div>
+          </details>
         </div>
         <p class="field-note" role="status" id="translation-status"></p>
-        <a class="button secondary small" id="translation-open" hidden>Read translation</a>
       </section>
       <p id="learning-partial-error" class="form-error" role="alert" hidden></p><p id="learning-error" class="form-error" role="alert" hidden></p>
     </div>

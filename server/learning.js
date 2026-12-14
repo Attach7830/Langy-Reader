@@ -1,3 +1,4 @@
+import { ocrSentenceText } from '../shared/ocr-words.js';
 import { maskMatches } from '../shared/exclusion-patterns.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
@@ -274,6 +275,13 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     // Earlier EPUB locations used one spine item per scan. Resume those by PDF page instead.
     return db.prepare('SELECT 1 FROM chapters WHERE book=? AND has_spoken_text(text) LIMIT 1').get(book.id) ? 'flow-2:' + (revision || 'ocr') : null;
   }
+  function reviewedHeadings(original, text) {
+    if (!original?.headings.length) return [];
+    // A manual edit can move paragraphs. Never style unrelated text
+    // just because it occupies a former heading's position.
+    const parts = original.text.split('\n\n'), reviewed = text.split(/\r?\n\s*\r?\n/u);
+    return original.headings.filter(i => parts[i] === reviewed[i]);
+  }
   function epubText(book) {
     const revision = epubRevision(book);
     if (!revision) throw new RequestError(409, 'The simplified EPUB needs indexed OCR or revised PDF text.');
@@ -282,13 +290,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
     const pages = db.prepare('SELECT key,title,text FROM chapters WHERE book=? AND has_spoken_text(text) ORDER BY ordinal').all(book.id)
       .map(({ key, title, text }) => {
         const number = Number(key.slice(4)), page = { number, title, text };
-        const original = layout?.[number - 1];
-        if (original?.headings.length) {
-          // A manual edit can move paragraphs. Never style unrelated text
-          // just because it occupies a former heading's position.
-          const parts = original.text.split('\n\n'), reviewed = text.split(/\r?\n\s*\r?\n/u);
-          page.headings = original.headings.filter(i => parts[i] === reviewed[i]);
-        }
+        const headings = reviewedHeadings(layout?.[number - 1], text);
+        if (headings.length) page.headings = headings;
         return page;
       });
     return { revision, total, pages };
@@ -956,8 +959,16 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         if (scheduler) scheduler.outside(() => ensure(book)); else ensure(book);
         if (!await prepareText(book)) throw new RequestError(409, 'Finish indexing the book before translating.');
       }
+      const pdf = book.format === 'pdf';
+      const layout = pdf && (book.sectionHeadings || book.chapterBreaks) ? library.pdfLayout(book) : null;
       return db.prepare('SELECT key,text,digest,languages,speechBlocks FROM chapters WHERE book=? ORDER BY ordinal').all(book.id)
-        .map(row => ({ ...row, languages: JSON.parse(row.languages || '[]'), blocks: JSON.parse(row.speechBlocks || '[]') }));
+        .map(row => {
+          const headings = reviewedHeadings(layout?.[Number(row.key.slice(4)) - 1], row.text);
+          const text = pdf ? ocrSentenceText(row.text, book.language, headings) : row.text;
+          // Match cached pairs to both the exact saved source and the text used for segmentation.
+          return { ...row, text, sentenceDigest: text === row.text ? row.digest : row.digest + ':' + hash(text),
+            languages: JSON.parse(row.languages || '[]'), blocks: JSON.parse(row.speechBlocks || '[]') };
+        });
     },
     sentenceSection(book,key) {
       return indexed(book) && db.prepare('SELECT text,digest FROM chapters WHERE book=? AND key=?').get(book.id,key);

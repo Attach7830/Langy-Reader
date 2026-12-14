@@ -778,6 +778,11 @@ input:not([type="checkbox"], [type="radio"], [type="file"]), select {
 .pdf-jump + .toc-list { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 12px; }
 .settings-fields { display: grid; gap: 14px; }
 #translation-options { margin-top: .8rem; }
+#translation-options .field-note { margin: 0; }
+#translation-copy { border-top: 1px solid var(--border); padding-top: 14px; }
+#translation-copy summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+#translation-copy .settings-fields { margin-top: 14px; }
+#translation-open { justify-self: start; }
 #translation-sample p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3rem 0 1rem; }
 #translation-sample h4 { margin: 0; }
 #translation-status:empty { display: none; }

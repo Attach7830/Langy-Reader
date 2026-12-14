@@ -317,7 +317,7 @@ function outputPreferences() { return languageHelpPreferences(comprehensionPrefe
 function updateComprehension() {
   applyAppearance();
   const limitedHelp = safeMode || Boolean(activeBook?.l1Folder);
-  sentences.available(!limitedHelp && activeBook?.sentenceTranslation && activeBook.sentenceTranslation.target === settings.nativeLanguage);
+  sentences.available(!limitedHelp && Boolean(activeBook?.sentenceTranslation));
   $('#summarize').hidden = limitedHelp; $('.word-settings').hidden = limitedHelp; $('#character-guide-tools').hidden = limitedHelp;
   const tools = $('#book-tools-button'), label = limitedHelp ? 'Search book' : 'Search book and character guide';
   tools.title = label; tools.setAttribute('aria-label', label);
@@ -818,7 +818,7 @@ async function route() {
     if (quote) quote.scrollIntoView({ block: 'start' });
     return;
   }
-  const match = /^#read\/([a-z0-9-]+)(?:\/(epub))?$/i.exec(location.hash);
+  const match = /^#read\/([a-z0-9-]+)(?:\/(epub))?(?:\/(sentences))?$/i.exec(location.hash);
   if (!match) {
     const returning = Boolean(activeBook);
     if (activeBook) closeReader();
@@ -852,6 +852,10 @@ async function route() {
     toast(library.state.offline ? 'Opening the downloaded PDF.' : 'The simplified EPUB needs indexed PDF text.');
   }
   if (activeBook?.id !== book.id || activeBook?.contentRevision !== book.contentRevision || readingPdfEpub !== textEdition) await openBook(book, textEdition);
+  if (match[3] && activeBook?.id === book.id && renderer && location.hash === match[0]) {
+    history.replaceState(history.state, '', location.hash.slice(0, -'/sentences'.length));
+    sentences.open();
+  }
 }
 
 function move(direction, target, context) { return pageTurns.request(direction, target, context); }

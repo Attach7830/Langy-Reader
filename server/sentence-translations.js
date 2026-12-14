@@ -23,7 +23,38 @@ export function sentences(section, language) {
   return result;
 }
 
-export function sentenceTranslations({ db, library, learning, accounts, scheduler, allowed, connection, translate, chunks }) {
+// A separate translated EPUB does not carry sentence IDs. Reuse only
+// paragraphs that still have a one-to-one sentence structure. A merged or
+// split sentence must never shift the alignment of later paragraphs.
+export function alignedTranslations(source, plan, copy, target) {
+  const groups = (blocks, parts) => {
+    const rows = Array.from({length: blocks?.length || 1}, () => []);
+    let index = 0;
+    for (const part of parts) {
+      while (blocks?.[index+1]?.from <= part.from) index++;
+      rows[index].push(part);
+    }
+    return rows;
+  };
+  // PDF pages can have explicit line breaks instead of EPUB speech blocks.
+  const blocks = source.blocks?.length ? source.blocks
+    : Array.from(source.text.matchAll(/[^\r\n]+/gu)).filter(line => line[0].trim()).map(line => ({ from:line.index }));
+  const originals = groups(blocks, plan);
+  const translated = groups(copy.speechBlocks, sentences({text:copy.text, blocks:copy.speechBlocks}, target));
+  const matches = new Map();
+  if (originals.length !== translated.length) return matches;
+  for (const [index, row] of originals.entries()) {
+    const other = translated[index];
+    if (row.length !== other.length) continue;
+    for (const [i, part] of row.entries()) {
+      const {from,to} = other[i];
+      matches.set(part.from, copy.text.slice(from,to));
+    }
+  }
+  return matches;
+}
+
+export function sentenceTranslations({ db, library, learning, accounts, scheduler, allowed, connection, translate, chunks, existingCopy }) {
   db.exec(`CREATE TABLE IF NOT EXISTS sentence_jobs(
     id TEXT PRIMARY KEY, book TEXT NOT NULL, owner TEXT NOT NULL, target TEXT NOT NULL,
     created INTEGER NOT NULL, state TEXT NOT NULL, signature TEXT, complete INTEGER DEFAULT 0, total INTEGER DEFAULT 0,
@@ -36,6 +67,9 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
   UPDATE sentence_jobs SET state='queued' WHERE state='running'`);
   const running = new Map();
   const lookup = db.prepare('SELECT * FROM sentence_jobs WHERE book=? AND target=?');
+  const latest = db.prepare('SELECT id,state,target,complete,total,error FROM sentence_jobs WHERE book=? AND owner=? ORDER BY created DESC,rowid DESC LIMIT 1');
+  // Explicit book translations work even when the reader has no global L1.
+  const current = book => book.l1Folder || book.canEdit === false ? null : latest.get(book.id,book.owner) || null;
   const status = (book, target) => {
     if (!target || book.l1Folder || book.canEdit === false) return null;
     const job = lookup.get(book.id, target);
@@ -68,7 +102,7 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
       check();
       const config = connection();
       const signature = createHash('sha256').update(JSON.stringify([source.language, target, config.baseUrl, config.model,
-        sections.map(s => [s.key, s.digest, s.languages, s.blocks])])).digest('hex');
+        sections.map(s => [s.key, s.sentenceDigest ?? s.digest, s.languages, s.blocks])])).digest('hex');
       const previous = lookup.get(book, target);
       let completed = previous.complete;
       if (previous.signature !== signature) {
@@ -79,8 +113,12 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
       const total = plan.reduce((sum, list) => sum + list.length, 0);
       if (!total) throw new RequestError(422, 'No selectable sentences found. Run OCR first, then retry.');
       db.prepare('UPDATE sentence_jobs SET signature=?,total=?,complete=? WHERE id=?').run(signature,total,completed,id);
+      const copies = completed < total && await existingCopy(source, target, sections);
+      check();
       let ordinal = 0;
       for (const [index, section] of sections.entries()) {
+        if (ordinal + plan[index].length <= completed) { ordinal += plan[index].length; continue; }
+        const reuse = copies?.[index] && alignedTranslations(section, plan[index], copies[index], target);
         for (const part of plan[index]) {
           if (++ordinal <= completed) continue;
           check();
@@ -91,6 +129,7 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
           const original = section.text.slice(part.from, part.to);
           const output = [];
           if (baseLanguage(part.source) === baseLanguage(target)) output.push(original);
+          else if (reuse?.has(part.from)) output.push(reuse.get(part.from));
           else for (const chunk of chunks(original, part.source)) {
             output.push(await translate(config, part.source, target, chunk, controller.signal));
             check();
@@ -142,5 +181,5 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
   }
   for (const job of db.prepare("SELECT * FROM sentence_jobs WHERE state='queued'").all()) start(job);
   function abort() { for (const controller of running.values()) controller.abort(); }
-  return { status, queue, read, cancel, forget, abort, list: () => db.prepare("SELECT *,1 AS sentences FROM sentence_jobs WHERE state!='ready'").all() };
+  return { status, current, queue, read, cancel, forget, abort, list: () => db.prepare("SELECT *,1 AS sentences FROM sentence_jobs WHERE state!='ready'").all() };
 }

@@ -289,7 +289,7 @@ try {
     assert.equal(created.status(), 201);
     const pdf = await created.json(), path = '**/api/books/' + pdf.id + '/epub-text';
     const library = await (await context.request.get(base + '/api/library')).json();
-    const pages = ['Galeno aplicaba a los', 'venenos. La historia comienza aquí.', 'Otra sección.']
+    const pages = ['Galeno aplicaba a los', 'venenos. La historia comienza aquí.', 'Otra sección.\n\nLa basura es el\n\nconcepto de un fenómeno.']
       .map((text, i) => ({ number: i + 1, title: 'Page ' + (i + 1), text }));
     const loadLibrary = route => route.fulfill({ json: { ...library, books: library.books.map(entry =>
       entry.id === pdf.id ? { ...entry, ocrComplete: true, epubRevision: 'flow-test' } : entry) } });
@@ -310,6 +310,9 @@ try {
       await second.waitFor({ state: 'attached', timeout: 10000 });
       await page.locator('#next').click();
       await page.locator('#position-detail').filter({ hasText: 'PDF page 3 of 3' }).waitFor({ state: 'attached', timeout: 5000 });
+      const continuation = page.frameLocator('#viewer iframe').first().getByText('concepto de un fenómeno.', { exact: true });
+      assert.ok(await continuation.evaluate(p => p.offsetTop === p.previousElementSibling.offsetTop &&
+        p.offsetLeft > p.previousElementSibling.offsetLeft && p.offsetTop > p.ownerDocument.querySelector('p').offsetTop));
     } finally {
       await page.unroute('**/api/library', loadLibrary);
       await page.unroute(path);

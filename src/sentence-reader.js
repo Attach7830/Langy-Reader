@@ -89,9 +89,8 @@ export function sentenceReader({ book, renderer, closeSummary, request = api }) 
       }
     }
   }
-  toggle.addEventListener('click', () => {
-    if (!panel.hidden) return close();
-    if (toggle.hidden) return;
+  function open() {
+    if (!panel.hidden || toggle.hidden) return;
     closeSummary();
     panel.hidden = false;
     toggle.setAttribute('aria-expanded', 'true');
@@ -101,8 +100,9 @@ export function sentenceReader({ book, renderer, closeSummary, request = api }) 
     all.disabled = true;
     visibility(true);
     refresh();
-  });
+  }
+  toggle.addEventListener('click', () => panel.hidden ? open() : close());
   all.addEventListener('click', () => visibility(!visible));
   $('#sentence-close').addEventListener('click', () => { close(); toggle.focus(); });
-  return { close, refresh, available(value) { toggle.hidden = !value; if (!value) close(); } };
+  return { open, close, refresh, available(value) { toggle.hidden = !value; if (!value) close(); } };
 }

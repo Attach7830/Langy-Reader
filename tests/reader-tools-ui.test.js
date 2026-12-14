@@ -1,3 +1,4 @@
+import { translationPanel } from '../src/ui-translation.js';
 import { sentenceReader } from '../src/sentence-reader.js';
 import { adjustEpubTiming } from '../src/epub-timing.js';
 import { proficiencyPage } from '../src/proficiency.js';
@@ -1550,4 +1551,59 @@ test('a newly completed scan defaults to reuse even if the library card is still
   assert.equal(document.querySelector('#ocr-form [name=mode]').value, 'reflow');
   assert.equal(document.querySelector('#ocr-layout [data-layout-sections]').checked, true);
   document.querySelector('#ocr-dialog').close();
+});
+
+test('the default translation action links to the original and only an explicit export creates an EPUB', async t => {
+  await browser(t);
+  const $ = selector => document.querySelector(selector);
+  const dialog = $('#learning-dialog'), requests = [];
+  const config = { enabled:true, languages:['en','es','pt'], source:'es', native:'en' };
+  let saved, source;
+  const book = { id:'uno', language:'es', format:'pdf' };
+  globalThis.fetch = async (path, options = {}) => {
+    if (options.method !== 'POST') return Response.json(config);
+    const body = JSON.parse(options.body);
+    requests.push([path,body]);
+    if (path.endsWith('/sentence-translations'))
+      return Response.json({id:'job',target:body.target,state:'ready',complete:2,total:2});
+    return Response.json({...config,job:{target:body.target,state:'ready',complete:1,total:1,output:'copy'}});
+  };
+  const panel = translationPanel(dialog, async()=>{}, {
+    readLink: b => '#read/'+b.id+'/epub', openSource: id => { source = id; },
+    setSentences: (id, job) => { saved = [id,job]; },
+  });
+  function show() { panel.show(book,true); dialog.showModal(); panel.load(); }
+  show();
+  await until(()=>!$('#translation-options').hidden);
+  assert.equal($('#translation-target').value,'en');
+  assert.equal($('#translation-copy').open,false);
+  assert.equal($('#translation-start').textContent,'Generate translation');
+  $('#translation-start').click();
+  await until(()=>!$('#translation-read').hidden);
+  assert.equal($('#translation-read').getAttribute('href'),'#read/uno/epub/sentences');
+  assert.deepEqual(requests,[['/api/books/uno/sentence-translations',{target:'en'}]]);
+  assert.equal(saved[0],'uno');
+  assert.equal(saved[1].target,'en');
+  $('#translation-copy').open = true;
+  $('#translation-audio').checked = true;
+  $('#translation-copy-start').click();
+  await until(()=>!$('#translation-open').hidden);
+  assert.deepEqual(requests[1],['/api/books/uno/translation',{target:'en',mode:'epub',autoAudiobook:true}]);
+  dialog.close();
+  config.job = {state:'ready',target:'pt',output:'copy',complete:1,total:1};
+  show();
+  await until(()=>!$('#translation-options').hidden);
+  assert.equal($('#translation-target').value,'pt');
+  assert.equal($('#translation-start').textContent,'Link existing translation');
+  assert.equal($('#translation-reuse').hidden,false);
+  $('#translation-start').click();
+  await until(()=>!$('#translation-read').hidden);
+  assert.deepEqual(requests[2],['/api/books/uno/sentence-translations',{target:'pt'}]);
+  dialog.close();
+  config.original = 'uno';
+  panel.show({...book,id:'copy'},true); dialog.showModal(); panel.load();
+  await until(()=>!$('#translation-source').hidden);
+  $('#translation-source').click();
+  assert.equal(source,'uno');
+  dialog.close();
 });
