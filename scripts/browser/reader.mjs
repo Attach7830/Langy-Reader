@@ -69,6 +69,15 @@ try {
     catch (error) { const diagnostic = await page.evaluate(() => { const prefs = JSON.parse(localStorage.getItem('langy-settings-v1') || '{}'), audio = document.querySelector('#narration-audio'); return { page: document.querySelector('#page-label')?.textContent, section: document.querySelector('#position-detail')?.textContent, size: prefs.size, touchSize: prefs.touchSize, touch: matchMedia('(pointer:coarse)').matches, scale: visualViewport.scale, feedback: document.querySelector('#text-size-feedback')?.textContent, status: document.querySelector('#narration-status')?.textContent, src: audio?.getAttribute('src'), ready: audio?.readyState, paused: audio?.paused, time: audio?.currentTime, selection: document.querySelector('#viewer iframe')?.contentWindow?.getSelection()?.toString(), error: audio?.error?.message }; }).catch(() => null); results.push({ name, pass: false, error: error.stack, diagnostic }); console.error('FAIL', name, error.message, JSON.stringify(diagnostic)); await page.screenshot({ path: `${output}/${results.length}-failure.png` }).catch(() => {}); }
   }
   async function swipe(dx, dy = 0, wiggle = false, selector = '.reading-main') {
+    // The audio toolbar changes the height of the EPUB. Wait for the new
+    // frame to fit before sending another gesture through that frame.
+    if (dy && selector === '.reading-main') {
+      await page.waitForFunction(() => {
+        const viewer = document.querySelector('#viewer'), frame = viewer.querySelector('iframe');
+        return frame?.contentDocument?.readyState === 'complete' && Math.abs(frame.clientHeight - viewer.clientHeight) <= 1;
+      }, null, { timeout: 4000 });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    }
     const box = await page.locator(selector).boundingBox(), x = box.x + box.width * .65, y = box.y + box.height * .5;
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     if (wiggle) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 3, y: y + 18 }] });
@@ -84,6 +93,8 @@ try {
   await page.goto(base + '/#library');
   await page.locator('#books a[href="#read/' + book.id + '"]').waitFor();
   await check('unlimited accounts show the actual library drive capacity bar', async () => {
+    assert.equal(await page.locator('#library-screen #storage-meter').count(), 0);
+    await page.goto(base + '/#settings/devices');
     await page.locator('#storage-meter').waitFor({ state: 'visible' });
     const capacity = await page.evaluate(() => ({ max: document.querySelector('#storage-meter').max, value: document.querySelector('#storage-meter').value,
       label: document.querySelector('#storage-meter').getAttribute('aria-label'), summary: document.querySelector('#storage-summary').textContent,
@@ -95,18 +106,24 @@ try {
     assert.equal(capacity.label, 'Library drive space used or reserved');
     assert.match(capacity.summary, /^Library drive · .+ available$/u);
     assert.match(capacity.detail, /shared with other files on this drive/u);
+    await page.goto(base + '/#library');
+    await page.locator('.book-mobile-menu').first().waitFor();
   });
   await check('mobile library uses compact controls and book actions contain no statistics', async () => {
     assert.equal(await page.locator('#mobile-navigation').isVisible(), true);
     assert.equal(await page.locator('.mobile-collections').isVisible(), true);
     assert.equal(await page.locator('.library-rail').isVisible(), false);
     assert.equal(await page.locator('.book-reading-details').first().isVisible(), false);
+    assert.equal(await page.locator('#library-filters').isVisible(), false);
+    assert.equal(await page.locator('#library-pdf-tools').isVisible(), false);
+    assert.equal(await page.locator('.book-edit').first().isVisible(), false);
     await page.locator('.book-mobile-menu').first().click();
     await page.locator('#book-actions-dialog').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#book-actions-dialog .book-word-count, #book-actions-dialog .book-metrics').count(), 0);
     assert.equal(await page.locator('#book-actions-dialog').getByRole('button', { name: 'Save offline', exact: true }).count(), 0, 'a phone browser is still the web version');
     await page.locator('#book-actions-dialog [data-close]').click();
     await page.locator('#mobile-filters-toggle').click(); await page.locator('#book-format-filter').selectOption('pdf');
+    assert.equal(await page.locator('#filter-count').innerText(), '1');
     await page.locator('#empty-title').filter({ hasText: 'No matching books' }).waitFor();
     await page.waitForFunction(() => { const saved = JSON.parse(localStorage.getItem('langy-account-settings-v1') || '{}'); return saved.accountId && !Object.keys(saved.pending || {}).length; });
     await page.reload(); await page.locator('#empty-title').filter({ hasText: 'No matching books' }).waitFor();
@@ -306,13 +323,26 @@ try {
       await page.locator('#pdf-picker-books button').getByText('OCR browser PDF', { exact: true }).click();
       await page.locator('#ocr-reflow').click();
       await page.locator('#ocr-reuse-note').waitFor();
+      assert.equal(await page.locator('#ocr-layout').isVisible(), false);
+      await page.locator('#ocr-tab-layout').click();
       for (const control of ['sections', 'split', 'view', 'numbers', 'headers']) {
         assert.ok(await page.locator(`#ocr-layout [data-layout-${control}]`).isVisible(), control);
       }
+      const sections = page.locator('#ocr-layout [data-layout-sections]');
+      await sections.check();
+      await page.locator('#ocr-tab-cleanup').click();
+      assert.equal(await page.locator('#ocr-cleanup').isVisible(), true);
+      assert.equal(await page.locator('#ocr-submit').isVisible(), false);
+      await page.locator('#ocr-tab-layout').click();
+      assert.equal(await sections.isChecked(), true);
+      assert.equal(await page.locator('#ocr-submit').isVisible(), true);
+      await page.locator('#ocr-tab-scan').click();
+      assert.equal(await page.locator('#ocr-reuse-note').isVisible(), true);
       await page.getByRole('button', { name: 'Close OCR', exact: true }).click();
+      await page.locator('.library-view-options > summary').click();
       await page.locator('#library-pdf-tools').click();
       await page.locator('#pdf-picker [data-close]').click();
-      await page.locator(`[data-book="${pdf.id}"] .book-mobile-menu`).click(); await page.locator('#book-actions-body button').filter({ hasText: /^Scan PDF with OCR$/ }).click();
+      await page.locator(`[data-book="${pdf.id}"] .book-mobile-menu`).click(); await page.locator('#book-actions-body button').filter({ hasText: /^PDF tools$/ }).click();
       await page.locator('#ocr-submit').click(); await page.locator('#ocr-dialog').waitFor({ state: 'hidden' });
       await page.locator('#mobile-navigation [data-open-processes]').click(); await page.locator('[data-process="ocr:browser-ocr"]').getByRole('button', { name: 'Details', exact: true }).click();
       await page.locator('#ocr-dialog').waitFor({ state: 'visible' }); await page.locator('#ocr-progress').filter({ hasText: 'queued' }).waitFor();
@@ -392,7 +422,16 @@ try {
       const columns = await page.locator('#books').evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
       assert.equal(columns, layout === 'list' ? 1 : Number(layout));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      assert.ok(await page.locator('.book-card').first().evaluate(card => {
+        const star = card.querySelector('.book-star').getBoundingClientRect();
+        const more = card.querySelector('.book-mobile-menu').getBoundingClientRect();
+        return star.left >= more.right || star.top >= more.bottom;
+      }), 'the star and menu must not overlap at layout ' + layout);
     }
+    assert.ok(await page.locator('.book-card').first().evaluate(card => {
+      const star = card.querySelector('.book-star').getBoundingClientRect();
+      return star.left >= card.querySelector('.book-info').getBoundingClientRect().right;
+    }));
     assert.equal(await page.locator(`[data-book="${book.id}"] .book-format`).textContent(), 'EPUB');
     await page.locator('#library-covers-only').check(); assert.equal(await page.locator('.book-info').first().isVisible(), false);
     await page.locator('#library-covers-only').uncheck(); await page.locator('#library-layout').selectOption('auto'); await options.locator('summary').click();
@@ -479,7 +518,10 @@ try {
         node.hidden = false;
         return before;
       });
+      assert.equal(await page.locator('#fullscreen').isVisible(), false);
       await menu.click();
+      assert.equal(await page.locator('#fullscreen').isVisible(), true);
+      assert.equal(await page.locator('#summarize span').isVisible(), true);
       assert.equal(await page.locator('.reader-more-menu').evaluate((node) => {
         const row = node.querySelector('#sync-progress');
         return node.scrollWidth <= node.clientWidth && row.scrollWidth <= row.clientWidth
@@ -925,7 +967,8 @@ try {
     await page.locator('#settings-back').click(); await page.goto(base + '/#library');
   });
   await check('L1 Folder persists, disables comprehension help without AI requests and restores it without changing preferences', async () => {
-    await page.goto(base + '/#library'); await page.locator('#mobile-add-category').click();
+    await page.goto(base + '/#library'); await page.locator('.library-view-options > summary').click();
+    await page.locator('#mobile-add-category').click();
     await page.locator('#category-dialog').waitFor({ state: 'visible' });
     const categoryForm = page.locator('#category-form');
     await categoryForm.locator('[name=name]').fill('Native reading');
@@ -962,7 +1005,8 @@ try {
     await page.locator('#narration-play').click(); await page.waitForFunction(() => !document.querySelector('#narration-audio').paused);
     await page.locator('#narration-play').click(); assert.equal(helpRequests, 0);
     await page.screenshot({ path: output + '/l1-folder-reader-mobile.png' });
-    await page.locator('.back-button').click(); await page.locator('#mobile-category').selectOption(folder.id); await page.locator('#mobile-edit-category').click();
+    await page.locator('.back-button').click(); await page.locator('#mobile-category').selectOption(folder.id); await page.locator('.library-view-options > summary').click();
+    await page.locator('#mobile-edit-category').click();
     assert.equal(await categoryForm.locator('[name=l1Folder]').isChecked(), true);
     await categoryForm.locator('[name=l1Folder]').uncheck(); await categoryForm.locator('button[type=submit]').click(); await page.locator('#category-dialog').waitFor({ state: 'hidden' });
     await open(); assert.equal(await page.locator('.word-settings').isVisible(), true);
@@ -981,6 +1025,11 @@ try {
   await check('desktop library and project pages retain their full layout', async () => {
     await desktopPage.goto(base + '/#library'); await desktopPage.locator('#books a').first().waitFor();
     assert.equal(await desktopPage.locator('.library-rail').isVisible(), true); assert.equal(await desktopPage.locator('#mobile-navigation').isVisible(), false);
+    assert.equal(await desktopPage.locator('#library-filters').isVisible(), false);
+    await desktopPage.locator('#mobile-filters-toggle').click();
+    assert.equal(await desktopPage.locator('#library-filters').isVisible(), true);
+    await desktopPage.locator('.library-title-row h1').click();
+    assert.equal(await desktopPage.locator('#library-filters').isVisible(), false);
     const rail = desktopPage.locator('#library-rail'), main = desktopPage.locator('.library-main');
     const before = (await main.boundingBox()).width;
     await rail.locator('#library-rail-toggle').click();
@@ -1004,8 +1053,32 @@ try {
     assert.equal(await desktopPage.locator('#book-actions-dialog').getByRole('button', { name: 'Analysis & audio', exact: true }).isVisible(), true);
     assert.equal(await desktopPage.locator('#book-actions-dialog').getByRole('button', { name: 'Edit book details', exact: true }).isVisible(), true);
     assert.equal(await desktopPage.locator('#book-actions-dialog').getByRole('button', { name: 'Save offline', exact: true }).count(), 0);
+    const translationPath = '**/api/books/' + book.id + '/translation';
+    let requests = 0;
+    await desktopPage.route(translationPath, route => {
+      requests++;
+      return route.fulfill({ json: { enabled: true, source: 'es', languages: ['es', 'en', 'pt'], native: 'en' } });
+    });
     await desktopPage.locator('#book-actions-dialog').getByRole('button', { name: 'Analysis & audio', exact: true }).click();
-    await desktopPage.locator('#learning-dialog').waitFor({ state: 'visible' }); await desktopPage.locator('#learning-dialog > header [data-close]').click();
+    await desktopPage.locator('#learning-dialog').waitFor({ state: 'visible' });
+    assert.equal(await desktopPage.locator('#learning-overview').isVisible(), true);
+    await desktopPage.locator('#learning-tab-overview').press('ArrowRight');
+    assert.equal(await desktopPage.locator('#learning-words').isVisible(), true);
+    assert.equal(requests, 0);
+    await desktopPage.locator('#learning-tab-translations').click();
+    await desktopPage.locator('#translation-target').selectOption('pt');
+    await desktopPage.locator('#learning-tab-audio').click();
+    await desktopPage.locator('#generate-book-audio').waitFor();
+    await desktopPage.setViewportSize({ width: 320, height: 600 });
+    assert.ok(await desktopPage.locator('#learning-dialog .modal-body').evaluate(node => node.scrollWidth <= node.clientWidth));
+    await desktopPage.locator('#learning-tab-translations').click();
+    assert.equal(await desktopPage.locator('#translation-target').inputValue(), 'pt');
+    assert.equal(requests, 1);
+    await desktopPage.locator('#learning-tab-translations').press('Home');
+    assert.equal(await desktopPage.locator('#learning-overview').isVisible(), true);
+    await desktopPage.locator('#learning-dialog > header [data-close]').click();
+    await desktopPage.unroute(translationPath);
+    await desktopPage.setViewportSize({ width: 1280, height: 900 });
     await desktopPage.screenshot({ path: output + '/library-desktop.png' });
     await desktopPage.goto(base + '/#about'); await desktopPage.locator('#about-title').waitFor({ state: 'visible' });
     await desktopPage.screenshot({ path: output + '/about-desktop.png' });
@@ -1212,6 +1285,10 @@ try {
     await desktopPage.locator('[data-process="browser-task"]').waitFor({ state: 'detached' });
     await desktopPage.unroute('**/api/processes');
   });
+  async function waitForMemberLibrary(currentPage) {
+    // The account-specific controls are inside the collapsed View menu.
+    await currentPage.locator('#library-screen:visible #shared-books-control:not([hidden])').waitFor({ state: 'attached' });
+  }
   let memberContext, memberPage, memberBook;
   await check('administrator creates an account and the new reader signs in to an empty private library', async () => {
     if (await desktopPage.locator('#downloads-dialog').isVisible()) await desktopPage.locator('#downloads-dialog [data-close]').click();
@@ -1225,7 +1302,7 @@ try {
     await memberPage.goto(base + '/#library'); await memberPage.locator('#login-form').waitFor({ state: 'visible' });
     assert.equal(await memberPage.locator('#login-form [name=rememberMe]').isChecked(), false);
     await memberPage.locator('#login-form [name=username]').fill('member'); await memberPage.locator('#login-form [name=password]').fill(memberPassword);
-    await memberPage.locator('#login-form [type=submit]').click(); await memberPage.locator('#shared-books-control').waitFor({ state: 'visible' });
+    await memberPage.locator('#login-form [type=submit]').click(); await waitForMemberLibrary(memberPage);
     assert.equal((await memberContext.cookies()).find((cookie) => cookie.name === 'langy_session').expires, -1);
     assert.equal(await memberPage.locator('#books .book-card').count(), 0);
     assert.equal((await memberContext.request.get(base + '/api/books/' + book.id + '/file')).status(), 404);
@@ -1236,14 +1313,14 @@ try {
     await memberPage.locator('#login-form').waitFor({ state: 'visible' }); await memberPage.locator('#login-form [name=rememberMe]').check();
     await memberPage.locator('#login-form [name=username]').fill('member'); await memberPage.locator('#login-form [name=password]').fill(memberPassword);
     await memberPage.screenshot({ path: output + '/remember-me-mobile.png' });
-    await memberPage.locator('#login-form [type=submit]').click(); await memberPage.locator('#shared-books-control').waitFor({ state: 'visible' });
+    await memberPage.locator('#login-form [type=submit]').click(); await waitForMemberLibrary(memberPage);
     const persisted = (await memberContext.cookies()).filter((cookie) => cookie.expires > Date.now() / 1000), session = persisted.find((cookie) => cookie.name === 'langy_session');
     assert.equal(session.httpOnly, true); assert.equal(session.sameSite, 'Lax'); assert.ok(session.expires > Date.now() / 1000 + 29 * 86400);
     assert.equal(await memberPage.evaluate((password) => Object.values(localStorage).some((value) => value.includes(password)), memberPassword), false);
     const resumed = await browser.newContext({ viewport: { width: 393, height: 851 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     try {
       await resumed.addCookies(persisted); const reopened = await resumed.newPage(); await reopened.goto(base + '/#library');
-      await reopened.locator('#shared-books-control').waitFor({ state: 'visible' });
+      await waitForMemberLibrary(reopened);
       assert.equal((await (await resumed.request.get(base + '/api/account')).json()).user.username, 'member');
     } finally { await resumed.close(); }
   });
@@ -1285,6 +1362,8 @@ try {
     await memberPage.reload(); await memberPage.locator('#books .book-card').filter({ hasText: 'Reader interactions' }).waitFor();
     assert.equal(await memberPage.locator('#books .book-card').count(), 2);
     assert.equal(await memberPage.locator('[aria-label="Edit Reader interactions"]').count(), 0);
+    await memberPage.locator('.library-view-options > summary').click();
+    await memberPage.locator('#shared-books-control').waitFor({ state: 'visible' });
     await memberPage.locator('#show-shared-books').uncheck();
     await memberPage.waitForFunction(() => document.querySelectorAll('#books .book-card').length === 1);
     await memberPage.waitForFunction(() => { const saved = JSON.parse(localStorage.getItem('langy-account-settings-v1') || '{}'); return saved.accountId && !Object.keys(saved.pending || {}).length; });
@@ -1298,7 +1377,7 @@ try {
     await useAndroidApp(memberContext, memberPage);
     await memberContext.setExtraHTTPHeaders(adminHeaders);
     assert.equal((await (await memberContext.request.get(base + '/api/account')).json()).user.username, 'member');
-    const otherTab = await memberContext.newPage(); await otherTab.goto(base + '/#library'); await otherTab.locator('#shared-books-control').waitFor({ state: 'visible' });
+    const otherTab = await memberContext.newPage(); await otherTab.goto(base + '/#library'); await waitForMemberLibrary(otherTab);
     retainedOwner = await memberPage.evaluate(() => localStorage.getItem('langy-offline-owner')); retainedPack = 'langy-pack-' + retainedOwner + '-retained-test';
     await memberPage.evaluate(async ({ name, book, bytes }) => {
       const cache = await caches.open(name); await cache.put('/__langy_pack_ready__', Response.json({ book: book.id }));
@@ -1318,7 +1397,7 @@ try {
     await otherTab.close(); await memberPage.screenshot({ path: output + '/sign-in-mobile.png' });
   });
   await check('retained downloads stay with their owner and removal is an explicit account-scoped choice', async () => {
-    async function login(name, password) { await memberPage.locator('#login-form [name=username]').fill(name); await memberPage.locator('#login-form [name=password]').fill(password); await memberPage.locator('#login-form [type=submit]').click(); await memberPage.locator('#shared-books-control').waitFor({ state: 'visible' }); }
+    async function login(name, password) { await memberPage.locator('#login-form [name=username]').fill(name); await memberPage.locator('#login-form [name=password]').fill(password); await memberPage.locator('#login-form [type=submit]').click(); await waitForMemberLibrary(memberPage); }
     async function leave(remove) { await memberPage.goto(base + '/#settings/account'); await memberPage.locator('#account-panel [data-switch-user]').click(); await memberPage.locator('#sign-out-dialog').waitFor({ state: 'visible' }); if (remove) await memberPage.locator('#sign-out-remove-downloads').check(); await memberPage.locator('#sign-out-confirm').click(); await memberPage.locator('#login-form').waitFor({ state: 'visible' }); }
     await login('reader', adminPassword); assert.notEqual(await memberPage.evaluate(() => localStorage.getItem('langy-offline-owner')), retainedOwner);
     assert.equal(await memberPage.locator(`[data-book="${memberBook.id}"]`).getByText('Downloaded', { exact: true }).count(), 0);

@@ -1,3 +1,4 @@
+import { refreshStorage } from './storage.js';
 import { kavitaConnection } from './kavita.js';
 import { $, $$, api, element, message, toast } from './ui.js';
 import { defaults, eventKey, fonts, keyLabel, modes, shortcuts, themes } from './settings.js';
@@ -203,7 +204,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     if (tab === 'ai') void loadAI();
     if (tab === 'narration') { void narration.load(); if (canConfigureAI) void translation.load(); }
     if (tab === 'sources') {void archive.load();void covers.load();void kavita.load();}
-    if (tab === 'devices') void devices.load();
+    if (tab === 'devices') { void refreshStorage(); void devices.load(); }
   }
 
   for (const tab of $$('[data-settings-tab]')) tab.addEventListener('click', () => {

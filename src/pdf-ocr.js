@@ -2,6 +2,7 @@ import { $, api, element, message, toast } from './ui.js';
 import { ocrLanguage, selectedOCRLanguages, preferredOCRLanguages } from '../shared/ocr-languages.js';
 import { defaults } from './settings.js';
 import { androidApp } from './platform.js';
+import { dialogTabs } from './dialog-tabs.js';
 import { ocrLayout } from './ocr-layout.js';
 import { interfaceLanguage } from './i18n.js';
 
@@ -25,7 +26,11 @@ export function pdfOCR({ changed, review, readingLanguages = () => defaults.read
   const dialog = $('#ocr-dialog'), form = $('#ocr-form'), languages = $('#ocr-languages'), submit = $('#ocr-submit');
   const layout = ocrLayout($('#ocr-layout'), { pdf: true });
   let book, epoch = 0, poll, loaded = false, current, available = false, languageError;
-  $('#ocr-shortcuts').hidden = !review;
+  $('#ocr-tab-cleanup').hidden = !review;
+  const tabs = dialogTabs(dialog, tab => {
+    submit.hidden = tab === 'cleanup';
+    if (tab === 'layout') void layout.showPdf();
+  });
   const reviewController = new dialog.ownerDocument.defaultView.AbortController();
   for (const [selector, ai] of [['#ocr-review', false], ['#ocr-cleanup', true]]) {
     $(selector).addEventListener('click', () => {
@@ -118,7 +123,7 @@ export function pdfOCR({ changed, review, readingLanguages = () => defaults.read
   form.addEventListener('submit', event => { event.preventDefault(); void queue(false); });
   layout.save.addEventListener('click', () => void queue(true));
   async function queue(rotationOnly) {
-    if (active(current) || $('#ocr-layout').disabled || (!rotationOnly && ((!reuse() && !loaded) || !form.reportValidity()))) return;
+    if (submit.hidden || active(current) || $('#ocr-layout').disabled || (!rotationOnly && ((!reuse() && !loaded) || !form.reportValidity()))) return;
     const version = epoch, turns = layout.turns();
     if (rotationOnly && !turns) return;
     submit.disabled = true; message('#ocr-error');
@@ -145,7 +150,7 @@ export function pdfOCR({ changed, review, readingLanguages = () => defaults.read
   $('#ocr-result').addEventListener('click', () => dialog.close());
   return { dispose() { stop(); reviewController.abort(); dialog.removeEventListener('close', stop); }, show(value) { layout.reset(); book = value; epoch++; clearTimeout(poll); current = null; available = loaded = false;
     $('#ocr-book-title').textContent = book.title;
-    $('#ocr-dialog .modal-body').scrollTop = 0;
+    tabs.select('scan');
     languages.replaceChildren(); form.elements.rotate.checked = true; form.elements.mode.value = book.ocrComplete ? 'reflow' : 'redo';
     message('#ocr-error'); render(null); $('#ocr-layout').disabled = true; dialog.showModal(); void load(epoch, true); } };
 }

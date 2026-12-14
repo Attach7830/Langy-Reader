@@ -5,6 +5,7 @@ import { $, api, bookFormatLabel, drawIcons, element, icon, message, toast } fro
 import { languageName } from './settings.js';
 import { parseLanguage } from './languages.js';
 import { bytes, refreshStorage, showStorage } from './storage.js';
+import { dialogTabs } from './dialog-tabs.js';
 import { translationPanel } from './ui-translation.js';
 import { audioTools, audioChanged } from './ui-audio-tools.js';
 import { bookLanguagePicker } from './book-languages.js';
@@ -107,6 +108,9 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   $('#category-dialog').addEventListener('close', () => folderABS.cancel());
   const learningDialog = $('#learning-dialog');
   const translation = translationPanel(learningDialog, refresh);
+  const learningTabs = dialogTabs(learningDialog, tab => {
+    if (tab === 'translations') translation.load();
+  });
   const pdfReview = reviewPdfText({ saved(book) {
     toast('PDF review saved.');
     void showLearning(book, { textChanged: true });
@@ -119,7 +123,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const epubTiming = adjustEpubTiming({ saved: timingSaved });
   const epubNarration = epubNarrationEditor({ saved(book) {
     toast('Audiobook text selection saved.');
-    void showLearning(book, { textChanged: true });
+    void showLearning(book, { textChanged: true, tab: 'audio' });
   } });
   let learningBook, learningTimer, libraryTimer, learningVisit = 0, libraryVisit = 0, learningParts = {}, learningPending = {};
   const chapterLists = new Map();
@@ -174,7 +178,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const pendingStars = new Set();
   const pendingAside = new Set();
   let audioUploading = false;
-  let expandedDetails = new Set();
   const audioUI = audioTools({ book: () => learningBook, refresh: learningStatus });
   const absBook = audiobookshelfBook({ book: () => learningBook, changed: learningStatus });
   const offline = offlineDownloads();
@@ -197,7 +200,11 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       if (job.kind === 'ocr') void ocr.show(book);
       else if (job.kind === 'pdf-cleanup' && editablePdf(book)) pdfReview.open(book);
       else if (job.kind === 'cover') showBook(book);
-      else void showLearning(book);
+      else {
+        const audio = ['narration', 'scheduled-narration', 'audio-section', 'repair', 'recording', 'ivoox', 'audiobookshelf'];
+        const tab = audio.includes(job.kind) ? 'audio' : job.kind === 'translation' ? 'translations' : 'overview';
+        void showLearning(book, { tab });
+      }
     } else if (job?.kind === 'archive') { location.hash = '#library'; const panel = $('#archive-downloads'); panel.open = true; panel.scrollIntoView?.({ block: 'center' }); }
   };
   surface.addEventListener('langy-open-process', openProcess);
@@ -307,7 +314,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       } catch (error) { message('#library-error', error.message); }
       finally { pendingStars.delete(book.id); render(); }
     });
-    card.append(star);
+    const controls = element('div', 'book-card-controls');
+    card.append(controls);
     if (downloaded.has(book.id)) card.append(element('span', 'book-download-badge', 'Downloaded'));
     if (book.audioSynced) {
       const badge = element('span', 'book-read-badge book-audio-badge'); badge.title = 'Audio is ready for synchronized reading.';
@@ -315,8 +323,9 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       (preferences().coversOnly ? card : format).append(badge);
     }
     const analysis = book.learning;
-    const detail = element('details', 'book-learning'); detail.open = expandedDetails.has(book.id);
-    detail.append(element('summary', '', 'Book options'));
+    // Keep one set of per-book actions for the shared mobile and desktop menu.
+    const detail = element('div', 'book-learning');
+    detail.hidden = true;
     const readingDetails = element('div', 'book-reading-details'); readingDetails.hidden = preferences().quietLibrary !== false;
     const wordCount = element('span', 'book-meta book-word-count', wordCountLabel(analysis));
     wordCount.title = analysis?.counting?.error || '';
@@ -348,9 +357,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       const tools = element('button', 'button secondary small book-pdf-tools', 'PDF tools');
       tools.type = 'button';
       tools.addEventListener('click', () => ocr.show(book));
-      card.append(tools);
-      const scan = element('button', 'button quiet small', 'Scan PDF with OCR'); scan.type = 'button';
-      scan.setAttribute('aria-label', `Scan ${book.title} with OCR`); scan.addEventListener('click', () => ocr.show(book)); detail.append(scan);
+      detail.append(tools);
     }
     const readToggle = element('button', 'button quiet small book-read-toggle', book.readAt ? 'Mark as unread' : 'Mark as read');
     readToggle.type = 'button';
@@ -381,8 +388,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     }); detail.append(aside);
     card.append(detail);
     const edit = book.canEdit !== false && (!snapshot.demo || book.id !== 'sample') ? editButton(`Edit ${book.title}`, () => showBook(book), 'book-edit') : null;
-    if (edit) card.append(edit);
-    const mobileActions = element('button', 'icon-button book-mobile-menu', '•••'); mobileActions.type = 'button'; mobileActions.setAttribute('aria-label', `Book options for ${book.title}`);
+    if (edit) detail.append(edit);
+    const mobileActions = element('button', 'icon-button book-mobile-menu', '•••'); mobileActions.type = 'button'; mobileActions.setAttribute('aria-haspopup', 'dialog'); mobileActions.setAttribute('aria-label', `Book options for ${book.title}`);
     mobileActions.addEventListener('click', () => {
       const dialog = $('#book-actions-dialog'), content = $('#book-actions-body'); $('#book-actions-title').textContent = book.title;
       const open = element('a', 'button primary', 'Read');
@@ -394,11 +401,12 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
         links.push(download);
       }
       for (const action of links) action.addEventListener('click', () => dialog.close());
-      const buttons = [...detail.querySelectorAll('button'), ...(edit ? [edit] : [])].map((source) => {
+      const buttons = [...detail.querySelectorAll('button')].map((source) => {
         const button = element('button', 'button secondary', source === edit ? 'Edit book details' : source.textContent); button.type = 'button'; button.disabled = source.disabled;
         button.addEventListener('click', () => { dialog.close(); source.click(); }); return button;
       }); content.replaceChildren(...links, ...buttons); dialog.showModal();
-    }); card.append(mobileActions);
+    });
+    controls.append(mobileActions, star);
     return card;
   }
 
@@ -420,17 +428,19 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     $('#library-layout').value = books.dataset.layout; $('#library-covers-only').checked = Boolean(preferences().coversOnly);
     const uncategorized = libraryBooks.filter((book) => !book.categoryId).length;
     if (category === 'uncategorized' && !uncategorized) category = 'all';
-    expandedDetails = new Set([...books.querySelectorAll('.book-card details[open]')].map((detail) => detail.closest('.book-card').dataset.book));
     books.dataset.quiet = String(quiet);
-    $('#library-details-toggle').textContent = quiet ? 'Show reading details' : 'Hide reading details';
-    $('#library-details-toggle').setAttribute('aria-pressed', String(!quiet));
+    $('#library-details-toggle').checked = !quiet;
+    const filters = [...document.querySelectorAll('#library-filters select')];
+    const count = filters.filter(select => select.selectedIndex > 0).length;
+    $('#filter-count').hidden = !count;
+    $('#filter-count').textContent = String(count);
     const current = snapshot.categories.find(({ id }) => id === category);
     if (!current && !['all', 'uncategorized'].includes(category)) category = 'all';
     $('#all-books').setAttribute('aria-current', String(category === 'all'));
     $('#all-count').textContent = String(libraryBooks.length);
     $('#library-title').textContent = current?.name || (category === 'uncategorized' ? 'Uncategorized' : 'Your library');
     $('#library-description').textContent = category === 'all'
-      ? 'Choose a book to read.'
+      ? ''
       : current?.language ? `${languageName(current.language)} folder · Books added here inherit this language.` : current ? 'Books in this category.' : 'Books without a category.';
     if (current?.l1Folder) $('#library-description').textContent += ' L1 Folder · Comprehension assistance is off.';
     $('#mobile-category').replaceChildren(new Option('All books', 'all'), ...snapshot.categories.map((entry) => new Option(entry.name, entry.id)), ...(uncategorized ? [new Option('Uncategorized', 'uncategorized')] : []));
@@ -709,7 +719,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     }));
   }
 
-  async function showLearning(book, { textChanged = false } = {}) {
+  async function showLearning(book, { textChanged = false, tab = 'overview' } = {}) {
     // Keep the library summary visible while the chapter and audio requests finish.
     learningVisit++; learningPending = {};
     const cached = chapterLists.get(chapterKey(book));
@@ -740,6 +750,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       ? `File size: ${bytes(book.bytes)} · ${bookFormatLabel(book)}` : '');
     $('#replace-book-audio').checked = false;
     renderLearning(book.id);
+    learningTabs.select(tab);
     learningDialog.showModal();
     void absBook.show();
     await learningStatus();
@@ -978,9 +989,12 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   $('#add-category').addEventListener('click', () => showCategory());
   $('#all-books').addEventListener('click', () => chooseCategory('all'));
   $('#import-book').addEventListener('click', () => showBook());
+  $('.view-actions').addEventListener('click', event => {
+    if (event.target.closest('button')) $('.library-view-options').open = false;
+  });
   $('#open-reading-history').addEventListener('click', () => $('#reading-history-dialog').showModal());
   $('#open-vocabulary').addEventListener('click', () => $('#reading-history-dialog').close(), true);
-  $('#library-details-toggle').addEventListener('click', () => { changePreferences({ quietLibrary: preferences().quietLibrary === false }); render(); });
+  $('#library-details-toggle').addEventListener('change', event => { changePreferences({ quietLibrary: !event.target.checked }); render(); });
   $('#library-layout').addEventListener('change', () => { changePreferences({ libraryLayout: $('#library-layout').value }); render(); });
   $('#library-covers-only').addEventListener('change', () => { changePreferences({ coversOnly: $('#library-covers-only').checked }); render(); });
   $('#mobile-filters-toggle').addEventListener('click', () => {

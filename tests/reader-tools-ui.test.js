@@ -356,6 +356,49 @@ test('PDF OCR offers Spanish and Portuguese beyond account preferences and submi
   assert.equal(submitted.turns, undefined);
 });
 
+test('OCR validation returns to Scan and leaves layout selections intact', async t => {
+  await browser(t);
+  globalThis.fetch = async () => Response.json({ available: true, languages: ['spa'] });
+  const ui = pdfOCR({ changed() {} });
+  t.after(() => ui.dispose());
+  ui.show({ id: 'scan', title: 'Un libro', format: 'pdf', language: 'es' });
+  const submit = document.querySelector('#ocr-submit');
+  await until(() => !submit.disabled);
+  document.querySelector('#ocr-languages').selectedIndex = -1;
+  document.querySelector('#ocr-tab-layout').click();
+  const sections = document.querySelector('#ocr-layout [data-layout-sections]');
+  sections.checked = true;
+  assert.equal(document.querySelector('#ocr-scan').hidden, true);
+  submit.click();
+  assert.equal(document.querySelector('#ocr-scan').hidden, false);
+  assert.equal(document.querySelector('#ocr-tab-scan').getAttribute('aria-selected'), 'true');
+  assert.equal(document.querySelector('#ocr-layout-panel').hidden, true);
+  assert.equal(sections.checked, true);
+  document.querySelector('#ocr-dialog').close();
+});
+
+test('retrying OCR without opening Layout keeps the saved per-page rotations', async t => {
+  await browser(t);
+  let submitted;
+  globalThis.fetch = async (_path, options = {}) => {
+    if (options.method === 'POST') {
+      submitted = JSON.parse(options.body);
+      return Response.json({ state: 'queued' });
+    }
+    return Response.json({ available: true, languages: ['spa'], job: { state: 'error', turns: '103' } });
+  };
+  const ui = pdfOCR({ changed() {} });
+  t.after(() => ui.dispose());
+  ui.show({ id: 'retry', title: 'Un libro', format: 'pdf', language: 'es' });
+  const submit = document.querySelector('#ocr-submit');
+  await until(() => !submit.disabled);
+  assert.equal(document.querySelector('#ocr-layout-panel').hidden, true);
+  submit.click();
+  await until(() => submitted && !document.querySelector('#ocr-dialog').open);
+  assert.equal(submitted.turns, '103');
+  assert.equal(submitted.rotate, false);
+});
+
 test('submitting OCR closes its dialog only after queue acceptance, while Details and rejected submissions remain open', async (t) => {
   const dom = await browser(t); let job = null, reject = false, posts = 0;
   globalThis.fetch = async (_path, options = {}) => {

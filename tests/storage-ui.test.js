@@ -39,6 +39,27 @@ test('account limits and demo allowances retain their own storage bars', async (
   assert.match(ui.detail.textContent, /up to 4 books, 20 MiB each/u); assert.equal(ui.panel.dataset.low, 'false');
 });
 
+test('Devices keeps the meter and the library warns only below ten percent free or over quota', async (t) => {
+  const ui = await display(t);
+  const warning = document.querySelector('#library-screen #storage-warning');
+  assert.ok(ui.panel.closest('[data-settings-panel="devices"]'));
+  assert.ok(warning.querySelector('[data-settings="devices"]'));
+  const drive = { available: true, scope: 'drive', totalBytes: 1000, availableBytes: 100 };
+  showStorage(drive);
+  assert.equal(warning.hidden, true);
+  showStorage({ ...drive, availableBytes: 99 });
+  assert.equal(warning.hidden, false);
+  assert.equal(warning.querySelector('span').textContent, ui.summary.textContent);
+  assert.equal(warning.querySelector('meter').value, 901);
+  assert.equal(document.querySelectorAll('#storage-meter').length, 1);
+  showStorage({ ...drive, availableBytes: 400 });
+  assert.equal(warning.hidden, true);
+  showStorage({ ...drive, scope: 'account', usedBytes: 1200, availableBytes: 0, overLimit: true });
+  assert.equal(warning.hidden, false);
+  showStorage(null);
+  assert.equal(warning.hidden, true);
+});
+
 test('unavailable drive stats never fabricate capacity and a later refresh restores the meter', async (t) => {
   const ui = await display(t);
   showStorage({ available: true, scope: 'account', unlimited: true, usedBytes: 3, totalBytes: 3, availableBytes: null, drive: { available: false, scope: 'drive' } });

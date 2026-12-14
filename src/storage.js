@@ -8,7 +8,8 @@ export function bytes(value) {
 }
 
 export function showStorage(storage) {
-  const panel = $('#library-storage');
+  const panel = $('#library-storage'), warning = $('#storage-warning');
+  warning.hidden = true;
   panel.hidden = false;
   panel.dataset.low = 'false';
   const meter = $('#storage-meter');
@@ -37,7 +38,15 @@ export function showStorage(storage) {
   meter.value = Math.max(0, account ? capacity.usedBytes : capacity.totalBytes - capacity.availableBytes);
   meter.setAttribute('aria-label', demo ? 'Demo storage allowance used' : account ? 'Your saved library allowance used' : 'Library drive space used or reserved');
   meter.title = `${bytes(capacity.availableBytes)} available of ${bytes(capacity.totalBytes)}`;
-  panel.dataset.low = String(capacity.availableBytes / capacity.totalBytes < .1);
+  const low = capacity.overLimit || capacity.totalBytes > 0 && capacity.availableBytes / capacity.totalBytes < .1;
+  panel.dataset.low = String(low);
+  if (low) {
+    $('span', warning).textContent = $('#storage-summary').textContent;
+    const copy = meter.cloneNode(false);
+    copy.removeAttribute('id');
+    $('meter', warning).replaceWith(copy);
+    warning.hidden = false;
+  }
 }
 
 export async function refreshStorage() {

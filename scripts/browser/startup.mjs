@@ -299,13 +299,15 @@ try {
       results.push({ name: 'Shift-click on a cover and a title selects a library range without opening a book or a window', pass: true });
       const refreshing = gate(), refreshArrived = gate(), patching = gate(), patchArrived = gate();
       const holdRefresh = async (route) => { refreshArrived.release(); await refreshing.promise; await route.continue(); };
-      await page.locator(`[data-book="${books[0].id}"] .book-edit`).click();
+      await page.locator(`[data-book="${books[0].id}"] .book-mobile-menu`).click();
+      await page.locator('#book-actions-body').getByRole('button', { name: 'Edit book details', exact: true }).click();
       await page.locator('#book-form [name=series]').fill('First series');
       await page.locator('#book-form [name=seriesIndex]').fill('2.5');
       await page.route('**/api/library', holdRefresh);
       try {
         await page.locator('#book-submit').click(); await page.locator('#book-dialog').waitFor({ state: 'hidden' }); await ready(refreshArrived.promise);
-        await page.locator(`[data-book="${books[1].id}"] .book-edit`).click();
+        await page.locator(`[data-book="${books[1].id}"] .book-mobile-menu`).click();
+        await page.locator('#book-actions-body').getByRole('button', { name: 'Edit book details', exact: true }).click();
         assert.equal(await page.locator('#book-form [name=title]').inputValue(), books[1].title);
         await page.locator('#book-form [name=series]').fill('Second series');
         await page.route(`**/api/books/${books[1].id}`, async (route) => {

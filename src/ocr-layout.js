@@ -75,7 +75,7 @@ export function ocrLayout(root, { pdf = false } = {}) {
   }
 
   async function showPdf() {
-    if (!pdf || !book || controller || options.hidden) return;
+    if (!pdf || !book || controller || options.hidden || root.closest('[role="tabpanel"][hidden]')) return;
     const { signal } = controller = new AbortController();
     const loading = field('loading');
     loading.hidden = false;
@@ -171,7 +171,11 @@ export function ocrLayout(root, { pdf = false } = {}) {
     close();
     whole = 0; offsets.clear();
     view.checked = Boolean(pdf && job?.turns);
-    if (view.checked) [...job.turns].forEach((n, i) => { if (n !== '0') offsets.set(i + 1, Number(n)); });
+    if (view.checked) {
+      // A retry from Scan can be submitted before Layout opens the preview.
+      total = job.turns.length;
+      [...job.turns].forEach((n, i) => { if (n !== '0') offsets.set(i + 1, Number(n)); });
+    }
     field('sections').checked = Boolean(job?.sectionHeadings ?? source?.sectionHeadings);
     headers.value = job?.headerMode ?? (source?.separateRunningHeaders ? 'separate'
       : (job?.detectHeaders ?? source?.removeRunningHeaders) ? 'remove' : 'off');
@@ -190,6 +194,6 @@ export function ocrLayout(root, { pdf = false } = {}) {
     if (!url && image.parentNode) { image.removeAttribute('src'); sample.replaceChildren(); }
     update();
   }
-  return { value, reset, close, showImage, turns, save, update,
+  return { value, reset, close, showImage, showPdf, turns, save, update,
     headerMode: () => headers.value, sectionHeadings: () => field('sections').checked };
 }

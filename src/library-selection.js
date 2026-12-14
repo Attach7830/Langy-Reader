@@ -34,7 +34,7 @@ export function librarySelection({ render, refresh, safeMode }) {
     if (firstId) selected.add(firstId);
     render();
     const first = firstId && $('#books .book-check:checked');
-    (first || (active ? all : start)).focus({ preventScroll: true });
+    (first || (active ? all : $('.library-view-options summary'))).focus({ preventScroll: true });
   }
   const shelf = $('#books');
   function startRange(event) {

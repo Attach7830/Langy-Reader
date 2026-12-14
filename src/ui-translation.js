@@ -36,11 +36,11 @@ export function translationSettings() {
 }
 
 export function translationPanel(dialog, refresh) {
-  const panel = $('#book-translation'), status = $('#translation-status'), target = $('#translation-target');
+  const tab = $('#learning-tab-translations'), status = $('#translation-status'), target = $('#translation-target');
   const options = $('#translation-options'), audio = $('#translation-audio'), sample = $('#translation-sample');
   const link = $('#translation-open'), start = $('#translation-start'), preview = $('#translation-preview');
   const sentenceStart = $('#sentence-start'), sentenceOptions = $('#sentence-options');
-  let names, limited;
+  let names, limited, loaded;
   let endpoint, controller, timer, last;
   function stop() {
     clearTimeout(timer);
@@ -99,7 +99,7 @@ export function translationPanel(dialog, refresh) {
         status.textContent = '';
       } else render(result);
     } catch (error) {
-      if (!signal.aborted) { options.inert = false; status.textContent = error.message; }
+      if (!signal.aborted) { loaded = false; options.inert = false; status.textContent = error.message; }
     }
   }
   sentenceStart.addEventListener('click', async () => {
@@ -119,18 +119,19 @@ export function translationPanel(dialog, refresh) {
   start.addEventListener('click', () => void request('start'));
   link.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', stop);
-  panel.addEventListener('toggle', () => {
-    if (panel.open && dialog.open) void request();
-    else stop();
-  });
   return {
+    load() {
+      if (tab.hidden || loaded) return;
+      loaded = true;
+      void request();
+    },
     show(book, available) {
       stop();
       endpoint = '/api/books/' + encodeURIComponent(book.id) + '/translation';
       limited = book.l1Folder;
       sentenceOptions.hidden = true;
-      panel.hidden = !available;
-      panel.open = false;
+      tab.hidden = !available;
+      loaded = false;
       target.replaceChildren();
       audio.checked = false;
       sample.hidden = link.hidden = options.hidden = $('#translation-setup').hidden = true;
