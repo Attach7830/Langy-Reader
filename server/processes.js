@@ -161,7 +161,18 @@ export function openProcesses(dir, { library, imageDrafts, pdfCleanup, translati
       if (schedule?.active?.id === job.id && ['queued','running','waiting'].includes(job.state)) { job.state = 'running'; job.startedAt = schedule.active.startedAt; }
     }
     visible.sort((a, b) => (a.queuePosition ?? Infinity) - (b.queuePosition ?? Infinity) || Number(b.state === 'running') - Number(a.state === 'running') || b.created - a.created);
-    return { accountId: account(visitor).id, libraryRevision: createHash('sha256').update(JSON.stringify(personal.map((book) => [book.id,book.updatedAt,book.contentRevision]))).digest('hex'), jobs: admin ? visible : visible.slice(0, 200), unavailable, sequential: Boolean(scheduler), serverBusy: Boolean(schedule?.active) };
+    // Resolve names against the current library. Never persist titles, private
+    // request data or share another reader's history with a book recipient.
+    const recent = [];
+    const history = scheduler?.recent?.();
+    for (const row of history?.entries || []) {
+      const book = row.book && books.get(row.book);
+      if (row.book ? !book || book.canEdit === false : !admin && row.owner !== (visitor?.id || '')) continue;
+      const requester = users?.get(book?.owner ?? row.owner);
+      recent.push({ label: row.label, finished: row.finished, ...(book && { title: book.title }),
+        ...(row.language && { language: row.language }), ...(requester && { requester: requester.username }) });
+    }
+    return { accountId: account(visitor).id, libraryRevision: createHash('sha256').update(JSON.stringify(personal.map((book) => [book.id,book.updatedAt,book.contentRevision]))).digest('hex'), jobs: admin ? visible : visible.slice(0, 200), recent, checkedAt: history?.checkedAt, unavailable, sequential: Boolean(scheduler), serverBusy: Boolean(schedule?.active) };
   }
   return { list, close() { for (const db of databases.values()) db.close(); } };
 }

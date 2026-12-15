@@ -253,6 +253,7 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
       scheduler.outside(() => learning.scheduleAudiobook(imported, { autoAudiobook: Boolean(job.audio), audiobookDelayMinutes: 1 }));
       db.prepare("UPDATE jobs SET state='ready' WHERE id=?").run(id);
       db.prepare('DELETE FROM parts WHERE job=?').run(id);
+      scheduler.finished?.('Translate book', job.book, { language: target });
     } catch (error) {
       db.prepare("UPDATE jobs SET state='error',error=? WHERE id=?").run(error instanceof RequestError ? error.message :
         'Translation interrupted. Check storage and connection settings, then retry.', id);

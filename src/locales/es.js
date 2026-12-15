@@ -1,5 +1,9 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Queue": "Cola",
+  "Recently finished": "Finalizadas",
+  "Last 30 minutes": "Últimos 30 minutos",
+  "No recently finished tasks.": "No hay tareas finalizadas recientemente.",
   "Set chapter title": "Definir título del capítulo",
   "Select the title or tap just after its last character.": "Selecciona el título o toca justo después del último carácter.",
   "Use as title": "Usar como título",

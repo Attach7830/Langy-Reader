@@ -1,5 +1,9 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Queue": "قائمة الانتظار",
+  "Recently finished": "المهام المكتملة مؤخرًا",
+  "Last 30 minutes": "آخر 30 دقيقة",
+  "No recently finished tasks.": "لا توجد مهام اكتملت مؤخرًا.",
   "Set chapter title": "تحديد عنوان الفصل",
   "Select the title or tap just after its last character.": "حدّد العنوان أو اضغط مباشرة بعد آخر حرف فيه.",
   "Use as title": "استخدام كعنوان",

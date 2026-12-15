@@ -58,7 +58,10 @@ export function readingEstimates({ db, ai, timeoutMs = 100000, withAI = (_visito
         });
         result = await Promise.race([Promise.resolve().then(() => withAI(visitorForBook(row.book), () => ai.readingLevel(sample, controller.signal))), cancelled]);
       }
-      if (valid()) db.prepare("UPDATE estimates SET state='ready',json=?,error=NULL WHERE book=? AND jobId=?").run(JSON.stringify(result), row.book, row.jobId);
+      if (valid()) {
+        db.prepare("UPDATE estimates SET state='ready',json=?,error=NULL WHERE book=? AND jobId=?").run(JSON.stringify(result), row.book, row.jobId);
+        scheduler?.finished?.('Reading demand estimate', row.book);
+      }
     } catch (error) {
       if (valid()) db.prepare("UPDATE estimates SET state='error',error=? WHERE book=? AND jobId=?")
         .run(error instanceof RequestError ? error.message : 'Reading estimate unavailable. Check the AI connection and retry the estimate.', row.book, row.jobId);

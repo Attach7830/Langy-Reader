@@ -545,7 +545,11 @@ export async function openAudiobookshelf(dir, { library, learning, demo = false,
             job.state = 'queued'; job.attempts = (job.attempts || 0) + 1;
             job.retryAt = now() + Math.min(300000, 15000 * 2 ** Math.min(5, job.attempts - 1));
           } else job.state = 'error';
-        } finally { controllers.delete(job.id); persist(job); }
+        } finally {
+          controllers.delete(job.id); persist(job);
+          if (job.state === 'ready' || job.state === 'exported' && job.linked)
+            scheduler?.finished?.(job.kind === 'export' ? 'Export to Audiobookshelf' : 'Import from Audiobookshelf', job.book);
+        }
       });
     } finally { running = false; if (closed) db.close(); }
   }

@@ -12,12 +12,36 @@ const compare = (a, b) => rank(b) - rank(a) || a.queuedAt - b.queuedAt || a.id.l
 export const PROCESS_YIELD = Symbol('process-yield');
 
 // One admission slot for background workers. Their own databases remain the
-// source of truth for resumable work; this database stores queue order only.
+// source of truth for resumable work. Only record a finish after a worker
+// commits success. Jobs can leave the slot to pause, fail or wait for review.
 export function openProcessScheduler(dir, { paused = false, now = Date.now } = {}) {
   const db = new DatabaseSync(join(dir, 'process-queue.sqlite'));
   db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS ordering(
     id TEXT PRIMARY KEY, priority INTEGER NOT NULL, queuedAt INTEGER NOT NULL, defaultRank INTEGER
-  ) STRICT;`);
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS completions(
+    finished INTEGER NOT NULL, label TEXT NOT NULL, book TEXT, owner TEXT, language TEXT
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS completions_time ON completions(finished);`);
+  const windowMs = 30 * 60000;
+  const expire = db.prepare('DELETE FROM completions WHERE finished<=?');
+  const insert = db.prepare('INSERT INTO completions(finished,label,book,owner,language) VALUES(?,?,?,?,?)');
+  const history = db.prepare('SELECT * FROM completions WHERE finished>? AND finished<=? ORDER BY finished DESC,rowid DESC');
+  function prune() {
+    try { expire.run(now() - windowMs); } catch { /* A busy database can wait for the next sweep. */ }
+  }
+  prune();
+  const sweep = setInterval(prune, 60000); sweep.unref();
+  function finished(label, book, { owner = null, language = null } = {}) {
+    if (closed || (!book && owner === null)) return;
+    // A history write must never turn a completed operation into a retry.
+    try { insert.run(now(), label, book ?? null, owner, language); }
+    catch { console.warn('Could not save the recent process.'); }
+  }
+  function recent() {
+    const checkedAt = now();
+    return { checkedAt, entries: history.all(checkedAt - windowMs, checkedAt) };
+  }
   if (!db.prepare('PRAGMA table_info(ordering)').all().some((column) => column.name === 'defaultRank')) {
     db.exec('ALTER TABLE ordering ADD COLUMN defaultRank INTEGER');
   }
@@ -192,13 +216,13 @@ export function openProcessScheduler(dir, { paused = false, now = Date.now } = {
     return { priority };
   }
   const timer = setInterval(wake, 250); timer.unref();
-  return { runNext, run, join: joinTask, snapshot, wake, shouldYield, move, defer, resolveDeferred, outside: (task) => context.exit(task),
+  return { runNext, run, join: joinTask, snapshot, recent, finished, wake, shouldYield, move, defer, resolveDeferred, outside: (task) => context.exit(task),
     resume() { paused = false; wake(); },
     raise: (id) => prioritize(id, 'raise'),
     top: (id) => prioritize(id, 'top'),
     lowest: (id) => prioritize(id, 'lowest'),
     async close() {
-      closed = true; clearInterval(timer);
+      closed = true; clearInterval(timer); clearInterval(sweep);
       for (const entry of pending) entry.resolve(undefined); pending.clear();
       // Callers close workers after their active operation has settled.
       if (active) throw new Error('Wait for the active background task before closing its scheduler.');

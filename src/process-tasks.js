@@ -28,7 +28,9 @@ export function requestProcessLabel(path, method = 'GET') {
 
 export function createProcessTasks({ delay = 450, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   const tasks = new Map(), listeners = new Set(), cancellations = new Map(); let sequence = 0, downloads = [], owner = '';
-  const snapshot = () => ({ tasks: [...tasks.values()].filter((task) => task.visible).map(({ timer, visible, ...task }) => task), downloads });
+  let recent = [];
+  const snapshot = () => ({ tasks: [...tasks.values()].filter((task) => task.visible).map(({ timer, visible, ...task }) => task), downloads,
+    ...(recent.length && { recent }) });
   const emit = () => { const value = snapshot(); for (const listener of listeners) listener(value); };
   function begin(label, detail = {}) {
     const {cancel,immediate=false,...metadata}=detail;
@@ -50,8 +52,8 @@ export function createProcessTasks({ delay = 450, now = Date.now, setTimer = set
   }
   return { begin, snapshot, cancel(id) { const task=tasks.get(id), cancel=cancellations.get(id); if (!task || !cancel || task.state !== 'running') return;
     task.state='cancelled';task.finished=now();cancellations.delete(id);cancel();emit(); }, subscribe(listener) { listeners.add(listener); listener(snapshot()); return () => listeners.delete(listener); },
-    setDownloads(jobs, { includeFinished = false } = {}) { downloads = includeFinished ? jobs : jobs.filter((job) => !['complete', 'completed', 'cancelled'].includes(job.state)); emit(); },
-    setAccount(id) { if (owner && id !== owner) { for (const cancel of cancellations.values()) cancel(); cancellations.clear(); for (const task of tasks.values()) clearTimer(task.timer); tasks.clear(); downloads = []; } owner = id; emit(); },
+    setDownloads(jobs, { includeFinished = false, recent: completed = [] } = {}) { recent = completed; downloads = includeFinished ? jobs : jobs.filter((job) => !['complete', 'completed', 'cancelled'].includes(job.state)); emit(); },
+    setAccount(id) { if (owner && id !== owner) { for (const cancel of cancellations.values()) cancel(); cancellations.clear(); for (const task of tasks.values()) clearTimer(task.timer); tasks.clear(); downloads = []; recent = []; } owner = id; emit(); },
     clearFinished() { for (const task of tasks.values()) if (task.state !== 'running') tasks.delete(task.id); emit(); },
   };
 }

@@ -1,5 +1,9 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Queue": "队列",
+  "Recently finished": "最近完成",
+  "Last 30 minutes": "最近 30 分钟",
+  "No recently finished tasks.": "最近没有完成的任务。",
   "Set chapter title": "设置章节标题",
   "Select the title or tap just after its last character.": "选中标题，或点按标题最后一个字的后面。",
   "Use as title": "用作标题",

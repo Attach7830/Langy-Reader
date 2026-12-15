@@ -677,6 +677,8 @@ test('single and bulk translations use only the saved audiobook text, including 
   await response(base,path + '/translation/preview',send('POST',{ target:'pt' }));
   await response(base,'/api/library/bulk',send('POST',{ action:'translate', bookIds:[id], target:'pt' }));
   assert.equal((await ready('pt')).pairs.length,3);
+  const recent = (await get('/api/processes')).recent.filter(r => r.title === 'Cortes' && r.label === 'Translate sentences');
+  assert.deepEqual(recent.map(r => r.language), ['pt','en']);
   assert.equal(prompts.length,7);
   for (const prompt of prompts) assert.doesNotMatch(prompt,/privado|Secreto|\[34\]|42 días/);
   // Old replies to passages removed later disappear in every language before another job runs.

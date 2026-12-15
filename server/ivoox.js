@@ -141,6 +141,7 @@ export async function openIvoox({ db, folder, library, recordings, request = pub
       const item = await recordings.acceptChapters(book, files, { name: job.name || (files.length === 1 ? files[0].originalname.replace(/\.[^.]+$/u, '') : `${book.title} · iVoox chapters`) });
       if (control.signal.aborted) { await recordings.remove(book, item.id); signal.throwIfAborted(); }
       db.prepare("UPDATE ivoox_imports SET state='ready',recording=? WHERE id=?").run(item.id, job.id);
+      scheduler?.finished?.('Download iVoox audio', job.book);
     } catch (error) {
       db.prepare("UPDATE ivoox_imports SET state=?,error=? WHERE id=?").run(control.signal.aborted ? 'cancelled' : 'error',
         control.signal.aborted ? null : error instanceof RequestError ? error.message : 'iVoox import failed. Check the links and try again.', job.id);

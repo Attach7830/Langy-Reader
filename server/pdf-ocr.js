@@ -242,7 +242,11 @@ export async function openPDFOCR(dir, { library, demo = false, onImport = () => 
           job.error = error instanceof RequestError ? error.message : 'PDF OCR ended before the result was saved. Check the reader and OCR service logs, then retry.';
           if (!(error instanceof RequestError)) console.error('PDF OCR request failed', { code: job.errorCode });
         } persist(job); }
-        finally { stopProgress(); controllers.delete(job.id); await Promise.all([temporary, rotated].map(path => rm(path, { force: true }))); }
+        finally {
+          if (job.state === 'ready') scheduler?.finished?.(job.mode === 'rotate' ? 'Rotate PDF'
+            : job.mode === 'reflow' ? 'Rebuild EPUB from PDF text' : 'Scan PDF with OCR', job.source);
+          stopProgress(); controllers.delete(job.id); await Promise.all([temporary, rotated].map(path => rm(path, { force: true })));
+        }
       });
     } finally {
       running = false;
