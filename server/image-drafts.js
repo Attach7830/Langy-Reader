@@ -168,6 +168,7 @@ export function openImageDrafts(dir, { ocr, scheduler, policy, reserveStorage, l
     signal.throwIfAborted();
     // Once the library owns the EPUB, ancillary analysis must never offer a second import.
     db.prepare('DELETE FROM drafts WHERE id=?').run(id);
+    scheduler.finished?.('Images to EPUB (OCR)', id);
     scheduler.outside(() => onImport?.(library.getBook(id, visitor), fields));
   }
   const queued = id => Boolean(db.prepare("SELECT 1 FROM drafts WHERE id=? AND state='queued'").get(id));

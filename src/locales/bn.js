@@ -1,5 +1,9 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Queue": "সারি",
+  "Recently finished": "সম্প্রতি শেষ হয়েছে",
+  "Last 30 minutes": "গত ৩০ মিনিট",
+  "No recently finished tasks.": "সম্প্রতি কোনো কাজ শেষ হয়নি।",
   "Set chapter title": "অধ্যায়ের শিরোনাম নির্ধারণ করুন",
   "Select the title or tap just after its last character.": "শিরোনামটি বেছে নিন অথবা এর শেষ অক্ষরের ঠিক পরে ট্যাপ করুন।",
   "Use as title": "শিরোনাম হিসেবে ব্যবহার করুন",

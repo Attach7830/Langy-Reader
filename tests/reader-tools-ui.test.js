@@ -1128,6 +1128,35 @@ test('a blocked scheduled audiobook retries analysis in place without showing ge
   assert.doesNotMatch(card().textContent, /Analyze again/);
 });
 
+test('queue history is separate from badges and dismiss timers and clears when changing accounts', async t => {
+  let panel; t.after(()=>panel?.dispose());
+  const dom = await browser(t);
+  let clock = 5000000;
+  const checkedAt = 9000000;
+  globalThis.fetch = async () => Response.json({ accountId:'first', jobs:[], checkedAt, recent:[
+    {label:'Generate audiobook', title:'<b>New</b>', finished:checkedAt - 1000, requester:'Ada'},
+    {label:'Vocabulary analysis', title:'Old', finished:checkedAt - 1800000},
+  ] });
+  panel = processQueue({ now:()=>clock });
+  const $ = selector => document.querySelector(selector);
+  panel.setAccount('first');
+  $('#open-process-queue').click();
+  await until(() => Boolean($('#process-recent-list li')));
+  $('#process-views button:last-child').click();
+  assert.equal($('#process-recent').hidden,false);
+  assert.equal($('#process-current').hidden,true);
+  assert.equal($('#process-queue-count').hidden,true);
+  assert.equal($('#process-recent-count').textContent,'1');
+  assert.ok($('#process-recent-list').textContent.includes('<b>New</b> · Ada'));
+  assert.equal($('#process-recent-list b'),null);
+  assert.equal($('#process-recent-list time').dateTime, new Date(checkedAt - 1000).toISOString());
+  clock += 1799000;
+  $('#process-dismiss-minutes').dispatchEvent(new dom.window.Event('change'));
+  assert.equal($('#process-recent-empty').hidden,false);
+  panel.setAccount('second');
+  assert.equal($('#process-recent-list').textContent,'');
+});
+
 test('Process approval buttons submit an explicit decision and completed work respects the chosen delay', async (t) => {
   let panel; t.after(() => panel?.dispose()); const dom = await browser(t);
   saveSettings({ processDismissMinutes: 2 }); let clock = 1000000, approved, reads = 0, jobs = [{ id: 'audiobookshelf:proposal', bookId: 'book', kind: 'audiobookshelf', state: 'waiting', label: 'Import audio', decision: 'proposal' }, { id: 'work', state: 'running', label: 'Work' }];

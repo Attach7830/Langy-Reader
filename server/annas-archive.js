@@ -217,6 +217,7 @@ export async function openArchive(dir, { library, demo = false, request = public
     const book = await library.importBook(job.outputBook, { path: temporary, size: job.bytes,
       originalname: filename(headers, job.md5, format, job.title) }, job.details, visitor);
     job.book = book; job.state = 'ready'; job.error = null; job.nextAttempt = null; job.completedAt = now(); persist(job);
+    scheduler?.finished?.('Download book', book.id);
     try { onImport(book, job.details); } catch { /* Library refresh can start analysis again. */ }
   }
 

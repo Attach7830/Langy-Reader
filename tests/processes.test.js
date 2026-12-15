@@ -7,6 +7,35 @@ import { join } from 'node:path';
 import { openProcesses } from '../server/processes.js';
 import { openProcessScheduler } from '../server/process-scheduler.js';
 
+test('recent successes survive restarts, follow account access and expire exactly thirty minutes after finishing', async t => {
+  let time = Date.parse('2026-12-14T10:00:00Z');
+  const dir = await mkdtemp(join(tmpdir(), 'langy-finished-')), options = { now: () => time };
+  let scheduler = openProcessScheduler(dir, options);
+  scheduler.finished('Generate audiobook', 'mine');
+  time += 1000;
+  scheduler.finished('Translate sentences', 'mine', { language:'pt' });
+  scheduler.finished('Generate audiobook', 'shared');
+  scheduler.finished('Discover similar books', null, { owner:'two' });
+  scheduler.finished('Scan PDF with OCR', 'deleted');
+  await scheduler.close();
+  scheduler = openProcessScheduler(dir, options);
+  const books = [{ id:'mine', title:'Book one', owner:'one' }, { id:'shared', title:'Book two', owner:'two' }];
+  const tasks = openProcesses(dir, { scheduler, demo:true,
+    accounts: { enabled:true, list:() => [{ id:'one',username:'A' },{ id:'two',username:'B' }], ownerForUser:id=>id },
+    account: visitor=>visitor, discovery: { status:()=>({}), processRows:()=>[] }, webImports:{processRows:()=>[],list:()=>[]},
+    learning:{ textProcesses:()=>[] }, library:{ processBooks:()=>books,
+      snapshot:visitor=>({ books:books.map(book=>({ ...book, canEdit:visitor.id===book.owner })) }) } });
+  t.after(async () => { tasks.close(); await scheduler.close(); await rm(dir, { recursive: true, force: true }); });
+  const recent = () => tasks.list({ id:'one' }).recent;
+  assert.deepEqual(recent().map(row=>row.label), ['Translate sentences','Generate audiobook']);
+  assert.equal(recent()[0].language,'pt');
+  assert.deepEqual(tasks.list({ id:'one', role:'admin' }).recent.map(row=>row.requester), ['B','B','A','A']);
+  time += 30 * 60000 - 1000;
+  assert.equal(recent().length, 1);
+  time += 1000;
+  assert.deepEqual(recent(), []);
+});
+
 test('process overview filters book ownership and projects only status fields from every worker queue', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'langy-processes-')), db = new DatabaseSync(join(dir, 'learning.sqlite'));
   db.exec(`CREATE TABLE analyses(book,state,error); CREATE TABLE estimates(book,state,error,queuedAt);

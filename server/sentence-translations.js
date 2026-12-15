@@ -195,6 +195,7 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
         }
       }
       db.prepare("UPDATE sentence_jobs SET state='ready',complete=total WHERE id=?").run(id);
+      scheduler.finished?.('Translate sentences', book, { language: target });
     } catch (error) {
       if (error === PROCESS_YIELD) {
         db.prepare("UPDATE sentence_jobs SET state='queued' WHERE id=?").run(id);

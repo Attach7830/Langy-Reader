@@ -1,5 +1,9 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Queue": "قطار",
+  "Recently finished": "حال ہی میں مکمل ہوئے",
+  "Last 30 minutes": "گزشتہ ۳۰ منٹ",
+  "No recently finished tasks.": "حال ہی میں کوئی کام مکمل نہیں ہوا۔",
   "Set chapter title": "باب کا عنوان مقرر کریں",
   "Select the title or tap just after its last character.": "عنوان منتخب کریں یا اس کے آخری حرف کے فوراً بعد ٹیپ کریں۔",
   "Use as title": "بطور عنوان استعمال کریں",

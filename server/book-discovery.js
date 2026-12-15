@@ -182,7 +182,8 @@ export function openBookDiscovery(dir, { library, ai, demo = false, searchUrl,
     if (!current()) return;
     const result = { text: clean(answer.text, 700), interests: clean(plan.text, 600), books: recommendations, queries, warnings,
       scannedBooks: all.length, sampledBooks: selected.length, language: input.language, model: input.model, provider: input.provider, generatedAt: Date.now(), webSourceCount: webResults.length };
-    db.prepare("UPDATE discoveries SET state='ready',result=?,error=NULL WHERE owner=? AND id=?").run(JSON.stringify(result), row.owner, row.id);
+    const updated = db.prepare("UPDATE discoveries SET state='ready',result=?,error=NULL WHERE owner=? AND id=?").run(JSON.stringify(result), row.owner, row.id);
+    if (updated.changes) scheduler?.finished?.('Discover similar books', null, { owner: row.owner });
   }
   function pump() {
     if (running || stopped) return running;

@@ -360,6 +360,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       } catch (error) { db.exec('ROLLBACK'); throw error; }
       vocabulary.reindexReading(book);
       job.state = 'ready';
+      scheduler?.finished?.('Index book text and count words', book.id);
       return true;
     };
     job.promise = (scheduler ? scheduler.run(`indexing:${book.id}`, extract, { valid: current }) : textLanes[lane].then(extract)).catch((error) => {
@@ -639,6 +640,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       .run(JSON.stringify([...unique].sort()), checkpoint.wordCount, metrics.unit === 'characters' ? 'characters' : checkpoint.method, JSON.stringify(metrics), book.id);
     vocabulary.reindex(book);
     db.prepare('DELETE FROM worker_progress WHERE id=?').run(`analysis:${book.id}`);
+    scheduler?.finished?.('Vocabulary analysis', book.id);
     estimates.queue(book);
   }
 
@@ -735,6 +737,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
         const saved = db.prepare("UPDATE audio SET state='ready', timings=?, duration=?, error=NULL WHERE id=? AND state!='cancelled'")
           .run(JSON.stringify(timings), offset, job.id);
         if (!saved.changes) await rm(join(folder, `${job.id}.mp3`), { force: true });
+        else if (processId.startsWith('audio-section:')) scheduler?.finished?.('Narrate book section', job.book);
         db.prepare('DELETE FROM worker_progress WHERE id=?').run(`audio:${job.id}`);
       } finally { release(); }
     } finally {
@@ -812,6 +815,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
                 if (scheduler.shouldYield()) return PROCESS_YIELD;
               }
               activeExecution = { type: 'book', job, controller }; await completeAudio.assemble(job);
+              if (db.prepare("SELECT 1 FROM book_audio WHERE id=? AND state='ready'").get(job.id))
+                scheduler.finished?.('Generate audiobook', job.book);
             } else if (type === 'recording' || type === 'rescan') {
               const table = type === 'recording' ? 'recordings' : 'audio_rescans';
               const process = type === 'recording' ? recordings.process : rescans.process;
@@ -821,6 +826,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
                 await process(row);
                 const next = db.prepare(`SELECT state FROM ${table} WHERE id=?`).get(job.id);
                 if (next && ['queued','syncing','assembling'].includes(next.state) && scheduler.shouldYield()) return PROCESS_YIELD;
+                if (next?.state === 'ready') scheduler.finished?.(type === 'recording' || job.realign ? 'Sync audiobook with text' : 'Repair audio alignment', job.book);
               }
             } else return (type === 'analysis' ? analyze : generate)(job);
           });

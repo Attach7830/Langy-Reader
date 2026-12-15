@@ -1,5 +1,9 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Queue": "Очередь",
+  "Recently finished": "Недавно завершены",
+  "Last 30 minutes": "Последние 30 минут",
+  "No recently finished tasks.": "Нет недавно завершённых задач.",
   "Set chapter title": "Задать название главы",
   "Select the title or tap just after its last character.": "Выделите название или коснитесь текста сразу после последнего символа названия.",
   "Use as title": "Использовать как название",

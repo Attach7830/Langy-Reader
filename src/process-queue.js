@@ -4,16 +4,55 @@ import { processHistory } from './process-history.js';
 import { getSettings, saveSettings, subscribeSettings } from './settings.js';
 import { androidApp } from './platform.js';
 import { processElapsed, processProgress } from './process-progress.js';
-import { translateUI } from './i18n.js';
+import { interfaceLanguage, translateUI } from './i18n.js';
 import { archiveTitleActions } from './archive-title-controls.js';
 import { processDrag } from './process-drag.js';
 
 const active = (job) => ['queued', 'running', 'waiting', 'downloading'].includes(job.state);
 const audioJobs = new Set(['narration', 'audio-section', 'recording', 'repair']);
+const recentWindow = 30 * 60000;
+function recentRow(job, format) {
+  const row = element('li'), body = element('div'), time = element('time', '', format.format(job.finished));
+  time.dateTime = new Date(job.finished).toISOString();
+  body.append(element('strong', '', translateUI(job.label)));
+  const detail = [job.title, job.language?.toUpperCase(), job.requester].filter(Boolean).join(' · ');
+  if (detail) {
+    const text = element('p', '', detail);
+    text.dataset.userContent = ''; text.dir = 'auto'; body.append(text);
+  }
+  row.append(body, time);
+  return row;
+}
 export function processQueue({ now = Date.now, changePreferences = saveSettings } = {}) {
   const dialog = $('#downloads-dialog'), list = $('#process-list'), empty = $('#process-empty'), button = $('#open-process-queue');
   let disposed = false, account, libraryRevision, jobs = [], local = processTasks.snapshot(), timer, pending, redraw, expiry, signature = '', dismissed = new Set(), history = processHistory({ now });
   let moving = false, audioBook, audioStatusReady = false;
+  let recent = [], clockOffset = 0, recentSignature;
+  function showRecent(show) {
+    $('#process-current').hidden = show;
+    $('#process-recent').hidden = !show;
+    for (const button of dialog.querySelectorAll('#process-views button'))
+      button.setAttribute('aria-pressed', String(show === (button.getAttribute('aria-controls') === 'process-recent')));
+    dialog.scrollTop = 0;
+  }
+  for (const button of dialog.querySelectorAll('#process-views button'))
+    button.addEventListener('click', () => showRecent(button.getAttribute('aria-controls') === 'process-recent'));
+  function renderRecent() {
+    const checked = now() + clockOffset;
+    const items = recent.concat((local.recent || []).map(item => ({ ...item, finished: item.finished + clockOffset })))
+      .filter(item => item.finished > checked - recentWindow && item.finished <= checked)
+      .sort((a,b) => b.finished - a.finished);
+    const next = JSON.stringify([interfaceLanguage(), items]);
+    if (next !== recentSignature) {
+      recentSignature = next;
+      const format = new Intl.DateTimeFormat(interfaceLanguage(), { hour:'numeric', minute:'2-digit' });
+      const count = $('#process-recent-count');
+      count.hidden = !items.length; count.textContent = String(items.length);
+      $('#process-recent-empty').hidden = Boolean(items.length);
+      $('#process-recent-list').replaceChildren(...items.map(item => recentRow(item, format)));
+    }
+    return items.length ? items.at(-1).finished + recentWindow - checked : Infinity;
+  }
   const drag = processDrag(list, dialog, { move: moveTask, refresh: render });
   const version = (job) => JSON.stringify([job.id, job.state, job.created || 0, job.detail, job.phase]);
   function render() {
@@ -23,8 +62,9 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
     if (document.activeElement !== $('#process-dismiss-minutes')) $('#process-dismiss-minutes').value = minutes;
     history.update([...jobs, ...local.tasks]);
     const all = history.visible(minutes).filter((job) => !dismissed.has(version(job)));
-    clearTimeout(expiry); const remaining = history.expiresIn(minutes);
-    if (remaining != null) { expiry = setTimeout(render, remaining); expiry?.unref?.(); }
+    clearTimeout(expiry);
+    const remaining = Math.min(history.expiresIn(minutes) ?? Infinity, renderRecent());
+    if (Number.isFinite(remaining)) { expiry = setTimeout(render, remaining); expiry?.unref?.(); }
     const count = all.filter(active).length + local.downloads.filter(active).length;
     const failed = all.some((job) => job.state === 'failed' || job.retryAnalysis) || local.downloads.some((job) => job.state === 'failed');
     for (const selector of ['#process-queue-count', '#mobile-process-count']) {
@@ -196,6 +236,8 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
     pending = (async () => {
       try { const result = await api('/api/processes');
         if (disposed || result.accountId !== account) return;
+        recent = result.recent || [];
+        clockOffset = Number.isFinite(result.checkedAt) ? result.checkedAt - now() : 0;
         if (libraryRevision && result.libraryRevision && libraryRevision !== result.libraryRevision) window.dispatchEvent(new CustomEvent('langy-library-changed'));
         libraryRevision = result.libraryRevision || libraryRevision;
         if (result.jobs.some((job) => job.kind === 'ocr' && job.state === 'completed' && !jobs.some((previous) => previous.id === job.id && previous.state === 'completed'))) window.dispatchEvent(new CustomEvent('langy-library-changed'));
@@ -224,6 +266,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
   function open(event) {
     audioBook = event.currentTarget.dataset.audioBook;
     audioStatusReady = false;
+    showRecent(false);
     for (const item of dialog.querySelectorAll('[data-queue-general]')) item.hidden = Boolean(audioBook);
     $('#process-back').hidden = !audioBook;
     $('#downloads-title').textContent = audioBook ? 'Audio for this book' : 'Process queue';
@@ -244,5 +287,14 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
   window.addEventListener('langy-processes-changed', () => { clearTimeout(timer); timer = setTimeout(() => void refresh(), 100); });
   window.addEventListener('online', () => void refresh());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
-  return { dispose() { disposed = true; drag.cancel(); clearTimeout(timer); clearTimeout(expiry); cancelAnimationFrame(redraw); unsubscribe(); unsubscribeSettings(); }, setAccount(id) { if (account !== id) { jobs = []; libraryRevision = undefined; dismissed.clear(); signature = ''; let storage; try { storage = localStorage; } catch {} history = processHistory({ now, storage, key: `langy-process-finished-${id || ''}` }); processTasks.setAccount(id); } account = id; void refresh(); } };
+  return { dispose() { disposed = true; drag.cancel(); clearTimeout(timer); clearTimeout(expiry); cancelAnimationFrame(redraw); unsubscribe(); unsubscribeSettings(); }, setAccount(id) {
+    if (account !== id) {
+      jobs = []; recent = []; clockOffset = 0; libraryRevision = undefined; dismissed.clear(); signature = '';
+      let storage; try { storage = localStorage; } catch {}
+      history = processHistory({ now, storage, key: `langy-process-finished-${id || ''}` });
+      processTasks.setAccount(id);
+      render();
+    }
+    account = id; void refresh();
+  } };
 }

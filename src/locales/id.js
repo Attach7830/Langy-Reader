@@ -1,5 +1,9 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Queue": "Antrean",
+  "Recently finished": "Baru selesai",
+  "Last 30 minutes": "30 menit terakhir",
+  "No recently finished tasks.": "Belum ada tugas yang selesai dalam 30 menit terakhir.",
   "Set chapter title": "Tentukan judul bab",
   "Select the title or tap just after its last character.": "Pilih judul atau ketuk tepat setelah karakter terakhirnya.",
   "Use as title": "Gunakan sebagai judul",

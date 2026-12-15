@@ -107,7 +107,10 @@ export function offlineDownloads({ queue = readingPackQueue({ download: saveRead
     const visibleJobs = jobs.filter((job) => pending(job) || job.state === 'failed' || duration > 0 && Date.now() < observedFinished.get(job.id) + duration)
       .sort((a, b) => Number(!pending(a)) - Number(!pending(b)) || (b.priority || 0) - (a.priority || 0)
         || Number(b.state === 'downloading') - Number(a.state === 'downloading') || a.created - b.created);
-    processTasks.setDownloads(visibleJobs, { includeFinished: true });
+    processTasks.setDownloads(visibleJobs, { includeFinished: true,
+      recent: jobs.filter(job => job.state === 'complete').map(job => ({
+        label: 'Downloaded', title: job.book.title, finished: observedFinished.get(job.id),
+      })) });
     clearTimeout(expiry);
     const done = visibleJobs.filter((job) => ['complete', 'cancelled'].includes(job.state));
     if (done.length) { expiry = setTimeout(() => renderJobs(queue.snapshot()), Math.max(1, Math.min(...done.map((job) => observedFinished.get(job.id) + duration - Date.now())))); expiry?.unref?.(); }

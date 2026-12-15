@@ -69,7 +69,11 @@ export async function openBookImports(dir,{library,demo=false,request=publicDown
         if(yielding&&job.state!=='cancelled'){job.state='queued';job.error=null;if(job.kind!=='conversion')job.bytes=0;persist(job);return PROCESS_YIELD;}
         if(job.state!=='cancelled'){job.state='error';job.error=error instanceof RequestError?error.message:job.kind==='conversion'?'Document conversion failed. Upload the source again to retry.':'Book download failed. Check the source and retry.';}persist(job);
       }
-      finally{stopPriority();response?.destroy();controllers.delete(job.id);release();await converted?.cleanup();await Promise.all([path,...(yielding&&job.state==='queued'?[]:[source])].map((file)=>rm(file,{force:true})));}
+      finally {
+        if (job.state === 'ready') scheduler?.finished?.(job.kind === 'conversion' ? 'Convert document to EPUB'
+          : job.kind === 'kavita' ? 'Import book from Kavita' : 'Download book from web', job.book);
+        stopPriority();response?.destroy();controllers.delete(job.id);release();await converted?.cleanup();await Promise.all([path,...(yielding&&job.state==='queued'?[]:[source])].map((file)=>rm(file,{force:true})));
+      }
     });}finally{running=false;if(autoStart&&!closed&&[...jobs.values()].some((job)=>job.state==='queued'))queueMicrotask(()=>void pump());}
   }
   function validate(visitor){
