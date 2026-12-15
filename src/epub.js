@@ -133,6 +133,7 @@ function stylesheet(settings, fixed) {
     body :is(p, li, blockquote, dd, td) :is(span, a, strong, em) { font-family: inherit !important; font-size: inherit !important; }
     a { text-decoration-thickness: from-font; text-underline-offset: .15em; }
     ::highlight(langy-sentence) { background-color: #6da68f45; }
+    .langy-sentence-stop { background-color: #6da68f45; position: absolute; pointer-events: none; z-index: -1; }
     ::highlight(langy-narration) { background-color: #f6ca64; color: #262c24; }
     ::highlight(langy-passage) { background-color: #3bb8d266; }
     body p { overflow-wrap: break-word; text-wrap: pretty; }

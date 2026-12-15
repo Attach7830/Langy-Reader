@@ -35,15 +35,52 @@ function mapPage(page, data, language, patterns) {
   return { key:page.key, root:page.root, data, pairs:data.pairs || [], track, entries, offsets, alignment };
 }
 
+// Native highlights fill the entire advance of a full-width stop, including
+// its blank right side. Paint just that last glyph's background outside the
+// EPUB body so the text nodes, pagination and narration offsets stay intact.
+function highlightStop(win, range) {
+  const node = range.endContainer, index = range.endOffset - 1;
+  if (!win.frameElement || node.nodeType !== 3 || index < 0 || !/[。．！？]/u.test(node.data[index])) return;
+  const style = win.getComputedStyle(node.parentElement);
+  if (style.writingMode !== 'horizontal-tb' || style.direction !== 'ltr') return;
+  const tail = range.cloneRange();
+  tail.setStart(node, index);
+  const box = tail.getBoundingClientRect();
+  const context = win.document.createElement('canvas').getContext('2d');
+  if (!context || !box.width) return;
+  context.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+  const metrics = context.measureText(node.data[index]);
+  const width = metrics.actualBoundingBoxRight + parseFloat(style.fontSize) * 0.06;
+  if (!(metrics.actualBoundingBoxRight > 0 && width < box.width)) return;
+  const stop = win.document.createElement('div');
+  stop.className = 'langy-sentence-stop';
+  stop.setAttribute('aria-hidden', 'true');
+  Object.assign(stop.style, {
+    left: (box.left + win.scrollX) + 'px', top: (box.top + win.scrollY) + 'px',
+    width: width + 'px', height: box.height + 'px',
+  });
+  win.document.documentElement.append(stop);
+  // Fixed-layout or transformed pages may use a different coordinate space.
+  const painted = stop.getBoundingClientRect();
+  if (!painted.width || Math.abs(painted.left - box.left) > 1 || Math.abs(painted.top - box.top) > 1) {
+    stop.remove();
+    return;
+  }
+  range.setEnd(node, index);
+  return stop;
+}
+
 export function sentenceReader({ book, renderer, closeSummary, clearWord = () => {}, request = api }) {
   const panel = $('#sentence-panel'), toggle = $('#sentence-toggle'), all = $('#sentence-visibility');
   const display = $('#sentence-display'), meaning = $('#sentence-meaning'), stage = $('#stage');
   const status = $('#sentence-progress'), estimated = $('#sentence-estimated'), audio = $('#narration-audio');
   const language = $('#sentence-language'), target = $('#sentence-target');
   const cache = new Map();
-  let pages = [], timer, controller, cue, choice, selected, highlightWindow, manualTarget, active;
+  let pages = [], timer, controller, cue, choice, selected, highlightWindow, stop, manualTarget, active;
   function clearHighlight() {
     highlightWindow?.CSS?.highlights?.delete('langy-sentence');
+    stop?.remove();
+    stop = null;
     highlightWindow = null;
   }
   function mark(page, pair) {
@@ -52,6 +89,7 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
     if (!pair || !win?.CSS?.highlights || !win.Highlight) return;
     const range = sentenceRange(page, pair);
     if (!range) return;
+    stop = highlightStop(win, range);
     const highlight = new win.Highlight(range);
     highlight.priority = -1;
     win.CSS.highlights.set('langy-sentence', highlight);
@@ -61,12 +99,15 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
     // A saved sentence includes punctuation and may start or end inside a
     // browser-specific word segment. Use the original UTF-16 span directly.
     const { track, data } = page;
+    let to = pair.to;
+    while (to > pair.from && layoutChar.test(data.text?.[to - 1])) to--;
+    if (to <= pair.from) return;
     if (track?.rangeForOffsets && page.alignment) {
-      const span = page.alignment.span(pair.from, pair.to);
+      const span = page.alignment.span(pair.from, to);
       return span && track.rangeForOffsets(span.from, span.to);
     }
     const first = page.entries.find(entry => entry.from >= pair.from);
-    const last = page.entries.findLast(entry => entry.from < pair.to);
+    const last = page.entries.findLast(entry => entry.from < to);
     if (!first || !last || first.from > last.from) return;
     // A rendered excerpt can have a different prefix. Anchor the full
     // sentence to a matching word so repeated sentences stay distinct.
@@ -76,7 +117,7 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
       const boundary = direction => {
         let local = first.local.from;
         const shift = direction < 0 ? -1 : 0;
-        const limit = direction < 0 ? pair.from : pair.to;
+        const limit = direction < 0 ? pair.from : to;
         for (let source = first.from; source !== limit; source += direction) {
           const char = data.text[source + shift];
           if (layoutChar.test(char)) continue;

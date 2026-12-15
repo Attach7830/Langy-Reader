@@ -2519,3 +2519,34 @@ test('EPUB sentence highlights keep punctuation and taps aligned across hidden g
   assert.equal(String(marked()), '小林有一个新朋友。');
   assert.equal(document.querySelector('#sentence-meaning').textContent, '1');
 });
+
+test('sentence highlights keep closing punctuation but skip trailing spaces without changing offsets', async t => {
+  const { window } = await browser(t);
+  const root = document.querySelector('#viewer');
+  const first = 'He said “Yes.”', next = 'Then he left.';
+  const text = first + ' \u00a0\u200b' + next;
+  const split = text.indexOf(next);
+  root.textContent = text;
+  window.CSS = { highlights: new Map() };
+  window.Highlight = class extends Set { constructor(range) { super([range]); } };
+  const track = trackText(root, 'en');
+  const reader = sentenceReader({
+    book: () => ({ id: 'story', language: 'en', sentenceTranslation: { target: 'es' } }),
+    renderer: () => ({ audioUnit: () => ({ key: 'epub:0', root, track: () => track }) }),
+    closeSummary() {},
+    request: async () => ({ text, job: { target: 'es', state: 'ready' }, pairs: [
+      { from: 0, to: split, translation: 'Primera' },
+      { from: split, to: text.length, translation: 'Segunda' },
+    ] }),
+  });
+  t.after(reader.close);
+  reader.available(true);
+  reader.sync({ key: 'epub:0', from: 0 });
+  reader.open();
+  await until(() => window.CSS.highlights.has('langy-sentence'));
+  const marked = () => String([...window.CSS.highlights.get('langy-sentence')][0]);
+  assert.equal(marked(), first);
+  reader.sync({ key: 'epub:0', from: split });
+  assert.equal(marked(), next);
+  assert.equal(root.textContent, text);
+});
