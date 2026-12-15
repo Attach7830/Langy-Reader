@@ -1,5 +1,6 @@
 import { $, api } from './ui.js';
 import { translateUI } from './i18n.js';
+import { alignReadingText, displayedSource, layoutChar } from './reading-alignment.js';
 import { textWords } from '../shared/reading-text.js';
 
 // The media clock, the dictionary and saved translations all refer to the
@@ -16,41 +17,22 @@ function sentenceAt(pairs, from) {
   if (pairs[lo]?.from <= from) return pairs[lo];
 }
 
-// A discretionary break can turn one indexed word into several rendered
-// words. Ignore layout characters only, keeping the original UTF-16 offsets.
-const layoutChar = /[\s\u00ad\u200b\u2060]/u;
-function alignedEntries(track, source) {
-  if (!track.words || typeof track.text !== 'string') return null;
-  if (track.text === source) return track.words.map(local => ({ local, from: local.from }));
-  const entries = [];
-  let from = 0, word = 0;
-  for (let i = 0; i < track.text.length; i++) {
-    if (layoutChar.test(track.text[i])) continue;
-    while (layoutChar.test(source[from])) from++;
-    if (source[from] !== track.text[i]) return null;
-    const local = track.words[word];
-    if (local?.from === i) {
-      entries.push({ local, from });
-      word++;
-    }
-    from++;
-  }
-  while (layoutChar.test(source[from])) from++;
-  return from === source.length ? entries : null;
-}
-
-function mapPage(page, data, language) {
+function mapPage(page, data, language, patterns) {
   const track = page.track?.(), offsets = new Map();
-  let entries = [];
+  let entries = [], alignment;
   if (track && data.text) {
-    entries = alignedEntries(track, data.text);
-    if (!entries) {
+    const text = displayedSource(data.text, track, page.key, patterns);
+    if (text !== data.text) data = { ...data, text };
+    alignment = alignReadingText(track, text);
+    if (alignment) {
+      entries = track.words.map(local => ({ local, from: alignment.sourceAt(local.from) }));
+    } else {
       const words = textWords(data.text, language);
       entries = Array.from(track.match(words), ([index, local]) => ({ local, from: words[index].from }));
     }
     for (const { local, from } of entries) offsets.set(local, from);
   }
-  return { key:page.key, root:page.root, data, pairs:data.pairs || [], track, entries, offsets };
+  return { key:page.key, root:page.root, data, pairs:data.pairs || [], track, entries, offsets, alignment };
 }
 
 export function sentenceReader({ book, renderer, closeSummary, clearWord = () => {}, request = api }) {
@@ -79,8 +61,9 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
     // A saved sentence includes punctuation and may start or end inside a
     // browser-specific word segment. Use the original UTF-16 span directly.
     const { track, data } = page;
-    if (track?.rangeForOffsets && track.text === data.text) {
-      return track.rangeForOffsets(pair.from, pair.to);
+    if (track?.rangeForOffsets && page.alignment) {
+      const span = page.alignment.span(pair.from, pair.to);
+      return span && track.rangeForOffsets(span.from, span.to);
     }
     const first = page.entries.find(entry => entry.from >= pair.from);
     const last = page.entries.findLast(entry => entry.from < pair.to);
@@ -236,7 +219,7 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
           cache.set(unit.key, data);
           if (cache.size > 4) cache.delete(cache.keys().next().value);
         }
-        next.push(mapPage(unit, data, current.language));
+        next.push(mapPage(unit, data, current.language, current.epubPatterns));
       }
       pages = next;
       if (choice && !pages.some(p => p.key === choice.key && p.entries.some(e => e.from === choice.from && p.track.visible(e.local)))) choice = null;

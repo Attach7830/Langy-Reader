@@ -1,6 +1,7 @@
 import { $, api, element } from './ui.js';
 import { readerDeadline } from './reader-navigation.js';
 import { deviceMediaControls } from './audio-media-session.js';
+import { matchTimings } from './reading-alignment.js';
 import { visibleAudioPosition } from './audio-page-position.js';
 
 const timeLabel = (value) => {
@@ -145,12 +146,15 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
       highlighted = word; highlightedWindow = win;
     }
   }
+  function matchesTap(candidate, hit) {
+    return candidate === hit.word || (candidate.from <= hit.position && hit.position < candidate.to);
+  }
   function bindLocal(current, next) {
     descriptor = current; unit = next; local = current.track();
     local.annotate(next.tokens || []);
     const segment = segmentFor(next.key);
     boundSegment = segment;
-    timingMap = segment?.pageOnly ? new Map() : local.match(next.audio.timings || []);
+    timingMap = segment?.pageOnly ? new Map() : matchTimings(local, next, book()?.epubPatterns);
     timed = segment ? (next.audio.timings || []).flatMap((stamp, index) => stamp.start == null ? [] : [{
       index, start: segment.start + stamp.start * segment.scale, end: segment.start + stamp.end * segment.scale, estimated: stamp.estimated,
     }]) : [];
@@ -522,9 +526,9 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
       if (!enabled) return false;
       await refresh();
       if (request !== wordPlayback || epoch !== lifecycle || navigation !== navigationVersion || !enabled || !ready() || !node.isConnected) return false;
-      const word = local?.at(node, offset)?.word;
-      if (!word) return false;
-      const position = visibleAudioPosition({ ...local, visible: (candidate) => candidate === word }, timed, timingMap, segmentFor(unit?.key));
+      const hit = local?.at(node, offset);
+      if (!hit?.word) return false;
+      const position = visibleAudioPosition({ ...local, visible: (candidate) => matchesTap(candidate, hit) }, timed, timingMap, segmentFor(unit?.key));
       if (!position) return false;
       wantPlaying = true;
       if (waitingForMetadata) pendingWordTime = position.time;
@@ -533,8 +537,9 @@ export function narration({ preferences, renderer, book, navigate, changePrefere
     },
     seekWord(node, offset) {
       if (!enabled || !ready()) return;
-      const word = local?.at(node, offset)?.word;
-      const index = [...timingMap].find(([, mapped]) => mapped === word)?.[0];
+      const hit = local?.at(node, offset);
+      if (!hit?.word) return;
+      const index = [...timingMap].find(([, mapped]) => matchesTap(mapped, hit))?.[0];
       const stamp = timed.find((stamp) => stamp.index === index);
       if (stamp) seekTo(stamp.start);
     },

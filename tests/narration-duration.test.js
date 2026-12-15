@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
+import { trackText } from '../src/text-tracking.js';
 import { narration } from '../src/narration.js';
 
 async function until(check) { for (let n = 0; n < 100; n++) { if (check()) return; await delay(10); } throw new Error('Narration UI timed out'); }
 
-async function fixture(t, { words = [], timings = [], visible = () => true, roundSeek = (time) => time, initialKey = 'epub:0',
+async function fixture(t, { indexedText, html, words = [], timings = [], visible = () => true, roundSeek = (time) => time, initialKey = 'epub:0',
   rendered = true, delayMetadata = false, source = { id: 'book', title: 'Test audiobook' }, showAudioTiming, onSpokenWord } = {}) {
   const dom = new JSDOM(await readFile(new URL('../index.html', import.meta.url), 'utf8'), { url: 'https://langy.test', runScripts: 'outside-only' });
   const values = { window: dom.window, document: dom.window.document, Option: dom.window.Option, CustomEvent: dom.window.CustomEvent, navigator: dom.window.navigator,
@@ -28,7 +29,8 @@ async function fixture(t, { words = [], timings = [], visible = () => true, roun
     markers: [{ time: 0, title: 'First chapter' }, { time: 1800, title: 'Second chapter' }],
     segments: [{ key: section(0), start: 0, end: 1800, scale: 1 }, { key: section(1), start: 1800, end: 3600, scale: 1 }] };
   let key = initialKey;
-  const local = { root, words, text: ' '.repeat(120), annotate() {}, at: (_node, offset) => ({ word: words.find((word) => word.from <= offset && word.to > offset) }), match: () => new Map(timings.map((stamp, index) => [index, words.find((word) => word.from === stamp.from)])),
+  if (html) root.innerHTML = html;
+  const local = html ? { ...trackText(root, source.language), visible } : { root, words, text: ' '.repeat(120), annotate() {}, at: (_node, offset) => ({ word: words.find((word) => word.from <= offset && word.to > offset) }), match: () => new Map(timings.map((stamp, index) => [index, words.find((word) => word.from === stamp.from)])),
     rangeFor: (word) => word ? { word } : null, visible };
   const view = { audioUnit: () => ({ key, root, track: () => local }), audioTarget: (target) => ({ key: target }),
     async revealWord(range, { valid = () => true } = {}) { await delay(0); if (valid()) reveals.push(range.word); } };
@@ -36,7 +38,7 @@ async function fixture(t, { words = [], timings = [], visible = () => true, roun
     if (path === '/api/books/book/narration') return Response.json({ audio: recording, connected: true, recordings: [] });
     const match = path.match(/\/chapters\/([^?]+)/u);
     assert.ok(match, 'Unexpected request: ' + path);
-    return Response.json({ key: decodeURIComponent(match[1]), tokens: [], audio: { timings } });
+    return Response.json({ key: decodeURIComponent(match[1]), text: indexedText, tokens: [], audio: { timings } });
   };
   const prefs = { audioEnabled: true, audioRate: 1, audioHighlight: false, audioToolbarHidden: false, podcastMode: true };
   let player;
@@ -324,4 +326,31 @@ test('browser and headset actions use ten-second jumps without changing chapter 
   player.stop();
   assert.equal(handlers.nexttrack, null);
   assert.equal(await player.transport('play'), false);
+});
+
+test('yellow playback follows the exact occurrence and subword across hidden EPUB notes', async t => {
+  const indexedText = '小学生[1]，小学[2]生。';
+  const timings = [
+    { word: '小学生', from: 0, to: 3, start: 0, end: 1 },
+    { word: '1', from: 4, to: 5, start: null, end: null },
+    { word: '小学', from: 7, to: 9, start: 2, end: 3 },
+    { word: '生', from: 12, to: 13, start: 3, end: 4 },
+  ];
+  const f = await fixture(t, { indexedText, html: '<p>小学生，<em>小学</em>生。</p>', timings,
+    source: { id: 'book', format: 'epub', language: 'zh-Hans', epubPatterns: { patterns: ['[number]'] } } });
+  window.CSS = { highlights: new Map() };
+  window.Highlight = class extends Set { constructor(range) { super([range]); } };
+  f.prefs.audioHighlight = true;
+  const range = () => [...window.CSS.highlights.get('langy-narration')][0];
+  f.tick(0.5);
+  assert.equal(String(range()), '小学生');
+  f.tick(2.5);
+  assert.equal(String(range()), '小学');
+  assert.equal(range().startContainer, f.root.querySelector('em').firstChild);
+  f.tick(3.5);
+  assert.equal(String(range()), '生');
+  f.player.seekWord(f.root.querySelector('em').firstChild, 0);
+  assert.equal(f.audio.currentTime, 2);
+  assert.equal(await f.player.playWord(f.root.querySelector('p').lastChild, 0), true);
+  assert.equal(f.audio.currentTime, 3);
 });

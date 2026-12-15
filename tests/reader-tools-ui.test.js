@@ -2482,3 +2482,40 @@ test('Mandarin sentence boundaries and taps survive an invisible break inside th
   reader.point(root.querySelector('em').firstChild, 0);
   assert.equal(marked(), first);
 });
+
+test('EPUB sentence highlights keep punctuation and taps aligned across hidden glossary references', async t => {
+  const { window } = await browser(t);
+  const root = document.querySelector('#viewer');
+  root.innerHTML = '<h2>第一课</h2><p>小林十岁，她是一个<a>小学生</a>。小林有一个<em>新朋友</em>。小林十岁，她是一个小学生。</p>';
+  const sentences = ['小林十岁[1]，她是一个小学生[2]。', '小林有一个新[3]朋友。', '小林十岁[10]，她是一个小学生[11]。'];
+  let text = '第一课 ';
+  const pairs = sentences.map((value, i) => {
+    const from = text.length;
+    text += value;
+    return { from, to: text.length, translation: String(i) };
+  });
+  window.CSS = { highlights: new Map() };
+  window.Highlight = class extends Set { constructor(range) { super([range]); } };
+  const track = trackText(root, 'zh-Hans');
+  track.visible = () => true;
+  const book = { id: 'story', language: 'zh-Hans', sentenceTranslation: { target: 'en' },
+    epubPatterns: { patterns: ['[number]'], sectionKeys: ['epub:8'] } };
+  const reader = sentenceReader({
+    book: () => book, renderer: () => ({ audioUnit: () => ({ key: 'epub:8', root, track: () => track }) }),
+    closeSummary() {},
+    request: async () => ({ text, job: { target: 'en', state: 'ready' }, pairs }),
+  });
+  t.after(reader.close);
+  reader.available(true);
+  reader.sync({ key: 'epub:8', from: pairs[0].from });
+  reader.open();
+  const marked = () => [...window.CSS.highlights.get('langy-sentence')][0];
+  await until(() => window.CSS.highlights.has('langy-sentence'));
+  assert.equal(String(marked()), '小林十岁，她是一个小学生。');
+  reader.sync({ key: 'epub:8', from: pairs[2].from });
+  assert.equal(String(marked()), '小林十岁，她是一个小学生。');
+  assert.equal(marked().startContainer, root.querySelector('p').lastChild);
+  reader.point(root.querySelector('em').firstChild, 1);
+  assert.equal(String(marked()), '小林有一个新朋友。');
+  assert.equal(document.querySelector('#sentence-meaning').textContent, '1');
+});

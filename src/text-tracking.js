@@ -30,15 +30,24 @@ export function trackText(root, language, pdf = false) {
   }));
 
   function rangeFor(word) {
-    const { first, last } = wordRuns.get(word) ?? {};
-    return spanRange(word, first, last);
+    if (!word) return null;
+    const runs = wordRuns.get(word);
+    return runs ? spanRange(word, runs.first, runs.last) : rangeForOffsets(word.from, word.to);
   }
 
   function rangeForOffsets(from, to) {
     if (from < 0 || to <= from || to > content.text.length) return null;
-    const first = content.runs.find(run => run.end > from);
-    const last = content.runs.findLast(run => run.start < to);
-    if (!first || !last || first.start > last.start) return null;
+    // Audio can ask for an exact subword range on every playback frame.
+    let low = 0, high = content.runs.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (content.runs[mid].end <= from) low = mid + 1;
+      else high = mid;
+    }
+    const first = content.runs[low];
+    while (content.runs[low + 1]?.start < to) low++;
+    const last = content.runs[low];
+    if (!first || !last || first.start >= to) return null;
     return spanRange({ from, to }, first, last);
   }
 
@@ -96,9 +105,10 @@ export function trackText(root, language, pdf = false) {
     at(node, offset) {
       const run = content.runs.find((part) => part.node === node && part.offset <= offset && offset <= part.offset + part.end - part.start);
       if (!run) return null;
-      const position = run.start + offset - run.offset;
-      const word = words.find((part) => part.from <= position && part.to >= position);
-      return word ? { word, token: annotations.get(word) } : null;
+      const position = Math.min(run.end - 1, run.start + offset - run.offset);
+      const word = words.find((part) => part.from <= position && part.to > position)
+        ?? words.find(part => part.to === position);
+      return word ? { word, position: Math.min(position, word.to - 1), token: annotations.get(word) } : null;
     },
   };
 }
