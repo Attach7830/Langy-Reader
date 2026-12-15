@@ -16,15 +16,39 @@ function sentenceAt(pairs, from) {
   if (pairs[lo]?.from <= from) return pairs[lo];
 }
 
-function mapPage(page, data, language) {
-  const track = page.track?.(), entries = [], offsets = new Map();
-  if (track && data.text) {
-    const words = textWords(data.text, language);
-    for (const [index, local] of track.match(words)) {
-      const from = words[index].from;
+// A discretionary break can turn one indexed word into several rendered
+// words. Ignore layout characters only, keeping the original UTF-16 offsets.
+const layoutChar = /[\s\u00ad\u200b\u2060]/u;
+function alignedEntries(track, source) {
+  if (!track.words || typeof track.text !== 'string') return null;
+  if (track.text === source) return track.words.map(local => ({ local, from: local.from }));
+  const entries = [];
+  let from = 0, word = 0;
+  for (let i = 0; i < track.text.length; i++) {
+    if (layoutChar.test(track.text[i])) continue;
+    while (layoutChar.test(source[from])) from++;
+    if (source[from] !== track.text[i]) return null;
+    const local = track.words[word];
+    if (local?.from === i) {
       entries.push({ local, from });
-      offsets.set(local, from);
+      word++;
     }
+    from++;
+  }
+  while (layoutChar.test(source[from])) from++;
+  return from === source.length ? entries : null;
+}
+
+function mapPage(page, data, language) {
+  const track = page.track?.(), offsets = new Map();
+  let entries = [];
+  if (track && data.text) {
+    entries = alignedEntries(track, data.text);
+    if (!entries) {
+      const words = textWords(data.text, language);
+      entries = Array.from(track.match(words), ([index, local]) => ({ local, from: words[index].from }));
+    }
+    for (const { local, from } of entries) offsets.set(local, from);
   }
   return { key:page.key, root:page.root, data, pairs:data.pairs || [], track, entries, offsets };
 }
@@ -72,8 +96,8 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
         const limit = direction < 0 ? pair.from : pair.to;
         for (let source = first.from; source !== limit; source += direction) {
           const char = data.text[source + shift];
-          if (/\s/u.test(char)) continue;
-          while (/\s/u.test(track.text[local + shift])) local += direction;
+          if (layoutChar.test(char)) continue;
+          while (layoutChar.test(track.text[local + shift])) local += direction;
           if (track.text[local + shift] !== char) return null;
           local += direction;
         }

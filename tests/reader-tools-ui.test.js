@@ -2451,3 +2451,34 @@ test('EPUB highlights the whole Mandarin sentence across layout spaces and unmat
   const [range] = window.CSS.highlights.get('langy-sentence');
   assert.equal(String(range).replace(/\s/gu, ''), sentence);
 });
+
+test('Mandarin sentence boundaries and taps survive an invisible break inside the final word', async t => {
+  const { window } = await browser(t);
+  const root = document.querySelector('#viewer');
+  const first = '小林今年十岁，她是一个小学生。', second = '她有一个新朋友。';
+  const text = first + second;
+  root.innerHTML = '<p><u>小林</u>今年十岁，她是一个小&#8203;<em>学生</em>。她有一个新朋友。</p>';
+  window.CSS = { highlights: new Map() };
+  window.Highlight = class extends Set { constructor(range) { super([range]); } };
+  const track = trackText(root, 'zh-Hans');
+  track.visible = () => true;
+  const reader = sentenceReader({
+    book: () => ({ id: 'story', language: 'zh-Hans', sentenceTranslation: { target: 'en' } }),
+    renderer: () => ({ audioUnit: () => ({ key: 'epub:0', root, track: () => track }) }),
+    closeSummary() {},
+    request: async () => ({ text, job: { target: 'en', state: 'ready' }, pairs: [
+      { from: 0, to: first.length, translation: 'First sentence' },
+      { from: first.length, to: text.length, translation: 'Second sentence' },
+    ] }),
+  });
+  t.after(reader.close);
+  reader.available(true);
+  reader.open();
+  const marked = () => String([...window.CSS.highlights.get('langy-sentence')][0]).replaceAll('\u200b', '');
+  await until(() => window.CSS.highlights.has('langy-sentence'));
+  assert.equal(marked(), first);
+  reader.sync({ key: 'epub:0', from: first.length });
+  assert.equal(marked(), second);
+  reader.point(root.querySelector('em').firstChild, 0);
+  assert.equal(marked(), first);
+});
