@@ -1637,6 +1637,7 @@ test('one sentence meaning follows visible words, taps and the media clock even 
   const reader = sentenceReader({book:()=>book, renderer:()=>view, closeSummary(){}, request:async path=>{
     calls++;
     assert.equal(path,'/api/books/test/sentence-translations?key=epub%3A0&target=en');
+    if (book.sentenceTranslation.selectionRevision) return {job:{state:'ready',target:'en'}, pairs:[]};
     return {job:{state:'ready',target:'en'}, text:root.textContent,pairs:[
       {from:0,to:5,translation:'<b>Hello.</b>'},{from:6,to:12,translation:'Goodbye.'}]};
   }});
@@ -1655,6 +1656,9 @@ test('one sentence meaning follows visible words, taps and the media clock even 
   $('#sentence-visibility').click();
   assert.ok(!$('#sentence-display').hidden && !$('#sentence-estimated').hidden);
   assert.equal(meaning(),'Goodbye.');
+  // A cue in an excluded gap must clear the strip, never jump to the next sentence.
+  reader.sync({key:'epub:0',from:5,approximate:false});
+  assert.equal(meaning(),'');
   reader.sync({key:'epub:0',from:0,approximate:false});
   assert.equal(meaning(),'<b>Hello.</b>');
   assert.ok($('#sentence-estimated').hidden);
@@ -1665,6 +1669,10 @@ test('one sentence meaning follows visible words, taps and the media clock even 
   first = false; reader.refresh();
   await until(()=>meaning()==='Goodbye.');
   assert.equal(calls,1);
+  book.sentenceTranslation = { target:'en', selectionRevision:'exclude-this-section' };
+  reader.available(true);
+  await until(() => calls === 2 && $('#sentence-progress').textContent === 'No saved translations on this page.');
+  assert.equal(meaning(),'');
   $('#sentence-visibility').click();
   reader.toggle();
   assert.ok(!$('#sentence-display').hidden && reader.isOpen());

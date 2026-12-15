@@ -74,7 +74,26 @@ export function* selectedTextParts(section, fallback, { ranges = null, cleanup =
     yield {
       text,
       languages: pattern ? spokenLanguageSpans(text, languages, { from: 0, to: text.length }) : languages,
+      from, to, selectedOffset: offset,
       sourceOffset: (value, end = false) => from + (projection?.sourceOffset(value, end) ?? value),
     };
+  }
+}
+
+// Keep a sentence and its translation context within a single narrated
+// passage. Source offsets still refer to the original EPUB or OCR page.
+export function* selectedSentenceParts(section, language, selection) {
+  const { blocks } = section;
+  let next = 0;
+  for (const part of selectedTextParts(section, language, selection)) {
+    if (!part.sourceOffset) { yield part; continue; }
+    const projected = [];
+    while (next < blocks.length && blocks[next].from < part.to) {
+      const block = blocks[next++];
+      if (block.from <= part.from) continue;
+      const from = part.selectedOffset(block.from);
+      if (from && from < part.text.length && projected.at(-1)?.from !== from) projected.push({ from });
+    }
+    yield { ...part, blocks: [{ from: 0 }, ...projected] };
   }
 }

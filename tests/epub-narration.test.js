@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { openLibrary } from '../server/books.js';
 import { openLearning } from '../server/learning.js';
+import { sentences } from '../server/sentence-translations.js';
 import { openProcessScheduler } from '../server/process-scheduler.js';
 import { textWords } from '../shared/reading-text.js';
 import { pdfEpub } from '../src/pdf-epub.js';
@@ -129,6 +130,8 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
       { key: 'epub:2', from: 0, to: passages[2].length }],
   });
   assert.deepEqual(legacy.selection.sectionKeys, ['epub:1', 'epub:2', 'epub:3']);
+  const translationText = async () => (await learning.sentenceSections(book)).map(part => part.text.trim());
+  const legacyText = await translationText();
   assert.ok(legacy.selection.exclusions.some(({ key, from, to, preview }) =>
     key === 'epub:1' && from === 0 && to === passages[1].indexOf('Keep') && preview === 'Skip opening.'));
   const keys = ['epub:3', 'epub:1'];
@@ -151,6 +154,8 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   const selected = await ready(learning.queueBook(book).id);
   assert.notEqual(selected.id, full.id);
   assert.deepEqual(spoken, ['Keep this sentence.', 'Keep the ending.', 'Last words here.']);
+  assert.deepEqual(legacyText, spoken);
+  assert.deepEqual(await translationText(), spoken);
   assert.deepEqual(selected.segments.map(({ key }) => key), ['epub:1', 'epub:3']);
   assert.equal(learning.unit(book, 'epub:2', selected.id).audio.state, 'missing');
   const unit = learning.unit(book, 'epub:1', selected.id);
@@ -282,6 +287,11 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   aligned.length = 0;
   const cleanedAudio = await ready(learning.queueBook(book).id);
   assert.deepEqual(spoken, ['你好，朋友！']);
+  assert.deepEqual(await translationText(), spoken);
+  const [translated] = await learning.sentenceSections(book);
+  const [cue] = sentences(translated, book.language);
+  assert.equal(translated.sourceOffset(cue.from), mixedText.indexOf('你好'));
+  assert.equal(translated.sourceOffset(cue.to, true), mixedText.indexOf('！') + 1);
   assert.deepEqual(aligned, [{ text: '你好，朋友！', words: ['你好', '朋友'] }]);
   assert.deepEqual(cleanedAudio.segments.map(({ key }) => key), ['epub:4'], 'sections with no text after cleanup are skipped');
   const onlyChinese = learning.unit(book, 'epub:4', cleanedAudio.id);
@@ -310,6 +320,8 @@ test('EPUB selection controls audio, counts and vocabulary using original readin
   assert.match(outdated.error, /Choose audiobook text/u);
   assert.equal(outdated.counts, null);
   assert.deepEqual(analyzedText, [], 'outdated selections must not analyze the entire EPUB');
+  await assert.rejects(learning.sentenceSections(book), { status: 409 });
+  assert.throws(() => learning.sentenceSection(book,'epub:4'), { status: 409 });
   assert.deepEqual(learning.chapters(book).chapters, []);
   const editor = learning.epubAudioText(book, 'epub:4');
   assert.equal(editor.outdated, true);

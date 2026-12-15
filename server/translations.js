@@ -158,17 +158,18 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
     if (!sections.length) throw problem('No text to translate. Check the audiobook selection or run OCR.');
     const signature = hash([config.baseUrl, config.model, book.language, target, sections]);
     const passages = sections.map(text => translationPassages(text, book.language)).filter(parts => parts.length);
-    return { signature, passages, total: passages.reduce((n, parts) => n + parts.length, 0) };
+    return { signature, passages, revision: learning.translationRevision?.(book), total: passages.reduce((n, parts) => n + parts.length, 0) };
   }
   async function preview(book, { target }, signal) {
     if (previews.has(book.owner)) throw problem('A translation preview is already in progress.');
-    const { passages } = prepare(book, target);
+    const { passages, revision } = prepare(book, target);
     const sample = passages.find(parts => parts[0].length >= 100) || passages[0];
     const original = translationPassages(sample[0], book.language, 500)[0];
     const controller = new AbortController();
     previews.set(book.owner, controller);
     try {
       const translated = await translate(config, book.language, target, original, AbortSignal.any([signal, controller.signal]));
+      if (revision !== learning.translationRevision?.(book)) throw problem('The source text changed. Start a new translation.');
       return { original, translated };
     } finally { previews.delete(book.owner); }
   }
@@ -196,14 +197,18 @@ export function openTranslations(dir, { library, accounts, learning, scheduler }
     active.set(id, controller);
     const visitor = accounts.visitorForOwner(owner);
     const getSource = () => library.getBook(job.book, visitor);
+    let revision;
     const check = () => {
       controller.signal.throwIfAborted();
       if (!allowed(owner)) throw problem('The translation connection or account is disabled.');
+      if (revision !== undefined && revision !== learning.translationRevision({ id: job.book }))
+        throw problem('The source text changed. Start a new translation.');
     };
     try {
       check();
       const book = getSource();
-      const { passages, signature: current } = prepare(book, target);
+      const { passages, signature: current, revision: selected } = prepare(book, target);
+      revision = selected;
       if (current !== signature) throw problem('The source text or connection changed. Start a new translation.');
       db.prepare("UPDATE jobs SET state='running' WHERE id=?").run(id);
       const done = db.prepare('SELECT text FROM parts WHERE job=? ORDER BY ordinal').all(id).map(p => p.text);

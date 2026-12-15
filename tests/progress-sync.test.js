@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { openLibrary } from '../server/books.js';
-import { sampleBook } from '../server/sample.js';
+import { sampleBook, textEpub } from '../server/sample.js';
 import { koReaderDocumentID } from '../server/progress-sync.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -623,6 +623,66 @@ test('the priority API keeps one active task and permits only the owner to promo
   await response(base, priority, { method: 'POST', headers: member, status: 403 });
   await response(base, priority, { method: 'POST', headers: member, body: JSON.stringify(drop), status: 403 });
   release();
+});
+
+test('single and bulk translations use only the saved audiobook text, including for context and cue offsets', async t => {
+  const prompts = [];
+  const model = createHTTPServer(async (req,res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const prompt = JSON.parse(body).messages[0].content;
+    prompts.push(prompt);
+    res.end(JSON.stringify({ done:true, done_reason:'stop', message:{ content:'OK ' + prompt.split('\n\n\n').at(-1) } }));
+  }).listen(0,'127.0.0.1');
+  await once(model,'listening');
+  t.after(() => model.close());
+  const f = await fixture(t), base = await f.start();
+  const send = (method, value, status = 200) => ({ headers:json, method, body:JSON.stringify(value), status });
+  await response(base,'/api/settings/translation',send('PUT',{
+    enabled:true, model:'test', baseUrl:'http://127.0.0.1:' + model.address().port }));
+  const bytes = await textEpub({ id:'cuts', title:'Cortes', language:'es', chapters:[
+    { title:'A', paragraphs:['Prólogo privado.'] },
+    { title:'B', paragraphs:['Primero. Secreto. Después[34] de 42 días.', 'Más texto.'] },
+    { title:'C', paragraphs:['Epílogo privado.'] },
+  ] });
+  const data = new FormData();
+  data.set('language','es');
+  data.set('file', new Blob([bytes],{type:'application/epub+zip'}), 'cuts.epub');
+  const { id } = await response(base,'/api/books',{ method:'POST', headers:{ Authorization:basic }, body:data, status:201 });
+  const path = '/api/books/' + id, audio = path + '/epub-narration', sentences = path + '/sentence-translations';
+  const get = route => response(base, route, { headers:json });
+  let edit = await get(audio + '?key=epub%3A1');
+  for (let i=0; i<150 && edit.state!=='ready'; i++) { await delay(50); edit = await get(audio + '?key=epub%3A1'); }
+  const { key, text } = edit.section;
+  const from = text.indexOf('Secreto.');
+  assert.ok(from > 0);
+  const settings = { sectionKeys:[key], exclusions:[{key,from,to:text.indexOf('Después')}], patterns:['[number]'], cleanup:['numerals'] };
+  edit = await response(base,audio,send('PUT',{ ...settings, revision:edit.revision }));
+  const read = (target, n=1) => get(sentences + '?target=' + target + '&key=epub%3A' + n);
+  async function ready(target) {
+    let result = await read(target);
+    for (let i=0; i<150 && ['queued','running'].includes(result.job.state); i++) { await delay(50); result = await read(target); }
+    assert.equal(result.job.state,'ready',JSON.stringify(result.job));
+    return result;
+  }
+  await response(base,sentences,send('POST',{ target:'en' },202));
+  const en = await ready('en');
+  assert.equal(en.job.total,3);
+  assert.deepEqual(en.pairs.map(p => text.slice(p.from,p.to)), ['Primero.','Después[34] de 42 días.','Más texto.']);
+  assert.deepEqual((await read('en',0)).pairs,[]);
+  assert.deepEqual((await read('en',2)).pairs,[]);
+  assert.equal(prompts.length,3);
+  assert.doesNotMatch(prompts[0],/Después/);
+  assert.doesNotMatch(prompts[1],/Primero/);
+  await response(base,path + '/translation/preview',send('POST',{ target:'pt' }));
+  await response(base,'/api/library/bulk',send('POST',{ action:'translate', bookIds:[id], target:'pt' }));
+  assert.equal((await ready('pt')).pairs.length,3);
+  assert.equal(prompts.length,7);
+  for (const prompt of prompts) assert.doesNotMatch(prompt,/privado|Secreto|\[34\]|42 días/);
+  // Old replies to passages removed later disappear in every language before another job runs.
+  await response(base,audio,send('PUT',{ ...settings, revision:edit.revision, exclusions:[{key,from:0,to:text.indexOf('Después')}] }));
+  for (const target of ['en','pt']) assert.deepEqual((await read(target)).pairs.map(p=>p.from), en.pairs.slice(1).map(p=>p.from));
+  assert.equal(prompts.length,7);
 });
 
 test('import saves L1 sentences only on request and keeps them after restarting the server', async t => {

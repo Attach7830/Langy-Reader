@@ -36,7 +36,7 @@ export default {
   "Remove matches from the EPUB and audio in all selected sections.": "Remove as ocorrências do EPUB e do áudio em todas as seções selecionadas.",
   "Chapter markers": "Marcadores de capítulo",
   "Add markers and pauses at chapter titles.": "Adiciona marcadores e pausas nos títulos.",
-  "These filters only affect narration and analysis.": "Estes filtros só afetam a narração e a análise.",
+  "These filters apply to narration, translation and analysis.": "Estes filtros se aplicam à narração, à tradução e à análise.",
   "Custom patterns": "Padrões personalizados",
   "Previous section": "Seção anterior",
   "Next section": "Próxima seção",
