@@ -472,7 +472,8 @@ function positionChanged(position) {
   if (sourceChanged && !position.reflowed) absProgress.changed();
   $('#page-label').textContent = position.label;
   const format = readingPdfEpub ? 'Simplified EPUB' : activeBook.format === 'pdf' && activeBook.ocrComplete ? bookFormatLabel(activeBook) : '';
-  const heading = [format, position.heading || position.label].filter(Boolean).join(' · ');
+  const section = position.heading || position.label;
+  const heading = [format, section?.trim() === activeBook.title.trim() ? '' : section].filter(Boolean).join(' · ');
   $('#reading-subtitle').textContent = heading; $('#reading-subtitle').title = heading;
   $('#position-detail').textContent = position.detail;
   $('#previous').disabled = !position.previous;

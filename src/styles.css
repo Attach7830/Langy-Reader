@@ -422,7 +422,11 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 .reader-heading, .reader-title { min-width: 0; }
 .reader-title { display: grid; gap: 2px; padding-left: 15px; }
 @media (min-width: 1050px) {
-  .reader-title { position: absolute; left: 50%; transform: translateX(-50%); padding: 0; width: min(38%, 520px); text-align: center; pointer-events: none; }
+  .reader-top { display: grid; grid-template-columns: 1fr minmax(0, 36%) 1fr; }
+  .reader-heading { display: contents; }
+  .reader-heading .back-button { justify-self: start; }
+  .reader-title { padding: 0; text-align: center; }
+  .reader-actions { grid-column: 3; justify-self: end; justify-content: end; flex-wrap: wrap; }
 }
 .reader-title strong, .reader-title span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .reader-title strong { font-size: 15px; font-weight: 600; line-height: 1.3; }

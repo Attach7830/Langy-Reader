@@ -17,12 +17,18 @@ test('bundled demo media matches the actual sample EPUBs and cue offsets', async
     const sections=await readEpubSections({...book,format:'epub'},path);
     const [job]=demoTranslationJobs(book);
     let count=0;
-    for(const {key,text} of sections) {
+    for(const {key,text,speechBlocks} of sections) {
       const pairs=job && readDemoTranslation(book,job.target,key);
       if (pairs) {
       assert.equal(pairs.text,text);
+      assert.deepEqual(pairs.pairs.slice(0, 2).map(({from, to}) => text.slice(from, to)),
+        speechBlocks.slice(0, 2).map(({from, to}) => text.slice(from, to)));
+      if (book.id === 'demo-story-en') {
+        assert.equal(pairs.pairs[2].translation, 'Un martes lluvioso, Lena encontró una nota dentro de un libro de la biblioteca.');
+      }
       for(const cue of pairs.pairs) {
         assert.ok(text.slice(cue.from,cue.to).trim());
+        assert.ok(!speechBlocks.some(b => b.from > cue.from && b.from < cue.to), 'one translation cannot span multiple blocks');
         assert.ok(cue.translation.trim());
         count++;
       }

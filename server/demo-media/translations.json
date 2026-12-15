@@ -8,8 +8,18 @@
         "pairs": [
           {
             "from": 0,
+            "to": 10,
+            "translation": "Chapter 1"
+          },
+          {
+            "from": 11,
+            "to": 31,
+            "translation": "A cup to go"
+          },
+          {
+            "from": 32,
             "to": 81,
-            "translation": "Chapter 1 · A cup to go. Every Saturday, Inés goes to the café on the corner."
+            "translation": "Every Saturday, Inés goes to the café on the corner."
           },
           {
             "from": 82,
@@ -18,8 +28,18 @@
           },
           {
             "from": 142,
+            "to": 194,
+            "translation": "Today, when she comes in, the owner is under a table."
+          },
+          {
+            "from": 195,
+            "to": 224,
+            "translation": "‘Looking for something?’ asks Inés."
+          },
+          {
+            "from": 225,
             "to": 273,
-            "translation": "Today, when she comes in, the owner is under a table. ‘Looking for something?’ asks Inés. ‘The key to the back door,’ says the owner."
+            "translation": "‘The key to the back door,’ says the owner."
           },
           {
             "from": 274,
@@ -38,8 +58,13 @@
           },
           {
             "from": 347,
+            "to": 428,
+            "translation": "He has the key under one paw and looks at everyone as though he were the café owner."
+          },
+          {
+            "from": 429,
             "to": 464,
-            "translation": "He has the key under one paw and looks at everyone as though he were the café owner. ‘Do you want milk?’ Inés asks him."
+            "translation": "‘Do you want milk?’ Inés asks him."
           },
           {
             "from": 465,
@@ -103,8 +128,13 @@
           },
           {
             "from": 946,
+            "to": 984,
+            "translation": "He has a paw on the empty plate."
+          },
+          {
+            "from": 985,
             "to": 1029,
-            "translation": "He has a paw on the empty plate. ‘I think he wants my coffee too,’ says Inés."
+            "translation": "‘I think he wants my coffee too,’ says Inés."
           },
           {
             "from": 1030,
@@ -144,8 +174,18 @@
         "pairs": [
           {
             "from": 0,
+            "to": 10,
+            "translation": "Chapter 2"
+          },
+          {
+            "from": 11,
+            "to": 30,
+            "translation": "The owner of the table"
+          },
+          {
+            "from": 31,
             "to": 72,
-            "translation": "Chapter 2 · The owner of the table. The following Saturday, Inés returns to the café."
+            "translation": "The following Saturday, Inés returns to the café."
           },
           {
             "from": 73,
@@ -154,8 +194,13 @@
           },
           {
             "from": 136,
+            "to": 163,
+            "translation": "The paper says ‘Reserved.’"
+          },
+          {
+            "from": 164,
             "to": 204,
-            "translation": "The paper says ‘Reserved.’ ‘Who is the table for?’ asks Inés."
+            "translation": "‘Who is the table for?’ asks Inés."
           },
           {
             "from": 205,
@@ -199,8 +244,13 @@
           },
           {
             "from": 544,
+            "to": 581,
+            "translation": "He leaves it by the glass and sits down."
+          },
+          {
+            "from": 582,
             "to": 616,
-            "translation": "He leaves it by the glass and sits down. ‘You can stay here,’ says Inés."
+            "translation": "‘You can stay here,’ says Inés."
           },
           {
             "from": 617,
@@ -235,8 +285,18 @@
         "pairs": [
           {
             "from": 0,
+            "to": 9,
+            "translation": "Capítulo 1"
+          },
+          {
+            "from": 10,
+            "to": 30,
+            "translation": "La nota en el libro"
+          },
+          {
+            "from": 31,
             "to": 91,
-            "translation": "Capítulo 1 · La nota en el libro. Un martes lluvioso, Lena encontró una nota dentro de un libro de la biblioteca."
+            "translation": "Un martes lluvioso, Lena encontró una nota dentro de un libro de la biblioteca."
           },
           {
             "from": 92,
