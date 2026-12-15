@@ -53,3 +53,29 @@ test('bundled demo media matches the actual sample EPUBs and cue offsets', async
   }
   assert.deepEqual(demoTranslationJobs({id:'private-upload'}),[]);
 });
+
+test('Mandarin demo has one English cue per sentence and follows the recorded voice through pauses', () => {
+  const book = { id: 'demo-story-zh' };
+  const { job, text, pairs } = readDemoTranslation(book, 'en', 'epub:0');
+  assert.equal(job.state, 'ready');
+  assert.equal(job.total, 26);
+  assert.equal(pairs.map(p => text.slice(p.from, p.to)).join(''), text.replaceAll(' ', ''));
+  for (const { from, to } of pairs.slice(2)) {
+    assert.equal(text.slice(from, to).match(/[。！？]/gu)?.length, 1);
+  }
+  assert.equal(pairs[3].translation, 'It was raining outside.');
+  assert.equal(pairs[8].translation, '“Whose umbrella is this?”');
+  assert.match(pairs.at(-1).translation, /happy ending/u);
+  const timings = demoTimings(book, 'epub:0', text);
+  assert.equal(timings.map(t => t.word).join(''), text.replace(/[^\p{L}\p{N}]/gu, ''));
+  let end = 0;
+  for (const cue of timings) {
+    assert.ok(cue.start >= end);
+    assert.equal(pairs.filter(p => p.from <= cue.from && p.to >= cue.to).length, 1);
+    end = cue.end;
+  }
+  for (const [time, expected] of [[1.83, '伞'], [4.05, '馆'], [4.55, undefined],
+    [13.78, '下雨'], [24.72, undefined], [44.14, '小林'], [55.32, '画'], [65.96, '书']]) {
+    assert.equal(timings.find(t => t.start <= time && time < t.end)?.word, expected, String(time));
+  }
+});

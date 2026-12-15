@@ -249,7 +249,7 @@ export async function openLibrary(dir, limits = null, {
   let addedDemoSamples = false;
   if (limits) for (const sample of demoSamples) {
     const existing = db.prepare('SELECT owner, contentRevision FROM books WHERE id=?').get(sample.id);
-    const marker = 'narrated-v1:' + sample.id;
+    const marker = (sample.id === 'demo-story-zh' ? 'narrated-v2:' : 'narrated-v1:') + sample.id;
     if (existing && (existing.owner !== shared || existing.contentRevision ||
         db.prepare('SELECT 1 FROM library_meta WHERE key=?').get(marker))) continue;
     const bytes = await narratedSample(sample.id, await sampleBook(sample));

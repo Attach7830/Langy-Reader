@@ -6,7 +6,7 @@ import { RequestError } from './books.js';
 const read = name => JSON.parse(readFileSync(new URL('./demo-media/' + name, import.meta.url), 'utf8'));
 const recordings = new Map([
   ['demo-story-en', { id: 'demo-note-v2', file: 'note-in-the-book', ...read('note-in-the-book.json') }],
-  ['demo-story-zh', { id: 'demo-umbrella-v1', file: 'blue-umbrella', ...read('blue-umbrella.json') }],
+  ['demo-story-zh', { id: 'demo-umbrella-v2', file: 'blue-umbrella', ...read('blue-umbrella.json') }],
   ['sample', { id: 'demo-coffee-v3', file: 'coffee-spanish', ...read('coffee-spanish.json') }],
 ]);
 const translations = read('translations.json');

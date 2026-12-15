@@ -391,5 +391,146 @@
         ]
       }
     ]
+  },
+  "demo-story-zh": {
+    "target": "en",
+    "sections": [
+      {
+        "key": "epub:0",
+        "text": "第1章 蓝色的伞 下午，小林走出图书馆。外面下雨了。她没有带伞，只好站在门口等。 门边有一把蓝色的伞。伞上挂着一张纸，上面写着：“下雨的时候，请带我回家。晴天的时候，请送我回来。” “这是谁的伞呢？”小林问。 图书馆的老先生笑了：“是大家的。今天，你可以用。” 小林打开伞，慢慢地走回家。半路上，她看见一个抱着小狗的男孩。男孩的头发湿了，小狗也在发抖。 “过来吧，我们一起走。”她说。 男孩走进伞下。小狗抬起头，轻轻地碰了碰小林的手。 第二天，天晴了。小林把伞送回图书馆。她发现门边多了一张小画：一把蓝色的伞，伞下有两个人和一只小狗。 画的下面写着：“谢谢。下次下雨，我也想帮助别人。” 小林把伞放好，走进图书馆。她想，今天应该借一本有好结局的书。",
+        "pairs": [
+          {
+            "from": 0,
+            "to": 3,
+            "translation": "Chapter 1"
+          },
+          {
+            "from": 4,
+            "to": 8,
+            "translation": "The Blue Umbrella"
+          },
+          {
+            "from": 9,
+            "to": 20,
+            "translation": "That afternoon, Xiaolin walked out of the library."
+          },
+          {
+            "from": 20,
+            "to": 26,
+            "translation": "It was raining outside."
+          },
+          {
+            "from": 26,
+            "to": 40,
+            "translation": "She hadn’t brought an umbrella, so all she could do was wait by the entrance."
+          },
+          {
+            "from": 41,
+            "to": 51,
+            "translation": "There was a blue umbrella by the door."
+          },
+          {
+            "from": 51,
+            "to": 77,
+            "translation": "A note hanging from the umbrella read, “When it rains, please take me home."
+          },
+          {
+            "from": 77,
+            "to": 90,
+            "translation": "When the sun comes out, please bring me back.”"
+          },
+          {
+            "from": 91,
+            "to": 100,
+            "translation": "“Whose umbrella is this?”"
+          },
+          {
+            "from": 100,
+            "to": 104,
+            "translation": "Xiaolin asked."
+          },
+          {
+            "from": 105,
+            "to": 121,
+            "translation": "The elderly man at the library smiled and said, “It belongs to everyone."
+          },
+          {
+            "from": 121,
+            "to": 130,
+            "translation": "You can use it today.”"
+          },
+          {
+            "from": 131,
+            "to": 144,
+            "translation": "Xiaolin opened the umbrella and walked slowly home."
+          },
+          {
+            "from": 144,
+            "to": 161,
+            "translation": "Halfway home, she saw a boy holding a puppy."
+          },
+          {
+            "from": 161,
+            "to": 176,
+            "translation": "The boy’s hair was wet, and the puppy was shivering too."
+          },
+          {
+            "from": 177,
+            "to": 189,
+            "translation": "“Come on over and let’s walk together,”"
+          },
+          {
+            "from": 189,
+            "to": 192,
+            "translation": "she said."
+          },
+          {
+            "from": 193,
+            "to": 200,
+            "translation": "The boy stepped under the umbrella."
+          },
+          {
+            "from": 200,
+            "to": 217,
+            "translation": "The puppy lifted its head and gently nudged Xiaolin’s hand."
+          },
+          {
+            "from": 218,
+            "to": 226,
+            "translation": "The next day, the sun came out."
+          },
+          {
+            "from": 226,
+            "to": 236,
+            "translation": "Xiaolin took the umbrella back to the library."
+          },
+          {
+            "from": 236,
+            "to": 267,
+            "translation": "She noticed a new drawing by the door showing a blue umbrella with two people and a puppy underneath."
+          },
+          {
+            "from": 268,
+            "to": 279,
+            "translation": "Below the drawing were the words, “Thank you."
+          },
+          {
+            "from": 279,
+            "to": 293,
+            "translation": "Next time it rains, I want to help someone too.”"
+          },
+          {
+            "from": 294,
+            "to": 307,
+            "translation": "Xiaolin put the umbrella back in its place and went into the library."
+          },
+          {
+            "from": 307,
+            "to": 324,
+            "translation": "She thought she’d borrow a book with a happy ending today."
+          }
+        ]
+      }
+    ]
   }
 }
