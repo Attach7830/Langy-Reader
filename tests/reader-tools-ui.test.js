@@ -1422,14 +1422,24 @@ test('bulk selection follows filters, supports ranges, and shares owned titles w
   get('#bulk-all').click();
   assert.equal(document.querySelectorAll('.book-check:checked').length, 4);
   get('#bulk-actions').click();
+  const choose = value => {
+    if (get('#bulk-picker').hidden) get('#bulk-back').click();
+    get('#bulk-picker button[value="' + value + '"]').click();
+  };
+  assert.equal(get('#bulk-form').hidden, true);
+  for (const button of document.querySelectorAll('.bulk-choice')) {
+    assert.ok(button.querySelector('svg'));
+    assert.ok(button.textContent.trim());
+  }
+  choose('share');
   await until(() => get('#bulk-users input'));
   assert.equal(get('#bulk-apply').disabled, true);
   assert.equal(get('#bulk-excluded').hidden, false);
   assert.doesNotMatch(get('#bulk-titles').textContent, /Received/u);
-  const choose = value => { get('#bulk-action').value = value; get('#bulk-action').dispatchEvent(new window.Event('change')); };
   choose('read');
   assert.equal(get('#bulk-titles').children.length, 4);
   choose('share');
+  assert.equal(get('#bulk-title').textContent, 'Share books with users');
   for (const input of document.querySelectorAll('#bulk-users input')) input.click();
   get('#bulk-apply').click();
   await until(() => !get('#bulk-error').hidden);
@@ -1443,9 +1453,9 @@ test('bulk selection follows filters, supports ranges, and shares owned titles w
   get('#select-books').click();
   get('[data-book="Received"] input').click();
   get('#bulk-actions').click();
-  assert.equal(get('#bulk-action option[value="share"]'), null);
-  assert.equal(get('#bulk-action option[value="analyze"]'), null);
-  assert.equal(get('#bulk-action option[value="move"]'), null);
+  assert.equal(get('#bulk-picker button[value="share"]'), null);
+  assert.equal(get('#bulk-picker button[value="analyze"]'), null);
+  assert.equal(get('#bulk-picker button[value="move"]'), null);
 });
 
 test('folder imports filter files, send separate book details and retry only failed uploads', async (t) => {
@@ -2119,6 +2129,24 @@ test('report dialog restricts PDF edits to unique passages and keeps a suggestio
   assert.equal(requests[2].method,'POST');
 });
 
+test('demo book actions show EPUB tools but omit restricted processing actions', async t => {
+  await browser(t);
+  const books = [{ id: 'sample', title: 'Sample', format: 'epub', language: 'es' }];
+  globalThis.fetch = async () => Response.json({
+    books, demo: true, categories: [], sentenceTranslationEnabled: true, storage: { available: false },
+  });
+  const ui = libraryScreen({ progress: {} });
+  t.after(() => ui.dispose());
+  await ui.refresh();
+  for (const id of ['select-books', 'bulk-all', 'bulk-actions']) document.getElementById(id).click();
+  const option = key => document.querySelector('#bulk-picker button[value="' + key + '"]');
+  for (const key of ['audio', 'translate', 'resync']) assert.equal(option(key), null);
+  option('epub').click();
+  assert.equal(document.querySelector('#bulk-epub-fields').hidden, false);
+  document.querySelector('#bulk-back').click();
+  assert.equal(document.activeElement, option('epub'));
+});
+
 test('batch tools preserve pick order, filter incompatible titles and retry only failed revisions', async t => {
   const { window } = await browser(t), get = selector => document.querySelector(selector);
   const books = [
@@ -2149,11 +2177,11 @@ test('batch tools preserve pick order, filter incompatible titles and retry only
     get('#select-books').click();
     for (const id of ['b','a','c','d']) get('.book-check[value="'+id+'"]').click();
     get('#bulk-actions').click();
-    change('#bulk-action', action);
+    get('#bulk-picker button[value="' + action + '"]').click();
   };
   async function submit() {
     get('#bulk-apply').click();
-    await until(() => !get('#bulk-dialog').open && !get('#bulk-action').disabled);
+    await until(() => !get('#bulk-dialog').open && !get('#bulk-back').disabled);
   }
   pick('translate');
   assert.equal(get('#bulk-translation-target').value, 'pt');
@@ -2175,7 +2203,7 @@ test('batch tools preserve pick order, filter incompatible titles and retry only
   formulas.dispatchEvent(new window.Event('input', { bubbles: true }));
   get('#bulk-epub-fields input[value="[number]"]').click();
   get('#bulk-apply').click();
-  await until(() => !get('#bulk-failures').hidden && !get('#bulk-action').disabled);
+  await until(() => !get('#bulk-failures').hidden && !get('#bulk-back').disabled);
   assert.match(get('#bulk-failures').textContent,/indexed/);
   assert.equal(get('#bulk-titles').textContent,'b');
   assert.deepEqual(requests[1], { action:'epub', bookIds:['b','a'], settings:{removeLinks:true,detectHeadings:false,addPatterns:['Page number','[number]']} });
@@ -2214,8 +2242,8 @@ test('bulk re-sync previews owned books, ignores stale checks and retries only t
   t.after(()=>library.dispose());
   await library.refresh();
   const pick=value=>{
-    get('#bulk-action').value=value;
-    get('#bulk-action').dispatchEvent(new window.Event('change'));
+    if (get('#bulk-picker').hidden) get('#bulk-back').click();
+    get('#bulk-picker button[value="' + value + '"]').click();
   };
   get('#select-books').click();
   for(const id of ['two','empty','shared','one']) get('.book-check[value="'+id+'"]').click();
@@ -2394,4 +2422,32 @@ test('Mandarin sentence highlight keeps the full clause and punctuation when onl
   reader.sync({ key: 'epub:0', from: split });
   assert.deepEqual(ranges(), ['外面下雨了。']);
   assert.equal(document.querySelector('#sentence-meaning').textContent, 'It was raining outside.');
+});
+
+test('EPUB highlights the whole Mandarin sentence across layout spaces and unmatched final words', async t => {
+  const { window } = await browser(t);
+  const root = document.querySelector('#viewer');
+  const sentence = '小林去了食堂；今天，那里也没有饭。';
+  const text = sentence + '他回家了。';
+  root.innerHTML = '<p>小林去了食堂； 今天，那里<em>也没有</em>饭。他回家了。</p>';
+  window.CSS = { highlights: new Map() };
+  window.Highlight = class extends Set { constructor(range) { super([range]); } };
+  const track = trackText(root, 'zh-Hans');
+  const match = track.match;
+  track.match = words => new Map([...match(words)].filter(([, word]) => word.to <= track.text.indexOf('饭。')));
+  const reader = sentenceReader({
+    book: () => ({ id: 'story', language: 'zh-Hans', sentenceTranslation: { target: 'en' } }),
+    renderer: () => ({ audioUnit: () => ({ key: 'epub:0', root, track: () => track }) }),
+    closeSummary() {},
+    request: async () => ({ text, job: { target: 'en', state: 'ready' }, pairs: [
+      { from: 0, to: sentence.length, translation: 'First sentence' },
+    ] }),
+  });
+  t.after(reader.close);
+  reader.available(true);
+  reader.sync({ key: 'epub:0', from: 2 });
+  reader.open();
+  await until(() => window.CSS.highlights.has('langy-sentence'));
+  const [range] = window.CSS.highlights.get('langy-sentence');
+  assert.equal(String(range).replace(/\s/gu, ''), sentence);
 });

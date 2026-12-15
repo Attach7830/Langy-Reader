@@ -1,4 +1,4 @@
-import { $, $$, api, element, message, toast } from './ui.js';
+import { $, $$, api, drawIcons, element, icon, message, toast } from './ui.js';
 import { bulkCovers } from './bulk-covers.js';
 import { bulkTools, bulkToolFields } from './bulk-tools.js';
 
@@ -8,13 +8,19 @@ const personal = [
   ['aside', 'Set aside'], ['return', 'Return to shelf'],
 ];
 const ownerActions = [['share', 'Share books with users'], ['move', 'Move to category'], ['series', 'Set series'], ['covers', 'Fill book covers'], ...bulkTools, ['analyze', 'Analyze again'], ['delete', 'Delete selected books']];
+const actionIcons = {
+  share: 'users-round', move: 'folder', series: 'library-big', covers: 'image',
+  translate: 'languages', epub: 'file-text', audio: 'headphones', resync: 'refresh-cw',
+  analyze: 'file-scan', delete: 'trash-2', read: 'book-check', unread: 'book',
+  star: 'star', unstar: 'star-off', aside: 'archive', return: 'archive-restore',
+};
 const owned = book => book.canEdit !== false && !book.sharedWithMe;
 const processing = action => bulkTools.some(([name]) => name === action);
 const bookItem = book => element('li', '', [book.title, book.author].filter(Boolean).join(' · '));
 
 export function librarySelection({ render, refresh, onRemove, safeMode, editableEpub, nativeLanguage, revised }) {
   const start = $('#select-books'), toolbar = $('#bulk-toolbar'), all = $('#bulk-all'), actions = $('#bulk-actions');
-  const dialog = $('#bulk-dialog'), action = $('#bulk-action'), folder = $('#bulk-folder'), apply = $('#bulk-apply');
+  const dialog = $('#bulk-dialog'), picker = $('#bulk-picker'), folder = $('#bulk-folder'), apply = $('#bulk-apply');
   const seriesFields = $('#bulk-series-fields'), series = $('#bulk-series'), firstNumber = $('#bulk-start'), titles = $('#bulk-titles');
   const selected = new Set();
   let active = false, busy = false, snapshot, visible = [], anchor, batch, targets, request, disposed = false;
@@ -106,12 +112,12 @@ export function librarySelection({ render, refresh, onRemove, safeMode, editable
   }
 
   function validate() {
-    $('#bulk-language').hidden = action.value !== 'move' || !folder.selectedOptions[0]?.dataset.language;
-    if (action.value === 'series' && firstNumber.validity.valid) titles.start = firstNumber.valueAsNumber;
+    $('#bulk-language').hidden = action !== 'move' || !folder.selectedOptions[0]?.dataset.language;
+    if (action === 'series' && firstNumber.validity.valid) titles.start = firstNumber.valueAsNumber;
     else titles.removeAttribute('start');
-    apply.disabled = busy || !targets.length || !tools.valid(action.value) || (action.value === 'share' && !$('#bulk-users input:checked'))
-      || (action.value === 'move' && !folder.value)
-      || (action.value === 'series' && (!series.value.trim() || !firstNumber.validity.valid));
+    apply.disabled = busy || !targets.length || !tools.valid(action) || (action === 'share' && !$('#bulk-users input:checked'))
+      || (action === 'move' && !folder.value)
+      || (action === 'series' && (!series.value.trim() || !firstNumber.validity.valid));
   }
   async function checkRecordings(books) {
     const controller = recordingCheck = new AbortController();
@@ -138,8 +144,8 @@ export function librarySelection({ render, refresh, onRemove, safeMode, editable
     const included = new Set(targets), skipped = eligible.filter(book => !included.has(book));
     $('#bulk-skipped').hidden = !skipped.length;
     $('#bulk-skipped-count').textContent = String(skipped.length);
-    $('#bulk-skip-reason').textContent = action.value === 'epub' ? 'Only EPUBs and saved OCR editions are included.'
-      : action.value === 'resync' ? 'Books need completed analysis and a compatible recording. Recordings already being processed are skipped.'
+    $('#bulk-skip-reason').textContent = action === 'epub' ? 'Only EPUBs and saved OCR editions are included.'
+      : action === 'resync' ? 'Books need completed analysis and a compatible recording. Recordings already being processed are skipped.'
       : 'Books in L1 folders and books already in this language are skipped.';
     $('#bulk-skipped-books').replaceChildren(...skipped.map(bookItem));
     $('#bulk-summary').textContent = 'Books included: ' + targets.length;
@@ -148,33 +154,69 @@ export function librarySelection({ render, refresh, onRemove, safeMode, editable
   function chooseAction() {
     recordingCheck?.abort();
     checking.hidden = true;
-    if (action.value !== 'resync') recordings = null;
-    const ownerOnly = ownerActions.some(([name]) => name === action.value);
+    if (action !== 'resync') recordings = null;
+    const ownerOnly = ownerActions.some(([name]) => name === action);
     const eligible = ownerOnly ? batch.filter(owned) : batch;
-    const selectedBooks = tools.select(action.value, eligible);
+    const selectedBooks = tools.select(action, eligible);
     $('#bulk-excluded').hidden = eligible.length === batch.length;
-    if (action.value === 'resync' && !recordings) {
+    if (action === 'resync' && !recordings) {
       showTargets([], []);
       void checkRecordings(eligible);
     } else showTargets(eligible, selectedBooks);
     failures.hidden = true;
-    seriesFields.hidden = seriesFields.disabled = action.value !== 'series';
-    if (action.value === 'series') {
+    seriesFields.hidden = seriesFields.disabled = action !== 'series';
+    if (action === 'series') {
       firstNumber.max = String(1000000 - Math.max(0, targets.length - 1));
       $('#bulk-review').open = true;
     }
-    $('#bulk-sharing').hidden = action.value !== 'share';
-    $('#bulk-destination').hidden = action.value !== 'move';
-    $('#bulk-analysis').hidden = action.value !== 'analyze';
-    const deleting = action.value === 'delete';
+    $('#bulk-sharing').hidden = action !== 'share';
+    $('#bulk-destination').hidden = action !== 'move';
+    $('#bulk-analysis').hidden = action !== 'analyze';
+    const deleting = action === 'delete';
     $('#bulk-delete-warning').hidden = !deleting;
     if (deleting) $('#bulk-review').open = true;
     apply.classList.toggle('danger', deleting);
     apply.classList.toggle('primary', !deleting);
-    apply.textContent = ({ delete: 'Delete selected books', share: 'Share', covers: 'Fill book covers', translate: 'Generate translation', audio: 'Generate audiobook', resync: 'Re-sync audiobooks' })[action.value] || 'Apply';
+    apply.textContent = ({ delete: 'Delete selected books', share: 'Share', covers: 'Fill book covers', translate: 'Generate translation', audio: 'Generate audiobook', resync: 'Re-sync audiobooks' })[action] || 'Apply';
     message('#bulk-error');
-    if (action.value === 'share' && targets.length) void loadUsers();
+    if (action === 'share' && targets.length) void loadUsers();
     validate();
+  }
+  const form = $('#bulk-form'), back = $('#bulk-back'), heading = $('#bulk-title');
+  let action;
+  function showPicker() {
+    // Keep loaded recipients and their checkboxes while switching actions.
+    recordingCheck?.abort();
+    recordings = null;
+    form.hidden = true;
+    picker.hidden = false;
+    heading.textContent = 'Book actions';
+    picker.querySelector('button[value="' + action + '"]')?.focus();
+  }
+  back.addEventListener('click', showPicker);
+  function selectAction(key, name) {
+    action = key;
+    heading.textContent = name;
+    picker.hidden = true;
+    form.hidden = false;
+    chooseAction();
+    back.focus();
+  }
+  function addGroup(label, items) {
+    if (!items.length) return;
+    const group = element('section', 'bulk-group');
+    if (label) group.append(element('h3', '', label));
+    for (const [key, name] of items) {
+      const button = element('button', 'bulk-choice');
+      button.type = 'button';
+      button.value = key;
+      const badge = element('span', 'bulk-icon');
+      badge.append(icon(actionIcons[key]));
+      button.append(badge, element('span', '', name));
+      button.addEventListener('click', () => selectAction(key, name));
+      group.append(button);
+    }
+    picker.append(group);
   }
   function openActions(deleting = false) {
     if (busy || !active || !selected.size || dialog.open) return;
@@ -193,8 +235,13 @@ export function librarySelection({ render, refresh, onRemove, safeMode, editable
       if (key === 'translate') return snapshot.sentenceTranslationEnabled && books.some(book => !book.l1Folder);
       return true;
     });
-    action.replaceChildren(...[...options, ...personal].map(([key, name]) => new Option(name, key)));
-    if (deleting) action.value = 'delete';
+    picker.replaceChildren();
+    const toolsGroup = key => processing(key) || key === 'analyze';
+    addGroup('Library', options.filter(([key]) => !toolsGroup(key) && key !== 'delete'));
+    addGroup('Reading status', personal);
+    addGroup('Analysis & audio', options.filter(([key]) => toolsGroup(key)));
+    addGroup('', options.filter(([key]) => key === 'delete'));
+    drawIcons(picker);
     folder.replaceChildren(new Option('Choose a category', ''), new Option('Uncategorized', 'none'),
       ...snapshot.categories.map(({ id, name, language }) => {
         const option = new Option(language ? name + ' · ' + language : name, id);
@@ -204,8 +251,11 @@ export function librarySelection({ render, refresh, onRemove, safeMode, editable
       }));
     $('#bulk-review').open = batch.length <= 5;
     $('#bulk-users').replaceChildren();
-    chooseAction();
+    action = '';
+    if (deleting) selectAction('delete', 'Delete selected books');
+    else showPicker();
     dialog.showModal();
+    picker.scrollTop = 0;
     if (deleting) apply.focus();
   }
   actions.addEventListener('click', () => openActions());
@@ -236,7 +286,6 @@ export function librarySelection({ render, refresh, onRemove, safeMode, editable
   }
   $('#bulk-retry').addEventListener('click', loadUsers);
   $('#bulk-users').addEventListener('change', validate);
-  action.addEventListener('change', chooseAction);
   folder.addEventListener('change', validate);
   seriesFields.addEventListener('input', validate);
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
@@ -246,15 +295,15 @@ export function librarySelection({ render, refresh, onRemove, safeMode, editable
     recordings = null;
   }
   dialog.addEventListener('close', cancelRequests);
-  $('#bulk-form').addEventListener('submit', async event => {
+  form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (busy || apply.disabled || !dialog.open) return;
-    if (action.value === 'covers') {
+    if (form.hidden || busy || apply.disabled || !dialog.open) return;
+    if (action === 'covers') {
       dialog.close();
       covers.open(targets);
       return;
     }
-    const body = { action: action.value, bookIds: targets.map(book => book.id), ...tools.payload(action.value) };
+    const body = { action, bookIds: targets.map(book => book.id), ...tools.payload(action) };
     if (body.action === 'resync') body.recordings = Object.fromEntries(body.bookIds.map(id => [id, recordings[id]]));
     if (body.action === 'share') body.shareWith = $$('#bulk-users input:checked').map(input => input.value);
     if (body.action === 'series') {

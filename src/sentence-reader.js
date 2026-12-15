@@ -64,11 +64,23 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
     // A rendered excerpt can have a different prefix. Anchor the full
     // sentence to a matching word so repeated sentences stay distinct.
     if (track?.rangeForOffsets) {
-      const start = first.local.from - (first.from - pair.from);
-      const stop = start + pair.to - pair.from;
-      if (start >= 0 && track.text.slice(start, stop) === data.text.slice(pair.from, pair.to)) {
-        return track.rangeForOffsets(start, stop);
-      }
+      // EPUB layout can insert spaces inside the sentence. Walk outward
+      // from this occurrence, requiring every non-space character to match.
+      const boundary = direction => {
+        let local = first.local.from;
+        const shift = direction < 0 ? -1 : 0;
+        const limit = direction < 0 ? pair.from : pair.to;
+        for (let source = first.from; source !== limit; source += direction) {
+          const char = data.text[source + shift];
+          if (/\s/u.test(char)) continue;
+          while (/\s/u.test(track.text[local + shift])) local += direction;
+          if (track.text[local + shift] !== char) return null;
+          local += direction;
+        }
+        return local;
+      };
+      const start = boundary(-1), stop = boundary(1);
+      if (start !== null && stop !== null) return track.rangeForOffsets(start, stop);
     }
     const range = track.rangeFor(first.local), end = track.rangeFor(last.local);
     if (!range || !end) return;

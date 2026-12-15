@@ -1,6 +1,6 @@
 import {
   createIcons,
-  Archive, ArchiveRestore, ArrowLeft, Book, BookCheck, BookOpen, Bookmark, ChartNoAxesCombined, Check, ChevronDown, Heading, Unlink, ChevronLeft, ChevronRight,
+  Archive, ArchiveRestore, Image, StarOff, ArrowLeft, Book, BookCheck, BookOpen, Bookmark, ChartNoAxesCombined, Check, ChevronDown, Heading, Unlink, ChevronLeft, ChevronRight,
   CircleQuestionMark, Coffee, Download, FileScan, Focus, Folder, FolderPlus, HardDriveDownload, Headphones, History,
   Info, Languages, LibraryBig, List, LogOut, Maximize, Minus, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RefreshCw,
   Flag, Hand, KeyRound, MonitorSmartphone, Moon, Sun, Play, Pause, RotateCw, Trash2, Type, FileText,
@@ -29,7 +29,7 @@ export function icon(name) {
 }
 
 const icons = {
-  Archive, ArchiveRestore, ArrowLeft, Book, BookCheck, BookOpen, Bookmark, ChartNoAxesCombined, Check, ChevronDown, Heading, Unlink, ChevronLeft, ChevronRight,
+  Archive, ArchiveRestore, Image, StarOff, ArrowLeft, Book, BookCheck, BookOpen, Bookmark, ChartNoAxesCombined, Check, ChevronDown, Heading, Unlink, ChevronLeft, ChevronRight,
   CircleQuestionMark, Coffee, Download, FileScan, Focus, Folder, FolderPlus, HardDriveDownload, Headphones, History,
   Info, Languages, LibraryBig, List, LogOut, Maximize, Minus, PanelLeftClose, PanelLeftOpen, Pencil, Plus, RefreshCw,
   Flag, Hand, KeyRound, MonitorSmartphone, Moon, Sun, Play, Pause, RotateCw, Trash2, Type, FileText,

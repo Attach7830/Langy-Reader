@@ -262,7 +262,7 @@
         <label class="checkbox-row"><input type="checkbox" id="bulk-all"> Select all shown</label>
         <span id="bulk-count" role="status"></span>
         <button type="button" id="bulk-clear" class="button quiet small">Clear</button>
-        <button type="button" id="bulk-actions" class="button primary small" aria-haspopup="dialog">Actions</button>
+        <button type="button" id="bulk-actions" class="button primary small" aria-haspopup="dialog"><i data-lucide="list" aria-hidden="true"></i>Actions</button>
         <button type="button" id="bulk-cancel" class="icon-button" aria-label="Cancel"><i data-lucide="x"></i></button>
       </div>
       <div id="books" class="book-grid"></div>
@@ -610,9 +610,10 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
   </dialog>
   <dialog class="modal" id="bulk-dialog" aria-labelledby="bulk-title">
     <header class="modal-header"><h2 id="bulk-title">Book actions</h2><button class="icon-button" type="button" data-close aria-label="Close">×</button></header>
-    <form id="bulk-form">
+    <div id="bulk-picker" class="modal-body"></div>
+    <form id="bulk-form" hidden>
       <div class="modal-body form-stack">
-        <label class="field">Action<select id="bulk-action" required></select></label>
+        <button type="button" class="button quiet small" id="bulk-back"><i data-lucide="arrow-left" aria-hidden="true"></i>Book actions</button>
         <p class="field-note" id="bulk-excluded" hidden>Only books you own are included in this action.</p>
         <fieldset id="bulk-series-fields" class="form-grid" hidden disabled>
           <label class="field">Series<input id="bulk-series" list="book-series-options" maxlength="200" autocomplete="off" required></label>
