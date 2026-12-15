@@ -1088,7 +1088,14 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       const settings = selection?.included.get(key);
       if (selection && !settings) return;
       const row = db.prepare('SELECT text,digest FROM chapters WHERE book=? AND key=?').get(book.id,key);
-      if (row) return { text: row.text, digest: translationDigest(row, settings), ranges: settings?.ranges };
+      if (!row) return;
+      const result = { text: row.text, digest: translationDigest(row, settings), ranges: settings?.ranges };
+      if (book.format === 'pdf' && /^(?:zh|cmn)(?:-|$)/iu.test(book.language) && row.text.includes('\n')) {
+        const layout = book.sectionHeadings || book.chapterBreaks ? library.pdfLayout(book) : null;
+        const headings = reviewedHeadings(layout?.[Number(key.slice(4)) - 1], row.text);
+        result.sentenceText = ocrSentenceText(row.text, book.language, headings);
+      }
+      return result;
     },
     translationSections(book) {
       if (!indexed(book)) {

@@ -118,3 +118,18 @@ test('the same OCR gap produces one translatable sentence without moving the nex
   assert.equal(ocrSentenceText(original,'es',[1]),original);
   assert.equal(ocrSentenceText('Abrió la\n\nPuerta del Sol','es'),'Abrió la\n\nPuerta del Sol');
 });
+
+test('Mandarin dialogue keeps an OCR line wrap inside a single translation without shifting offsets', () => {
+  for (const gap of ['\n','\r\n','\n\n','\r\n  \r\n']) {
+    const first = '他说：“这' + gap + '只小猫真大！', next = '它有多重？”';
+    const original = first + next;
+    const text = ocrSentenceText(original, 'zh-Hans');
+    assert.equal(text.length, original.length);
+    assert.deepEqual(sentences({ text }, 'zh-Hans').map(p => original.slice(p.from,p.to)), [first, next]);
+  }
+  for (const text of ['他说：“真大！\n它有多重？”', '第一章\n\n小猫', '她说：“走吧。”\n\n他说：“好！”']) {
+    assert.equal(ocrSentenceText(text, 'zh'), text);
+  }
+  const title = '他说：“这\n\n第二章';
+  assert.equal(ocrSentenceText(title, 'zh', [1]), title);
+});

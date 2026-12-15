@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { createServer } from 'node:http';
 import { openLibrary } from '../server/books.js';
+import { ocrSentenceText } from '../shared/ocr-words.js';
 import { sampleBook } from '../server/sample.js';
 import { extractBook } from '../server/book-text.js';
 import { openProcessScheduler } from '../server/process-scheduler.js';
@@ -314,4 +315,28 @@ test('sentence translations skip numeric headings and suppress their previously 
       .run(job.id,'epub:0',sections[0],0,1,'Okay, please provide the text to translate.');
   } finally { db.close(); }
   assert.deepEqual(app.sentences.read(book,'pt','epub:0').pairs.map(p=>p.translation),['Primeiro.']);
+});
+
+test('saved PDF translation fragments are reunited only across OCR wraps, preserving stored rows', async t => {
+  const { app, book, dir, learning } = await fixture(t, () => assert.fail('No translation request expected'));
+  const text = '这 时 候， 有 一 个 人 说： “这 只 大 象 一 定 很 \n重 ！”曹操也说： “这\n只 大 象 真 大！ 它 有 多 重 呢？';
+  const sentenceText = ocrSentenceText(text, 'zh-Hans');
+  const page = { text, sentenceText, digest: 'original' };
+  learning.sentenceSection = () => page;
+  const pdf = { ...book, format: 'pdf', language: 'zh-Hans' };
+  const db = new DatabaseSync(join(dir, 'translations.sqlite'));
+  try {
+    db.prepare("INSERT INTO sentence_jobs(id,book,owner,target,created,state) VALUES('test',?,?,'en',1,'ready')").run(book.id, book.owner);
+    const insert = db.prepare("INSERT INTO sentence_parts VALUES('test','pdf:16','original',?,?,?)");
+    for (const row of [[0,32,'It must be'],[34,38,'heavy!'],[38,46,'He said,'],[47,57,'The elephant is so big!'],[58,text.length,'How heavy?']]) insert.run(...row);
+    const read = () => app.sentences.read(pdf, 'en', 'pdf:16').pairs;
+    const pairs = read();
+    assert.deepEqual(pairs.map(p => [p.from,p.to]), [[0,38],[38,57],[58,text.length]]);
+    assert.equal(text.slice(pairs[1].from,pairs[1].to),'曹操也说： “这\n只 大 象 真 大！');
+    assert.equal(pairs[1].translation, 'He said, The elephant is so big!');
+    assert.deepEqual(sentences({ text: sentenceText }, 'zh-Hans').map(p => [p.from,p.to]), pairs.map(p => [p.from,p.to]));
+    page.ranges = [[0,46],[47,text.length]];
+    assert.equal(read().length, 4);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sentence_parts').get().n, 5);
+  } finally { db.close(); }
 });

@@ -6,6 +6,22 @@ import { baseLanguage } from '../shared/language.js';
 import { spanishRegionalHints } from './reading-lexicon.js';
 import { includesWord } from './epub-narration.js';
 
+// Present old OCR fragments together without rewriting stored translations.
+function joinSavedDialogue(section, pairs) {
+  if (!section.sentenceText || section.sentenceText === section.text) return pairs;
+  const joined = [];
+  for (const pair of pairs) {
+    const last = joined.at(-1);
+    if (last && last.to < pair.from && section.text.slice(last.to, pair.from).includes('\n')
+      && /^[ \t]+$/u.test(section.sentenceText.slice(last.to, pair.from))
+      && includesWord(section.ranges, { from: last.from, to: pair.to })) {
+      last.to = pair.to;
+      last.translation += ' ' + pair.translation;
+    } else joined.push({ ...pair });
+  }
+  return joined;
+}
+
 // Use original UTF-16 offsets so bookmarks, audio, vocabulary and the source
 // edition all continue to refer to exactly the same text.
 export function sentences(section, language) {
@@ -225,8 +241,9 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
       .all(job.id,key,section.digest);
     // Ignore old model replies to number-only headings without dropping
     // the reader's already translated prose or restarting the job.
-    return { job, text: section.text, pairs: pairs.filter(pair => includesWord(section.ranges, pair)
-      && /\p{L}/u.test(section.text.slice(pair.from,pair.to))) };
+    const visible = pairs.filter(pair => includesWord(section.ranges, pair)
+      && /\p{L}/u.test(section.text.slice(pair.from,pair.to)));
+    return { job, text: section.text, pairs: joinSavedDialogue(section, visible) };
   }
   function cancel(book,id) {
     const job = db.prepare("SELECT id FROM sentence_jobs WHERE id=? AND book=? AND state IN ('running','queued')").get(id,book.id);

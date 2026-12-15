@@ -39,6 +39,28 @@ export function isOcrContinuation(left, right, language) {
 // Keep UTF-16 offsets stable for the saved pairs, even for CRLF or a run
 // of empty lines. Intl.Segmenter otherwise ends a sentence at each newline.
 export function ocrSentenceText(text, language, headings = []) {
+  if (/^(?:zh|cmn)(?:-|$)/iu.test(language)) {
+    // A scan can split a line of dialogue anywhere, including between
+    // a demonstrative and its classifier. Don't bridge titles or stops.
+    let paragraph = 0, start = 0, inQuote = false;
+    return text.replace(/\r?\n(?:[ \t]*\r?\n)*/gu, (gap, at) => {
+      const before = paragraph;
+      const blankLine = gap.indexOf('\n') !== gap.lastIndexOf('\n');
+      if (blankLine) paragraph++;
+      const left = text.slice(start, at).trimEnd();
+      start = at + gap.length;
+      const right = text.slice(start).trimStart();
+      for (const char of left) {
+        if (/[“「『]/u.test(char)) inQuote = true;
+        if (/[”」』]/u.test(char)) inQuote = false;
+      }
+      if (!headings.includes(before) && !headings.includes(paragraph)
+        && (!blankLine || inQuote) && /[\p{Script=Han}，、“「『]$/u.test(left)
+        && /^\p{Script=Han}/u.test(right)) return ' '.repeat(gap.length);
+      inQuote = false;
+      return gap;
+    });
+  }
   const parts = text.split(/(\r?\n\s*\r?\n)/u);
   for (let i = 1; i < parts.length; i += 2) {
     const index = (i - 1) / 2;
