@@ -18,7 +18,8 @@ const build = promisify(execFile);
 async function download(resource, output) {
   const script = fileURLToPath(new URL('../scripts/' + resource.script, import.meta.url));
   await build(process.execPath, [script], { timeout: 15 * 60000, maxBuffer: 1024 * 1024,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, LANGY_DICTIONARY_OUTPUT: output } });
+    env: { ...Object.fromEntries(['PATH','HOME','HTTPS_PROXY','HTTP_PROXY','NO_PROXY','https_proxy','http_proxy','no_proxy','NODE_EXTRA_CA_CERTS','NODE_USE_ENV_PROXY'].filter(key=>process.env[key]).map(key=>[key,process.env[key]])),
+      LANGY_DICTIONARY_OUTPUT: output } });
 }
 function fileInfo(path) {
   try { const s = statSync(path); return s.isFile() && s.size ? {bytes:s.size,updatedAt:s.mtimeMs} : null; }
@@ -29,7 +30,7 @@ export function openDictionaryManager(dir, { demo = false, run = download, bundl
   const chosen = id => fileInfo(file(installed,id)) ? file(installed,id) : file(bundled,id);
   let thesaurus = openThesaurus({ wordnet: chosen('wordnet'), wiktionary: chosen('wiktionary') });
   let chinese = openMandarin(chosen('mandarin'));
-  let pending = null; const failures = new Map();
+  let pending = null; const queue=[]; const failures = new Map();
   function reload(id) {
     if(id === 'mandarin') { const next=openMandarin(chosen(id)); chinese.close(); chinese=next; }
     else { const next=openThesaurus({ wordnet: chosen('wordnet'), wiktionary: chosen('wiktionary') }); thesaurus.close(); thesaurus=next; }
@@ -38,13 +39,18 @@ export function openDictionaryManager(dir, { demo = false, run = download, bundl
     return { canManage: canManage && !demo, demo, resources: Object.entries(resources).map(([id,{name,description}]) => {
       const info=fileInfo(chosen(id)); return {id,name,description,installed:!!info,...info,
         source: info ? chosen(id)===file(installed,id) ? 'downloaded' : 'bundled' : null,
-        state:pending?.id===id?'downloading':failures.has(id)?'failed':info?'ready':'missing',error:failures.get(id)||null };
+        state:pending?.id===id?'downloading':queue.includes(id)?'queued':failures.has(id)?'failed':info?'ready':'missing',error:failures.get(id)||null };
     }) };
   }
   async function install(id, canManage) {
     if (demo || !canManage) throw new RequestError(403,'Only a self-hosted administrator can download global dictionaries.');
-    if (typeof id !== 'string' || !Object.hasOwn(resources,id)) throw new RequestError(422,'Choose a supported dictionary.');
     if (pending) throw new RequestError(409,'A dictionary download is already running.');
+    if(id==='missing'){
+      const ids=status(true).resources.filter(r=>!r.installed).map(r=>r.id);
+      if(!ids.length) return status(true);
+      id=ids.shift();queue.push(...ids);
+    }
+    if (typeof id !== 'string' || !Object.hasOwn(resources,id)) throw new RequestError(422,'Choose a supported dictionary.');
     const resource=resources[id]; failures.delete(id);
     pending={id};
     pending.task=(async()=>{
@@ -52,7 +58,7 @@ export function openDictionaryManager(dir, { demo = false, run = download, bundl
       try {
         await mkdir(installed,{recursive:true});
         const fs=statfsSync(installed);
-        if (fs.bavail * fs.bsize < 2*1024**3) throw Error('At least 2 GB of free disk space is required.');
+        if (fs.bavail * fs.bsize < 256*1024**2) throw Error('Insufficient disk space.');
         stage=await mkdtemp(join(installed,'.download-'));
         await run(resource,stage,id);
         const path=file(stage,id), info=fileInfo(path);
@@ -66,8 +72,8 @@ export function openDictionaryManager(dir, { demo = false, run = download, bundl
         await rename(path,file(installed,id)); reload(id);
       } catch (error) {
         console.error('Dictionary download failed:',id,error.message);
-        failures.set(id,'Download failed. Existing dictionary remains available; check server connectivity and free space, then retry.');
-      } finally { if(stage) await rm(stage,{recursive:true,force:true}).catch(()=>{}); pending=null; }
+        failures.set(id,'Download failed. Check connectivity and available disk space, then retry.');
+      } finally { if(stage) await rm(stage,{recursive:true,force:true}).catch(()=>{}); pending=null; if(queue.length) await install(queue.shift(),true); }
     })();
     return status(canManage);
   }

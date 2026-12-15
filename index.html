@@ -194,7 +194,7 @@
         <i data-lucide="info"></i>
         <div>
           <strong>Explore Langy Reader</strong>
-          <p>Try contextual word help, page summaries and questions with the shared local AI. Play the sample audiobook in <em>The Note in the Book</em> or open sentence translations in the Spanish and English stories.</p>
+          <p>Try contextual word help, page summaries and questions with the shared local AI. Listen to all three sample books in Spanish, Mandarin and English or open sentence translations in the Spanish and English stories.</p>
           <p>Your uploads are private to this browser and expire after 24 hours (4 books, 20 MiB each). Test EPUB tools on your own uploads, including bulk edits.</p>
           <details class="demo-capabilities"><summary>Explore connected services and self-hosted tools</summary>
             <div class="demo-capability-grid">
@@ -1056,6 +1056,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
               <div class="dictionary-resource-settings">
                 <h3>Global dictionaries and thesaurus</h3>
                 <p class="field-note">Installed once on the server and shared by every reader. Language help continues using the existing data while an update downloads.</p>
+                <button type="button" class="button primary small" id="download-missing-dictionaries" hidden>Download all missing</button>
                 <div id="dictionary-resources" class="form-stack" aria-live="polite"></div>
                 <button type="button" class="button secondary small" id="refresh-dictionaries">Check installed dictionaries</button>
                 <p id="dictionary-status" class="field-note" role="status"></p>

@@ -44,3 +44,12 @@ test('a corrupt refresh does not replace a working dictionary', async t=>{
   assert.equal(row.state,'failed');assert.equal(row.installed,true);assert.equal(row.source,'bundled');
   assert.match(manager.lookup({word:'mar',language:'es'}).text,/océano/);
 });
+test('one click queues every missing resource and preserves installed resources',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'all-dictionaries-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const bundled=join(dir,'bundled');await mkdir(bundled);wordnet(bundled);
+ const calls=[];const m=openDictionaryManager(dir,{bundled,run:async(_,out,id)=>{calls.push(id);}});
+ t.after(()=>m.close());await assert.rejects(m.install('missing',false),/administrator/);
+ const snapshot=await m.install('missing',true);assert.deepEqual(snapshot.resources.map(r=>r.state),['downloading','queued','ready']);
+ for(let i=0;i<120&&m.status(true).resources.some(r=>['queued','downloading'].includes(r.state));i++)await new Promise(r=>setTimeout(r,25));
+ assert.deepEqual(calls,['wiktionary','mandarin']);assert.equal(m.status(true).resources[2].state,'ready');
+});

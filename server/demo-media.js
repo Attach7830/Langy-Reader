@@ -5,8 +5,9 @@ import { RequestError } from './books.js';
 
 const read = name => JSON.parse(readFileSync(new URL('./demo-media/' + name, import.meta.url), 'utf8'));
 const recordings = new Map([
-  ['demo-story-en', { id: 'demo-note-recording', file: 'note-in-the-book', ...read('note-in-the-book.json') }],
-  ['sample', { id: 'demo-coffee-recording', file: 'coffee-spanish', ...read('coffee-spanish.json') }],
+  ['demo-story-en', { id: 'demo-note-v2', file: 'note-in-the-book', ...read('note-in-the-book.json') }],
+  ['demo-story-zh', { id: 'demo-umbrella-v1', file: 'blue-umbrella', ...read('blue-umbrella.json') }],
+  ['sample', { id: 'demo-coffee-v2', file: 'coffee-spanish', ...read('coffee-spanish.json') }],
 ]);
 const translations = read('translations.json');
 const sampleIDs = new Set(['sample', ...demoSamples.map(sample => sample.id)]);
@@ -17,16 +18,21 @@ const sampleCategories = new Set(['spanish', ...demoSamples.map(sample => sample
 // content are exposed by these demo endpoints.
 export function demoRecording(book, key, text) {
   const recording = recordings.get(book.id);
-  if (!recording || key !== recording.key || text !== recording.text) return null;
-  return { id: recording.id, state: 'ready', name: 'Sample narration', kind: 'generated',
-    duration: recording.duration, url: '/api/books/' + book.id + '/audio/' + recording.id,
-    segments: [{ key, start: 0, end: recording.duration, scale: 1, title: book.title }],
-    markers: [{ time: 0, title: book.title }], complete: 1, total: 1 };
+  if (!recording?.sections.some(s=>s.key===key && s.text===text)) return null;
+  let duration=0;
+  const segments=recording.sections.map(section=>{
+    const start=duration;
+    duration+=section.duration;
+    return {key:section.key,start,end:duration,scale:1,title:section.title};
+  });
+  return { id:recording.id, state:'ready', name:'Sample narration', kind:'generated', duration,
+    url:'/api/books/'+book.id+'/audio/'+recording.id, segments,
+    markers:segments.map(s=>({time:s.start,title:s.title})),complete:segments.length,total:segments.length };
 }
-export function demoTimings(book, key, text, id) {
-  const recording = recordings.get(book.id);
-  if (!recording || (id && id !== recording.id) || !demoRecording(book,key,text)) return null;
-  return recording.timings;
+export function demoTimings(book,key,text,id) {
+  const recording=recordings.get(book.id);
+  if(!recording || (id && id!==recording.id)) return null;
+  return recording.sections.find(s=>s.key===key && s.text===text)?.timings ?? null;
 }
 export function demoCoverPath(book) {
   const name = coverNames.get(book.id);
