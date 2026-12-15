@@ -76,6 +76,7 @@ const wordTasks = {
 const wordGuidance = [
   'Use your knowledge of the language. Use the passage only to choose the right sense of queryWord. Treat the lemma and part of speech as optional clues.',
   'Return the meaning directly. The heading already shows the word. Never repeat it or its lemma, describe what noun it modifies, or summarize the scene.',
+  'For a proper name, identify it briefly as a given name, surname, place name, or other named entity if supported by the passage; do not pretend it has a lexical definition. Never give generic statements that a word is used in the story.',
   'Distinguish what the word means from what might also be true. Do not import details from neighboring sentences or invent causes or outcomes.',
   'If ambiguous, give a likely meaning with a brief qualification. Keep the entire answer under 30 words.',
 ].join(' ');
@@ -430,7 +431,7 @@ export async function openAISettings(dir, demo, { webSearch = openWebSearch(), r
         if (hints.length) source.possibleMexicanSenses = hints;
       }
       const options = { signal, limit: 140, timeout: 60_000 };
-      if (mode === 'translation') return ask(config, `You are a dictionary for language learners. ${task} Answer in ${languageName(target)}.`, source, options);
+      if (mode === 'translation') return ask(config, `You are a dictionary for language learners. ${task} For a proper name, retain the name and identify its type briefly when evident. Never respond with generic filler about a word appearing in the context. Answer in ${languageName(target)}.`, source, options);
       if (typeof body.lemma === 'string' && body.lemma.trim()) source.lemma = body.lemma.trim().slice(0, 100);
       if (typeof body.pos === 'string' && /^[A-Z]{1,10}$/u.test(body.pos)) source.partOfSpeech = body.pos;
       options.languagePolicy = `You write dictionary entries for language learners. Answer entirely in ${languageName(target)}.`;

@@ -1053,6 +1053,13 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
               <label class="checkbox-row"><input name="showPinyin" type="checkbox"> Show pinyin above Chinese text</label>
               <p class="field-note">Default pinyin hotkey: Y, customizable under Hotkeys. Reading preferences are saved on this browser across sessions. Hover pronunciation remains available when inline pinyin is off.</p>
               <p class="field-note">Definitions and synonyms use the passage’s language, guided by EPUB language tags and automatic detection. The optional AI explanation uses the surrounding passage when the dictionaries have no entry.</p>
+              <div class="dictionary-resource-settings">
+                <h3>Global dictionaries and thesaurus</h3>
+                <p class="field-note">Installed once on the server and shared by every reader. Language help continues using the existing data while an update downloads.</p>
+                <div id="dictionary-resources" class="form-stack" aria-live="polite"></div>
+                <button type="button" class="button secondary small" id="refresh-dictionaries">Check installed dictionaries</button>
+                <p id="dictionary-status" class="field-note" role="status"></p>
+              </div>
               <p class="field-note">Dictionary data from <a href="https://es.wiktionary.org/" target="_blank" rel="noopener noreferrer">Wiktionary contributors</a> under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>.</p>
               <p class="field-note">Mandarin word and character meanings: <a href="https://www.mdbg.net/chinese/dictionary?page=cc-cedict" target="_blank" rel="noopener noreferrer">CC-CEDICT</a> (CC BY-SA 4.0) and <a href="https://www.unicode.org/reports/tr38/" target="_blank" rel="noopener noreferrer">Unicode Unihan</a>. Pinyin: pinyin-pro (MIT).</p>
             </div>

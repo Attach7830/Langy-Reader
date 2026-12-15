@@ -25,6 +25,7 @@ COPY --from=build /app/dist ./dist
 COPY server ./server
 COPY shared ./shared
 COPY --from=build /app/server/thesaurus-data ./server/thesaurus-data
+COPY scripts/build-thesaurus.js scripts/build-wiktionary.js scripts/build-mandarin.js ./scripts/
 USER node
 EXPOSE 8080
 CMD ["node", "server/index.js"]

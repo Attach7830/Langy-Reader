@@ -1710,3 +1710,12 @@ body[data-auth="ready"]:has(#library-screen:not([hidden])):not(:has(dialog[open]
 .demo-capability-grid h3 { margin:0 0 6px; font-size:14px; color:var(--ink); display:flex; align-items:center; gap:6px; font-weight:600; }
 .demo-capability-grid p { margin:0 0 5px; }
 .demo-capability-grid small { display:block; line-height:1.45; font-size:12px; }
+
+.dictionary-resource-settings { display: grid; gap: 10px; }
+.dictionary-resource-settings h3 { margin: 0; font-size: 16px; }
+.dictionary-resource { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+.dictionary-resource-info { display: grid; gap: 4px; min-width: 0; }
+.dictionary-resource-info .muted, .dictionary-resource-state { font-size: 12px; line-height: 1.4; }
+.dictionary-resource-state { color: var(--brand); }
+.dictionary-resource button { flex: none; }
+@media(max-width: 530px) { .dictionary-resource { align-items: start; flex-direction: column; } }

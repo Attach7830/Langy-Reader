@@ -33,7 +33,7 @@ import { openProcesses } from './processes.js';
 import { lookupArchiveTitle } from './archive-title.js';
 import { openProcessScheduler } from './process-scheduler.js';
 import { openAICache } from './ai-cache.js';
-import { openThesaurus } from './thesaurus.js';
+import { openDictionaryManager } from './dictionary-manager.js';
 import { vocabularyMeanings } from './vocabulary-meanings.js';
 import { openLearning } from './learning.js';
 import { openArchive } from './annas-archive.js';
@@ -45,7 +45,6 @@ import { chapterStorage } from './audio-upload.js';
 import { chapterFileLimit } from './chapter-audio.js';
 import { verifyStorage } from './storage-location.js';
 import { openBookDiscovery } from './book-discovery.js';
-import { openMandarin } from './mandarin.js';
 import { openBookPinyin } from './book-pinyin.js';
 import { openReaderSettings } from './reader-settings.js';
 import { openImageDrafts } from './image-drafts.js';
@@ -114,8 +113,9 @@ const aiCache = openAICache(dir, { identity: aiProfiles.cacheIdentity,
 });
 const ai = aiCache.wrap(aiProfiles), withAI = (visitor, task) => aiProfiles.run(visitor, () => aiCache.run(visitor, task));
 const discovery = openBookDiscovery(dir, { library, ai, demo, withAI, visitorForOwner: accounts.visitorForOwner, scheduler });
-const lookupSynonyms = openThesaurus();
-const mandarin = openMandarin();
+const dictionaries = openDictionaryManager(dir, { demo });
+const lookupSynonyms = dictionaries.lookup;
+const mandarin = dictionaries.mandarin;
 const bookPinyin = openBookPinyin(dir, mandarin, { demo });
 const nativeLanguage = (visitor) => readerSettings.get(visitor).preferences.nativeLanguage || '';
 const learning = await openLearning(dir, library, demo, ai, { nativeLanguage, withAI, reserveStorage, scheduler, usage });
@@ -1044,6 +1044,8 @@ app.get('/api/books/:id/cover', async (req, res) => {
 });
 
 app.get('/api/ai/status', async (_, res) => res.json(await ai.status()));
+app.get('/api/settings/dictionaries', (req,res)=>res.json(dictionaries.status(isAdministrator(req))));
+app.post('/api/settings/dictionaries/:id/download', async (req,res)=>res.status(202).json(await dictionaries.install(req.params.id,isAdministrator(req))));
 app.post('/api/mandarin/word', ...demoDictionaryRequests, (req, res) => res.json(mandarin.lookup(req.body ?? {})));
 app.post('/api/mandarin/readings', ...demoDictionaryRequests, (req, res) => res.json(mandarin.readings(req.body ?? {})));
 app.post('/api/mandarin/pinyin', ...demoDictionaryRequests, (req, res) => res.json(mandarin.annotation(req.body ?? {})));

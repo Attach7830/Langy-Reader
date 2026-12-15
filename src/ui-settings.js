@@ -14,6 +14,7 @@ import { coverCache } from './cover-cache.js';
 import { fontSettings } from './ui-fonts.js';
 import { coverSearchSettings } from './ui-cover-settings.js';
 import { languageDefaultsEditor } from './ui-language-defaults.js';
+import { dictionarySettings } from './ui-dictionary-settings.js';
 
 export function settingsPage({ preferences, apply, navigate, back, safeMode = false }) {
   const narration = narrationSettings();
@@ -22,6 +23,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
   const kavita = kavitaConnection();
   const covers = coverSearchSettings();
   const devices = deviceSettings();
+  const dictionaries = dictionarySettings();
   $('#clear-cover-cache').addEventListener('click', async (event) => {
     event.target.disabled = true;
     try { await coverCache.clear(); message('#cover-cache-status', 'Cached cover images cleared. Covers will load again when needed.'); }
@@ -234,6 +236,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     section(tab);
     if (tab === 'reading') { previewAppearance(); void importedFonts.load(preferences().font); }
     if (tab === 'ai') void loadAI();
+    if (tab === 'language') void dictionaries.load();
     if (tab === 'narration') { void narration.load(); if (canConfigureAI) void translation.load(); }
     if (tab === 'sources') {void archive.load();void covers.load();void kavita.load();}
     if (tab === 'devices') { void refreshStorage(); void devices.load(); }

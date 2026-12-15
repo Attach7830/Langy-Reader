@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
 import { normalizeLanguage, RequestError } from './books.js';
 import { readingNotes } from './reading-lexicon.js';
 
-export const thesaurusDir = fileURLToPath(new URL('./thesaurus-data/', import.meta.url));
-export const thesaurusFile = fileURLToPath(new URL('./thesaurus-data/wordnet.sqlite', import.meta.url));
-export const wiktionaryFile = fileURLToPath(new URL('./thesaurus-data/wiktionary.sqlite', import.meta.url));
+export const thesaurusDir = process.env.LANGY_DICTIONARY_OUTPUT ? resolve(process.env.LANGY_DICTIONARY_OUTPUT) : fileURLToPath(new URL('./thesaurus-data/', import.meta.url));
+export const thesaurusFile = join(thesaurusDir, 'wordnet.sqlite');
+export const wiktionaryFile = join(thesaurusDir, 'wiktionary.sqlite');
 
 export function dictionaryLanguage(language) {
   const base = new Intl.Locale(language).language;
@@ -27,9 +28,9 @@ const suffixes = {
   },
 };
 
-export function openThesaurus() {
-  const db = existsSync(thesaurusFile) ? new DatabaseSync(thesaurusFile, { readOnly: true }) : null;
-  const wiki = existsSync(wiktionaryFile) ? new DatabaseSync(wiktionaryFile, { readOnly: true }) : null;
+export function openThesaurus({ wordnet = thesaurusFile, wiktionary = wiktionaryFile } = {}) {
+  const db = existsSync(wordnet) ? new DatabaseSync(wordnet, { readOnly: true }) : null;
+  const wiki = existsSync(wiktionary) ? new DatabaseSync(wiktionary, { readOnly: true }) : null;
   const languages = new Set([
     ...(db?.prepare('SELECT DISTINCT language FROM lexemes').all() ?? []),
     ...(wiki?.prepare('SELECT DISTINCT language FROM entries').all() ?? []),
@@ -57,7 +58,7 @@ export function openThesaurus() {
     return [...readingNotes(language, lemma), ...dictionary, ...wordNet];
   }
 
-  return (body) => {
+  const lookup = (body) => {
     const language = normalizeLanguage(body.language);
     const word = typeof body.word === 'string' ? body.word.trim() : '';
     if (!language || !word || word.length > 100) throw new RequestError(422, 'Choose a word and a book language.');
@@ -124,4 +125,6 @@ export function openThesaurus() {
       ...(lemma !== key ? { lemma } : {}),
     };
   };
+  lookup.close = () => { db?.close(); wiki?.close(); };
+  return lookup;
 }

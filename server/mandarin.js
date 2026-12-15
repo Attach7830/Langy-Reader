@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { thesaurusDir } from './thesaurus.js';
 import { hasHan, hanPattern } from '../shared/language.js';
 import { pinyinCharacters, toneMarks } from '../shared/mandarin-pinyin.js';
 import { RequestError } from './books.js';
 
-export const mandarinFile = fileURLToPath(new URL('./thesaurus-data/mandarin.sqlite', import.meta.url));
+export const mandarinFile = join(thesaurusDir, 'mandarin.sqlite');
 export function openMandarin(path = mandarinFile) {
   const identity = existsSync(path) ? createHash('sha256').update(readFileSync(path)).digest('hex') : 'fallback';
   const revision = `pinyin-pro-3.29.5-cedict-v1-${identity}`;
