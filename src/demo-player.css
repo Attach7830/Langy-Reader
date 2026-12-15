@@ -1,0 +1,25 @@
+#watch-demo {
+  flex: none;
+  min-height: 44px;
+  color: var(--ink);
+  background: var(--brand-soft);
+}
+#watch-demo:hover { background: var(--well); }
+#watch-demo svg { width: 16px; height: 16px; }
+#demo-player {
+  width: min(1100px, calc(100vw - 24px), calc(160dvh - 150px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+}
+#demo-player .modal-header { padding: 8px 12px 8px 18px; }
+#demo-player h2 { font-size: 24px; }
+#demo-player video { display: block; width: 100%; aspect-ratio: 8 / 5; background: black; }
+#demo-player [role="status"] { padding: 12px; }
+@media (max-width: 600px), (max-width: 900px) and (pointer: coarse) {
+  #watch-demo { margin-inline-start: auto; }
+  #library-header #library-theme { margin-inline-start: 0; }
+}
+@media (max-width: 380px) {
+  #library-header { column-gap: 3px; padding-inline: 8px; }
+  #watch-demo svg { display: none; }
+}

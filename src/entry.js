@@ -2,6 +2,7 @@ import '@fontsource/dm-sans/latin-400.css';
 import '@fontsource/dm-sans/latin-600.css';
 import './styles.css';
 import './menus.css';
+import './demo-player.js';
 import { setInterfaceLanguage } from './i18n.js';
 import { authenticationGate } from './auth.js';
 import { startup } from './startup.js';

@@ -7,7 +7,7 @@ const read = name => JSON.parse(readFileSync(new URL('./demo-media/' + name, imp
 const recordings = new Map([
   ['demo-story-en', { id: 'demo-note-v2', file: 'note-in-the-book', ...read('note-in-the-book.json') }],
   ['demo-story-zh', { id: 'demo-umbrella-v1', file: 'blue-umbrella', ...read('blue-umbrella.json') }],
-  ['sample', { id: 'demo-coffee-v2', file: 'coffee-spanish', ...read('coffee-spanish.json') }],
+  ['sample', { id: 'demo-coffee-v3', file: 'coffee-spanish', ...read('coffee-spanish.json') }],
 ]);
 const translations = read('translations.json');
 const sampleIDs = new Set(['sample', ...demoSamples.map(sample => sample.id)]);
