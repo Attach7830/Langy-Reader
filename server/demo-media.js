@@ -4,9 +4,11 @@ import { demoSamples } from './demo-samples.js';
 import { RequestError } from './books.js';
 
 const read = name => JSON.parse(readFileSync(new URL('./demo-media/' + name, import.meta.url), 'utf8'));
-const recording = read('note-in-the-book.json');
+const recordings = new Map([
+  ['demo-story-en', { id: 'demo-note-recording', file: 'note-in-the-book', ...read('note-in-the-book.json') }],
+  ['sample', { id: 'demo-coffee-recording', file: 'coffee-spanish', ...read('coffee-spanish.json') }],
+]);
 const translations = read('translations.json');
-const recordingID = 'demo-note-recording';
 const sampleIDs = new Set(['sample', ...demoSamples.map(sample => sample.id)]);
 const coverNames = new Map([['sample','coffee'],['demo-story-en','note'],['demo-story-zh','umbrella']]);
 const sampleCategories = new Set(['spanish', ...demoSamples.map(sample => sample.categoryId)]);
@@ -14,14 +16,16 @@ const sampleCategories = new Set(['spanish', ...demoSamples.map(sample => sample
 // Fixed original sample media only. No external providers, writes, or visitor
 // content are exposed by these demo endpoints.
 export function demoRecording(book, key, text) {
-  if (book.id !== 'demo-story-en' || key !== recording.key || text !== recording.text) return null;
-  return { id: recordingID, state: 'ready', name: 'Sample narration', kind: 'generated',
-    duration: recording.duration, url: '/api/books/demo-story-en/audio/' + recordingID,
+  const recording = recordings.get(book.id);
+  if (!recording || key !== recording.key || text !== recording.text) return null;
+  return { id: recording.id, state: 'ready', name: 'Sample narration', kind: 'generated',
+    duration: recording.duration, url: '/api/books/' + book.id + '/audio/' + recording.id,
     segments: [{ key, start: 0, end: recording.duration, scale: 1, title: book.title }],
     markers: [{ time: 0, title: book.title }], complete: 1, total: 1 };
 }
 export function demoTimings(book, key, text, id) {
-  if (id && id !== recordingID || !demoRecording(book,key,text)) return null;
+  const recording = recordings.get(book.id);
+  if (!recording || (id && id !== recording.id) || !demoRecording(book,key,text)) return null;
   return recording.timings;
 }
 export function demoCoverPath(book) {
@@ -29,8 +33,9 @@ export function demoCoverPath(book) {
   return name ? fileURLToPath(new URL('./demo-media/' + name + '.webp',import.meta.url)) : null;
 }
 export function demoAudioPath(book, id) {
-  if (book.id === 'demo-story-en' && id === recordingID)
-    return fileURLToPath(new URL('./demo-media/note-in-the-book.mp3', import.meta.url));
+  const recording = recordings.get(book.id);
+  if (recording && id === recording.id)
+    return fileURLToPath(new URL('./demo-media/' + recording.file + '.mp3', import.meta.url));
   return null;
 }
 export function demoTranslationJobs(book) {

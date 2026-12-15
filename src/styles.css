@@ -412,7 +412,7 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 .empty-state h2 { color: var(--ink); font-size: 35px; }
 
 .reader-screen { --top-dock-height: 64px; --bottom-dock-height: 61px; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--surface); }
-.reader-top { min-height: var(--top-dock-height); height: auto; padding: 10px 24px; flex-wrap: wrap; gap: 8px 20px; }
+.reader-top { min-height: var(--top-dock-height); height: auto; padding: 10px 24px; flex-wrap: wrap; gap: 8px 20px; position: relative; border-bottom: 0; }
 .reader-heading { flex: 1; }
 .reader-top :is(.back-button, .reader-primary-action, .reader-more > summary) { color: var(--muted); }
 .reader-top :is(.back-button, .reader-primary-action, .reader-more > summary):hover { color: var(--ink); }
@@ -420,10 +420,14 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 #sync-progress[data-state="offline"], #sync-progress[data-state="error"] { color: var(--danger); }
 #sync-progress[data-state="remote"], #sync-progress[data-state="conflict"] { background: var(--brand-soft); }
 .reader-heading, .reader-title { min-width: 0; }
-.reader-title { display: grid; gap: 2px; border-left: 1px solid var(--border); padding-left: 15px; }
+.reader-title { display: grid; gap: 2px; padding-left: 15px; }
+@media (min-width: 1050px) {
+  .reader-title { position: absolute; left: 50%; transform: translateX(-50%); padding: 0; width: min(38%, 520px); text-align: center; pointer-events: none; }
+}
 .reader-title strong, .reader-title span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .reader-title strong { font-size: 15px; font-weight: 600; line-height: 1.3; }
 .reader-title span { font-size: 12px; color: var(--muted); }
+@media (min-width: 1050px) { .reader-title strong { font: 400 24px/1.15 "Instrument Serif", Georgia, serif; } }
 .reader-actions { flex-shrink: 0; gap: 4px; }
 .reader-primary-action { flex: 0 0 auto; gap: 7px; white-space: nowrap; }
 .reader-more { position: relative; }
@@ -445,7 +449,7 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 .summary-toggle[aria-expanded="true"] { background: var(--brand-soft); }
 .reader-stage {
   display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  min-width: 0; min-height: 0; background-color: var(--reader-bg); overflow: hidden;
+  min-width: 0; min-height: 0; background-color: var(--surface); overflow: hidden;
 }
 .reader-stage.summary-open { grid-template-columns: minmax(0, 1fr) var(--panel); }
 :root[data-background="grain"] .reader-stage {
@@ -468,8 +472,8 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 .reading-main:has(.pdf-panning), .reading-main.reader-native-zoom { touch-action: auto; }
 .viewer {
   width: min(100%, var(--page-width)); max-height: 100%; height: 100%; min-height: 0;
-  background: var(--surface); border-radius: 3px; overflow: hidden; outline-offset: 0;
-  box-shadow: 0 1px 3px #15191012, 0 6px 24px #15191008;
+  background: transparent; border-radius: 0; overflow: hidden; outline-offset: 0;
+  box-shadow: none;
   touch-action: inherit;
 }
 .viewer .epub-container { scrollbar-width: none; }
@@ -529,7 +533,7 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 .summary-explanation-section p { margin: 0; }
 .reader-footer {
   display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px;
-  min-height: 61px; padding: 7px 20px; background: var(--surface); border-top: 1px solid var(--border);
+  min-height: 61px; padding: 7px 20px; background: var(--surface); border-top: 0;
 }
 .footer-start, .footer-end, .page-nav, .zoom-controls { display: flex; align-items: center; gap: 7px; }
 .footer-start { flex-wrap: wrap; }

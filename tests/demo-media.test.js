@@ -26,7 +26,7 @@ test('bundled demo media matches the actual sample EPUBs and cue offsets', async
         count++;
       }
       const audio=demoRecording(book,key,text);
-      if(book.id==='demo-story-en') {
+      if(book.id==='demo-story-en' || book.id==='sample' && key==='epub:0') {
         assert.equal(audio.state,'ready');
         assert.ok(audio.duration>40);
         assert.ok(demoAudioPath(book,audio.id).endsWith('.mp3'));

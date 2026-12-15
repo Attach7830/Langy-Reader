@@ -409,6 +409,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <button class="button secondary" id="switch-format" type="button" hidden>Switch to EPUB</button>
         <button class="button quiet reader-primary-action" id="contents-button" type="button" title="Book sections" aria-label="Book sections" aria-controls="contents-dialog"><i data-lucide="list"></i><span>Sections</span></button>
         <button class="button quiet reader-primary-action" id="audio-toggle" type="button" title="Narration" aria-label="Narration" aria-pressed="false"><i data-lucide="headphones"></i><span>Audio</span></button>
+        <button class="icon-button" type="button" data-settings="reading" title="Reading settings" aria-label="Reading settings"><span class="type-icon" aria-hidden="true">Aa</span></button>
         <details id="reader-more" class="reader-more"><summary class="icon-button" aria-label="More reading tools" title="More reading tools">•••</summary><div class="reader-more-menu">
         <button class="icon-button" id="jump-page" type="button" title="Jump to page" aria-label="Jump to page" aria-controls="page-jump-dialog"><i data-lucide="book-open"></i></button>
         <button class="icon-button" id="sync-progress" type="button" title="Sync reading progress" aria-label="Sync reading progress" aria-controls="sync-position-dialog" hidden><i data-lucide="refresh-cw"></i></button>
@@ -419,7 +420,6 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <button class="icon-button" data-open-remote hidden type="button" title="Audio remote" aria-label="Audio remote" aria-haspopup="dialog" aria-controls="playback-remote"><i data-lucide="monitor-smartphone"></i></button>
         <button class="icon-button" id="fullscreen" type="button" title="Full screen" aria-label="Full screen" aria-pressed="false"><i data-lucide="maximize"></i></button>
         <button class="icon-button" id="immersion-toggle" type="button" title="Immersion mode" aria-label="Immersion mode" aria-pressed="false"><i data-lucide="focus"></i></button>
-        <button class="icon-button" type="button" data-settings="reading" title="Reading settings" aria-label="Reading settings"><span class="type-icon" aria-hidden="true">Aa</span></button>
         <button class="button quiet summary-toggle" id="summarize" type="button" aria-label="Page summary" aria-controls="summary-panel" aria-expanded="false"><i data-lucide="sparkles"></i><span>Summary</span></button>
         </div></details>
       </div>
