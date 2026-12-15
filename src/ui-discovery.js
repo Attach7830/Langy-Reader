@@ -19,12 +19,13 @@ export function discoveryScreen({ request, pollMs = 1800 }) {
   function render(state) {
     current = state;
     const busy = state.busy || pending;
-    button.disabled = busy || !state.libraryCount;
-    button.textContent = state.result || state.state === 'error' ? 'Refresh recommendations' : 'Find recommendations';
+    button.disabled = busy || !state.libraryCount || Boolean(state.example);
+    $('#discovery-language').disabled = $('#discovery-focus').disabled = Boolean(state.example);
+    button.textContent = state.example ? 'Find recommendations' : state.result || state.state === 'error' ? 'Refresh recommendations' : 'Find recommendations';
     cancel.hidden = !state.busy; cancel.disabled = false;
     form.setAttribute('aria-busy', String(busy));
-    $('#discovery-connection').textContent = `${state.libraryCount.toLocaleString()} ${state.libraryCount === 1 ? 'book' : 'books'} in your library · Model: ${state.model} (${state.provider})`;
-    $('#discovery-status').textContent = !state.libraryCount ? 'Import a book to get started.' : state.stale && !state.busy ? 'Your library or model has changed, or these results are over a day old. Refresh for current recommendations.'
+    $('#discovery-connection').textContent = state.example ? 'Public demo · Curated examples, not a live AI search' : `${state.libraryCount.toLocaleString()} ${state.libraryCount === 1 ? 'book' : 'books'} in your library · Model: ${state.model} (${state.provider})`;
+    $('#discovery-status').textContent = state.example ? 'Self-host Langy to generate personalized recommendations with your models and library.' : !state.libraryCount ? 'Import a book to get started.' : state.stale && !state.busy ? 'Your library or model has changed, or these results are over a day old. Refresh for current recommendations.'
       : stages[state.state] || (state.state === 'ready' ? `Recommendations ready · ${new Date(state.result.generatedAt).toLocaleString()}` : 'Ready to find books connected to your library.');
     message('#discovery-error', state.error || '');
     $('#discovery-warnings').replaceChildren(...(state.result?.warnings || []).map((text) => element('p', '', text)));
@@ -34,7 +35,7 @@ export function discoveryScreen({ request, pollMs = 1800 }) {
     if (!result || rendered === revision) return;
     rendered = revision;
     $('#discovery-summary').textContent = result.text;
-    $('#discovery-interests').textContent = `${result.interests} Scanned ${result.scannedBooks} books${result.sampledBooks < result.scannedBooks ? `; used ${result.sampledBooks} representative titles for AI context` : ''}. Requested language: ${languageName(result.language)}.`;
+    $('#discovery-interests').textContent = state.example ? result.interests : `${result.interests} Scanned ${result.scannedBooks} books${result.sampledBooks < result.scannedBooks ? `; used ${result.sampledBooks} representative titles for AI context` : ''}. Requested language: ${languageName(result.language)}.`;
     $('#discovery-queries').replaceChildren(...result.queries.map((query) => element('li', '', query)));
     $('#discovery-books').replaceChildren(...result.books.map((book) => {
       const card = element('article', 'discovery-card'), heading = element('h2', '', book.title);
@@ -42,7 +43,7 @@ export function discoveryScreen({ request, pollMs = 1800 }) {
         element('p', '', book.reason), element('p', 'field-note', 'Connected to: ' + book.basedOn.map((item) => item.title).join(' · ')));
       const sources = element('div', 'discovery-sources');
       const archive = element('a', 'button secondary small', 'Search Anna’s Archive');
-      archive.href = `/api/archive/search?${new URLSearchParams({ title: book.title, author: book.authors.join(' ') })}`; archive.target = '_blank'; archive.rel = 'noopener noreferrer'; sources.append(archive);
+      archive.href = `/api/archive/search?${new URLSearchParams({ title: book.title, author: book.authors.join(' ') })}`; archive.target = '_blank'; archive.rel = 'noopener noreferrer'; if (!state.example) sources.append(archive);
       for (const source of book.sources) { const link = sourceLink(source); if (link) sources.append(link); }
       card.append(sources); return card;
     }));
@@ -57,7 +58,7 @@ export function discoveryScreen({ request, pollMs = 1800 }) {
     } catch (error) { if (visible && version === epoch) { message('#discovery-error', error.message); clearTimeout(timer); timer = setTimeout(() => void refresh(), 7000); } }
   }
   form.addEventListener('submit', async (event) => {
-    event.preventDefault(); if (pending || current?.busy || !current?.libraryCount) return;
+    event.preventDefault(); if (pending || current?.busy || current?.example || !current?.libraryCount) return;
     const raw = $('#discovery-language').value.trim(), language = parseLanguage(raw);
     if (raw && !language) return message('#discovery-error', 'Choose a language or enter a valid language code.');
     pending = true; const version = epoch; render({ ...current, error: null });
@@ -77,7 +78,7 @@ export function discoveryScreen({ request, pollMs = 1800 }) {
     async open() {
       visible = true; epoch++; clearTimeout(timer);
       await refresh();
-      if (visible && current && !dirty) { $('#discovery-focus').value = current.focus || ''; if (current.id) $('#discovery-language').value = current.language; }
+      if (visible && current && !dirty) { $('#discovery-focus').value = current.focus || ''; if (current.id || current.example) $('#discovery-language').value = current.language; }
     },
     leave() { visible = false; epoch++; clearTimeout(timer); },
   };

@@ -1,5 +1,15 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Explore connected services and self-hosted tools": "Jelajahi layanan terhubung dan alat hos mandiri",
+  "Audiobooks & Audiobookshelf": "Buku audio dan Audiobookshelf",
+  "Connected libraries": "Perpustakaan terhubung",
+  "E-readers": "Pembaca buku elektronik",
+  "OCR & editing": "OCR dan penyuntingan",
+  "Bulk processing": "Pemrosesan massal",
+  "AI & discovery": "AI dan penemuan buku",
+  "Open the sample OPDS catalog": "Buka katalog contoh OPDS",
+  "Self-host Langy Reader": "Hos mandiri Langy Reader",
+
   "Queue": "Antrean",
   "Recently finished": "Baru selesai",
   "Last 30 minutes": "30 menit terakhir",

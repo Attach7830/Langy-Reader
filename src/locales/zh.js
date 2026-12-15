@@ -1,5 +1,15 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Explore connected services and self-hosted tools": "探索连接服务和自托管工具",
+  "Audiobooks & Audiobookshelf": "有声书与 Audiobookshelf",
+  "Connected libraries": "连接的图书馆",
+  "E-readers": "电子阅读器",
+  "OCR & editing": "OCR 与编辑",
+  "Bulk processing": "批量处理",
+  "AI & discovery": "AI 与图书发现",
+  "Open the sample OPDS catalog": "打开示例 OPDS 目录",
+  "Self-host Langy Reader": "自托管 Langy Reader",
+
   "Queue": "队列",
   "Recently finished": "最近完成",
   "Last 30 minutes": "最近 30 分钟",

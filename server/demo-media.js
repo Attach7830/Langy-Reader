@@ -1,0 +1,66 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { demoSamples } from './demo-samples.js';
+import { RequestError } from './books.js';
+
+const read = name => JSON.parse(readFileSync(new URL('./demo-media/' + name, import.meta.url), 'utf8'));
+const recording = read('note-in-the-book.json');
+const translations = read('translations.json');
+const recordingID = 'demo-note-recording';
+const sampleIDs = new Set(['sample', ...demoSamples.map(sample => sample.id)]);
+const coverNames = new Map([['sample','coffee'],['demo-story-en','note'],['demo-story-zh','umbrella']]);
+const sampleCategories = new Set(['spanish', ...demoSamples.map(sample => sample.categoryId)]);
+
+// Fixed original sample media only. No external providers, writes, or visitor
+// content are exposed by these demo endpoints.
+export function demoRecording(book, key, text) {
+  if (book.id !== 'demo-story-en' || key !== recording.key || text !== recording.text) return null;
+  return { id: recordingID, state: 'ready', name: 'Sample narration', kind: 'generated',
+    duration: recording.duration, url: '/api/books/demo-story-en/audio/' + recordingID,
+    segments: [{ key, start: 0, end: recording.duration, scale: 1, title: book.title }],
+    markers: [{ time: 0, title: book.title }], complete: 1, total: 1 };
+}
+export function demoTimings(book, key, text, id) {
+  if (id && id !== recordingID || !demoRecording(book,key,text)) return null;
+  return recording.timings;
+}
+export function demoCoverPath(book) {
+  const name = coverNames.get(book.id);
+  return name ? fileURLToPath(new URL('./demo-media/' + name + '.webp',import.meta.url)) : null;
+}
+export function demoAudioPath(book, id) {
+  if (book.id === 'demo-story-en' && id === recordingID)
+    return fileURLToPath(new URL('./demo-media/note-in-the-book.mp3', import.meta.url));
+  return null;
+}
+export function demoTranslationJobs(book) {
+  const sample = translations[book.id];
+  if (!sample || book.l1Folder) return [];
+  const total = sample.sections.reduce((sum, s) => sum+s.pairs.length, 0);
+  return [{ id: 'demo-translation-' + book.id, state: 'ready', target: sample.target, complete: total, total }];
+}
+export function readDemoTranslation(book, target, key) {
+  const job = demoTranslationJobs(book).find(j => j.target === target);
+  if (!job) return { job: null };
+  const section = translations[book.id].sections.find(s => s.key === key);
+  return section ? { job, text: section.text, pairs: section.pairs } : { job };
+}
+// The actual OPDS router serves ONLY the three immutable original stories
+// via this adapter. Even guessed private IDs and search queries cannot
+// access visitor uploads nor visitor-specific progress/preferences.
+export function publicSampleLibrary(library) {
+  return {
+    instanceId: 'public-samples',
+    snapshot() {
+      const { books, categories } = library.snapshot();
+      const samples = books.filter(b=>sampleIDs.has(b.id)).map(b=>({...b,thumbnailType:'image/webp'}));
+      return { books: samples, categories: categories.filter(c=>sampleCategories.has(c.id)), updatedAt: Math.max(1, ...samples.map(b=>b.updatedAt || b.addedAt)) };
+    },
+    getBook(id) {
+      if (!sampleIDs.has(id)) throw new RequestError(404,'Book not found.');
+      return {...library.getBook(id),thumbnailType:'image/webp'};
+    },
+    filePath: book => library.filePath(book),
+    coverPath: book => demoCoverPath(book),
+  };
+}

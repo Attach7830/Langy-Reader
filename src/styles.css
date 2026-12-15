@@ -1697,3 +1697,12 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 
 /* Let Android keep one-finger scrolling and reserve library pinches for covers. */
 body[data-auth="ready"]:has(#library-screen:not([hidden])):not(:has(dialog[open])) [data-cover-pinch] { touch-action: pan-x pan-y; }
+
+/* A compact, theme-aware guide to features beyond the isolated public demo. */
+.demo-capabilities { margin-top: 10px; }
+.demo-capabilities > summary { cursor:pointer; color:var(--brand); font-weight:600; }
+.demo-capability-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:8px; margin:12px 0; }
+.demo-capability-grid section { padding:12px; border:1px solid var(--line); border-radius:10px; }
+.demo-capability-grid h3 { margin:0 0 6px; font-size:14px; color:var(--ink); display:flex; align-items:center; gap:6px; font-weight:600; }
+.demo-capability-grid p { margin:0 0 5px; }
+.demo-capability-grid small { display:block; line-height:1.45; font-size:12px; }

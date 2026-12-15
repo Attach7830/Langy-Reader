@@ -1,3 +1,4 @@
+import { demoRecording, demoTimings, demoAudioPath } from './demo-media.js';
 import { ocrSentenceText } from '../shared/ocr-words.js';
 import { maskMatches } from '../shared/exclusion-patterns.js';
 import { filterEpubPages } from '../shared/epub-patterns.js';
@@ -506,10 +507,11 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
 
   function unit(book, key, recording) {
     const row = chapter(book, key);
-    const pinned = recording ? completeAudio.segment(book, key, recording) : null;
+    const sampleTimings = demo ? demoTimings(book,key,row.text,recording) : null;
+    const pinned = recording && !sampleTimings ? completeAudio.segment(book, key, recording) : null;
     if (pinned && pinned.textHash !== row.digest) throw new RequestError(409, 'The book text changed. Generate book audio again.');
     const audio = recording ? pinned && db.prepare('SELECT * FROM audio WHERE id=? AND book=?').get(pinned.audioId, book.id) : audioRow(book, key);
-    const playback = publicAudio(audio);
+    const playback = sampleTimings ? { state: 'ready', timings: sampleTimings, textHash: row.digest } : publicAudio(audio);
     if (book.format === 'epub' && pinned && playback.state === 'ready') {
       playback.timings = completeAudio.epubTiming.apply(recording, pinned, playback.timings);
     }
@@ -913,6 +915,8 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   }
 
   function audioFile(book, id) {
+    const samplePath = demo && demoAudioPath(book,id);
+    if (samplePath) return samplePath;
     const complete = completeAudio.audioFile(book, id);
     if (complete) return complete;
     const row = db.prepare("SELECT id,options FROM audio WHERE book=? AND id=? AND state='ready'").get(book.id, id);
@@ -984,6 +988,11 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
   }
   function narration(book, selected, options) {
     const result = completeAudio.status(book, selected, options);
+    if (demo && previewAudio) {
+      const row = db.prepare("SELECT key,text FROM chapters WHERE book=? AND key='epub:0'").get(book.id);
+      const sample = row && demoRecording(book,row.key,row.text);
+      if (sample) result.audio = sample;
+    }
     if (usage && result.audio.state === 'queued' && book.canEdit !== false)
       result.audio.hold = usage.wait(book.owner || '', 'narration:' + result.audio.id);
     if (book.format === 'pdf' && transcripts.textRevision(book) !== (book.pdfTextSource ?? book.contentRevision ?? '') && !indexed(book)) result.audio = { state: 'missing' };
@@ -1117,7 +1126,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       return completeAudio.savePdfTiming(book, id, body);
     },
     audioSynced(book) {
-      return Boolean(indexed(book) && completeAudio.isSynced(book));
+      return Boolean(indexed(book) && (completeAudio.isSynced(book) || demo && narration(book).audio.state === 'ready' && demoAudioPath(book, narration(book).audio.id)));
     },
     scheduleAudiobook(book, options) { ensure(book); return scheduledAudio.schedule(book, options); },
     scheduleBulkAudiobook(book, replace) { ensure(book); scheduledAudio.scheduleBulk(book, replace); },

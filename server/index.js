@@ -1,3 +1,4 @@
+import { demoTranslationJobs, readDemoTranslation, publicSampleLibrary, demoCoverPath } from './demo-media.js';
 import { registerPlaybackRemote } from './playback-remote.js';
 import { downloadTitle } from './download-filename.js';
 import { pdfEpub } from '../shared/pdf-epub.js';
@@ -264,7 +265,7 @@ app.post('/api/admin/users', async (req, res) => {
 app.patch('/api/admin/users/:id', (req, res) => { accounts.requireAdmin(req.visitor); res.json(accounts.update(req.params.id, req.body ?? {})); scheduler.wake(true); });
 app.post('/api/admin/users/:id/sessions/revoke', (req, res) => { accounts.requireAdmin(req.visitor); res.json(accounts.revokeSessions(req.params.id)); });
 app.post('/api/admin/users/:id/password', async (req, res) => { accounts.requireAdmin(req.visitor); res.json(await accounts.resetPassword(req.params.id, req.body?.password)); });
-app.use('/opds', opdsRouter({ library, demo, onDownload: demo ? undefined : progressSync.bookDocument }));
+app.use('/opds', opdsRouter({ library: demo ? publicSampleLibrary(library) : library, onDownload: demo ? undefined : progressSync.bookDocument }));
 app.use((req, _res, next) => {
   if (accounts.enabled && !usesOwnerAudiobookshelf(req) && /^\/api\/(?:audiobookshelf(?:\/|$)|settings\/audiobookshelf(?:\/|$))/u.test(req.path) && (req.method !== 'GET' || req.path.startsWith('/api/audiobookshelf/'))) throw new RequestError(403, 'Audiobookshelf is managed by the instance owner.');
   if (accounts.enabled && !isAdministrator(req)) {
@@ -433,12 +434,14 @@ if (!demo) {
     // editor is restoring. Shared readers always receive the saved edition.
     res.json(learning.epubText(book, { beforePatterns: req.query.edit === '1' && book.canEdit !== false }));
   });
+}
+{
   const editableEpub = (req, { allowTextEdition = false } = {}) => {
     const book = library.getBook(req.params.id, req.visitor);
     if (book.canEdit === false) throw new RequestError(403, 'Only the book owner can edit its audiobook text or timing.');
     // PDF editions share the saved chapter index. Audio timing still uses
     // the PDF-specific endpoints and must never treat a PDF as an EPUB file.
-    if (allowTextEdition && book.format === 'pdf') {
+    if (!demo && allowTextEdition && book.format === 'pdf') {
       // Completed scans can open the editor while their first index is
       // finishing. The normal editor poll waits for ready text before saving.
       if (!book.ocrComplete && !learning.epubRevision(book)) throw new RequestError(409, 'The simplified EPUB needs indexed OCR or revised PDF text.');
@@ -453,6 +456,7 @@ if (!demo) {
     res.json(learning.epubAudioText(book, req.query.key));
   });
   app.put('/api/books/:id/epub-narration', (req, res) => res.json(learning.saveEpubAudioText(editableEpub(req, { allowTextEdition: true }), req.body)));
+  if (!demo) {
   app.get('/api/books/:id/epub-timing', (req, res) => {
     const book = editableEpub(req);
     const result = learning.epubTiming.list(book);
@@ -461,6 +465,9 @@ if (!demo) {
   });
   app.get('/api/books/:id/epub-timing/:recording', (req, res) => res.json(learning.epubTiming.get(editableEpub(req), req.params.recording, req.query.key)));
   app.put('/api/books/:id/epub-timing/:recording', (req, res) => res.json(learning.epubTiming.save(editableEpub(req), req.params.recording, req.body)));
+  }
+}
+if (!demo) {
   const editablePDF = (req) => {
     const book = library.getBook(req.params.id, req.visitor);
     if (book.canEdit === false) throw new RequestError(403, 'Only the book’s owner can change its PDF text or audio timing.');
@@ -623,7 +630,7 @@ if (!demo) {
   });
 }
 app.get('/api/settings/opds', (req, res) => res.json({
-  available: !demo, path: '/opds', username: !demo && accounts.enabled ? req.visitor?.username || process.env.READER_USER || 'reader' : '',
+  available: true, ...(demo ? { sampleOnly: true } : {}), path: '/opds', username: !demo && accounts.enabled ? req.visitor?.username || process.env.READER_USER || 'reader' : '',
   authenticated: !demo && accounts.enabled, pageSize: opdsPageSize,
 }));
 app.get('/api/storage', async (req, res) => res.json(await storageFor(req.visitor)));
@@ -721,6 +728,20 @@ app.delete('/api/processes/:id', async (req,res) => {
 });
 app.post('/api/discovery', ...(demo ? [limitJobs({ perMinute: 6, perVisitor: 2 })] : []), (req, res) => res.status(202).json(discovery.queue(req.body ?? {}, req.visitor)));
 app.delete('/api/discovery', (req, res) => res.json(discovery.cancel(req.visitor)));
+if (demo) {
+  app.get('/api/books/:id/sentence-translations', (req,res) => {
+    const book = library.getBook(req.params.id, req.visitor);
+    const target = req.query.target || demoTranslationJobs(book)[0]?.target;
+    res.json(readDemoTranslation(book,target,req.query.key));
+  });
+  app.get('/api/books/:id/translation', (req,res) => {
+    const book = library.getBook(req.params.id, req.visitor);
+    const sentenceTranslations = demoTranslationJobs(book);
+    res.json({enabled:false, source:book.language, native:nativeLanguage(req.visitor), languages:sentenceTranslations.map(j=>j.target),
+      sentences:sentenceTranslations[0],sentenceTranslations,jobs:[]});
+  });
+}
+
 app.get('/api/library', async (req, res) => {
   const snapshot = library.snapshot(req.visitor);
   const safeMode = req.visitor?.safeMode === true;
@@ -728,7 +749,7 @@ app.get('/api/library', async (req, res) => {
   const books = snapshot.books.map((book) => {
     const source = library.getBook(book.id, req.visitor);
     const analysis = learning.info(source, { startWork: !safeMode });
-    const sentenceTranslations = safeMode ? [] : translations?.sentences.forBook(source) || [];
+    const sentenceTranslations = safeMode ? [] : demo ? demoTranslationJobs(source) : translations?.sentences.forBook(source) || [];
     return { ...book, ...(safeMode ? { canEdit: false } : {}),
       ...(book.format === 'pdf' ? { epubRevision: learning.epubRevision(source) } : {}),
       ...(book.format === 'epub' ? learning.epubReaderOptions(source) : {}),
@@ -753,7 +774,7 @@ app.get('/api/library', async (req, res) => {
 app.post('/api/library/bulk', async (req, res) => {
   const body = req.body ?? {}, { action, shareWith } = body;
   const processing = ['translate', 'epub', 'audio', 'resync'].includes(action);
-  if (processing && (demo || req.visitor?.safeMode)) throw new RequestError(403, 'Choose a book action.');
+  if (processing && ((demo && action !== 'epub') || req.visitor?.safeMode)) throw new RequestError(403, 'Choose a book action.');
   if (action === 'resync' && body.preview !== undefined && typeof body.preview !== 'boolean')
     throw new RequestError(422, 'Choose a book action.');
   if (action === 'audio' && body.replace !== undefined && typeof body.replace !== 'boolean')
@@ -1009,6 +1030,8 @@ app.get('/api/books/:id/file', (req, res) => {
 });
 app.get('/api/books/:id/cover', async (req, res) => {
   const book = library.getBook(req.params.id, req.visitor);
+  const sampleCover = demo && demoCoverPath(book);
+  if (sampleCover) return res.type('image/webp').sendFile(sampleCover);
   const generated = !book.thumbnailType || req.query.display === '1' && book.coverStyle !== 'auto';
   if (req.query.thumb === '1' && (generated || book.coverStyle === 'auto')) {
     const thumbnail = await library.shelfCover(book).catch(() => null);

@@ -59,8 +59,25 @@ export function openBookDiscovery(dir, { library, ai, demo = false, searchUrl,
     const model = ai.settings();
     return createHash('sha256').update(JSON.stringify([books, input.language, input.focus, model.provider, model.model])).digest('hex');
   }
+  // The public demo runs in a network-isolated environment. Show transparent,
+  // curated sample recommendations rather than sending visitor library data
+  // to external catalogue services or pretending a model performed a search.
+  function demoStatus(books, config) {
+    const basedOn = [{ id: 'sample', title: 'El café de la esquina' }];
+    const exampleBooks = [
+      { id: 'demo-platero', title: 'Platero y yo', authors: ['Juan Ramón Jiménez'], year: 1914,
+        reason: 'Short, lyrical scenes of everyday life and the relationship between the narrator and an animal.', basedOn, sources: [] },
+      { id: 'demo-selva', title: 'Cuentos de la selva', authors: ['Horacio Quiroga'], year: 1918,
+        reason: 'Short tales about animals and human encounters, a natural next step from short narrative samples.', basedOn, sources: [] }
+    ];
+    return { state: 'ready', example: true, demo: true, busy: false, libraryCount: books.length, language: 'es', focus: '', model: config.model, provider: config.provider,
+      result: { text: 'Examples of recommendations connected to the original Spanish demo story.',
+        interests: 'Short fiction and familiar settings.', scannedBooks: 0, sampledBooks: 0, language: 'es', generatedAt: 0, queries: [],
+        books: exampleBooks.filter(book => !books.some(owned => titleKey(owned.title) === titleKey(book.title))) } };
+  }
   function status(visitor) {
     prune(); const row = rowFor(visitor), books = booksFor(visitor), config = ai.settings();
+    if (demo) return demoStatus(books, config);
     const result = row?.result ? JSON.parse(row.result) : null;
     if (result) { const owned = new Set(books.map((book) => titleKey(book.title))); result.books = result.books.filter((book) => !owned.has(titleKey(book.title))); }
     const input = row ? JSON.parse(row.request) : {};
@@ -73,6 +90,7 @@ export function openBookDiscovery(dir, { library, ai, demo = false, searchUrl,
     prune();
     const books = booksFor(visitor);
     if (!books.length) throw new RequestError(422, 'Add a book to your library before requesting recommendations.');
+    if (demo) { preferences(body, books); return status(visitor); }
     const input = preferences(body, books), saved = rowFor(visitor), digest = signature(books, input);
     if (busy(saved?.state)) return status(visitor);
     if (ai.reuseEnabled?.() !== false && !body.refresh && saved?.state === 'ready' && saved.signature === digest && Date.now() - saved.created < 86400000) return status(visitor);

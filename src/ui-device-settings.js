@@ -22,7 +22,7 @@ export function deviceSettings() {
       $('#opds-connection').hidden = !settings.available;
       if (settings.available) {
         $('#opds-url').value = new URL(settings.path, location.origin).href;
-        $('#opds-auth').textContent = settings.authenticated
+        $('#opds-auth').textContent = settings.sampleOnly ? 'Public sample catalog · Only the three original demo stories are published; your uploads remain private.' : settings.authenticated
           ? `Username: ${settings.username}. Use the password configured for this Langy installation.`
           : 'No login is configured. Devices that can reach this address can browse and download your books. Set READER_USER and READER_PASSWORD in your server’s .env file to require a login.';
       }

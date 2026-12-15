@@ -164,11 +164,11 @@ test('OPDS browses EPUBs, categories and search with bounded feeds, and download
   assert.ok(!JSON.stringify(storage).includes(folder));
 });
 
-test('demo OPDS is disabled and storage shows only this visitor’s allowance', async (t) => {
+test('demo OPDS exposes only original samples and storage shows only this visitor’s allowance', async (t) => {
   const { start, epub } = await fixture(t, { demo: true });
   const base = await start();
   for (const path of ['/opds', '/opds/books', '/opds/categories', '/opds/search.xml', '/opds/books/sample/file.epub', '/opds/books/sample/cover']) {
-    assert.equal((await fetch(base + path)).status, 404, path);
+    assert.equal((await fetch(base + path)).status, 200, path);
   }
   const initial = await fetch(base + '/api/storage');
   const cookie = initial.headers.get('set-cookie').split(';')[0];
@@ -177,14 +177,19 @@ test('demo OPDS is disabled and storage shows only this visitor’s allowance', 
   const body = new FormData();
   body.set('file', new Blob([epub], { type: 'application/epub+zip' }), 'personal.epub');
   const imported = await fetch(base + '/api/books', { method: 'POST', headers: { Cookie: cookie }, body });
-  assert.equal(imported.status, 201, await imported.text());
+  assert.equal(imported.status, 201);
+  const privateBook = await imported.json();
+  const publicFeed = await (await fetch(base + '/opds/books', { headers: { Cookie: cookie } })).text();
+  assert.ok(!publicFeed.includes(privateBook.id));
+  assert.equal((await fetch(base + '/opds/books/' + privateBook.id + '/file.epub', {headers:{Cookie:cookie}})).status, 404);
+  assert.equal((await fetch(base + '/opds/books/' + privateBook.id + '/cover', {headers:{Cookie:cookie}})).status, 404);
   const after = await (await fetch(base + '/api/storage', { headers: { Cookie: cookie } })).json();
   assert.equal(after.usedBytes, epub.length);
   assert.equal(after.availableBytes, before.totalBytes - epub.length);
   const otherVisitor = await (await fetch(base + '/api/storage')).json();
   assert.equal(otherVisitor.usedBytes, 0);
   assert.deepEqual(await (await fetch(base + '/api/settings/opds')).json(), {
-    available: false, path: '/opds', username: '', authenticated: false, pageSize: 20,
+    available: true, sampleOnly: true, path: '/opds', username: '', authenticated: false, pageSize: 20,
   });
 });
 

@@ -202,3 +202,19 @@ test('the actual AI adapter uses the chosen local model for both stages and requ
   for (const call of calls) { assert.equal(call.url, 'http://local-ai.test:11434/api/chat'); assert.equal(call.body.model, 'qwen3:8b'); assert.equal(call.body.think, false); assert.equal(call.body.format.type, 'object'); }
   assert.match(calls[1].body.messages[1].content, /ONLY exact IDs/u); assert.match(calls[1].body.messages[1].content, /candidate texts have not been analyzed/u);
 });
+
+test('network-isolated demo exposes labeled example recommendations without external requests or a model job', async t => {
+  const f = await fixture(t);
+  await f.discovery.close();
+  const demo = openBookDiscovery(f.dir, { ...f.parameters, demo: true });
+  t.after(() => demo.close());
+  const status = demo.status({id:'demo-visitor'});
+  assert.equal(status.example, true);
+  assert.equal(status.result.books.length, 2);
+  assert.equal(status.result.scannedBooks, 0);
+  assert.equal(demo.queue({language:'es'}, {id:'demo-visitor'}).example, true);
+  assert.equal(demo.status({id:'other-visitor'}).example, true);
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.plans.length, 0);
+  assert.deepEqual(demo.processRows(), []);
+});

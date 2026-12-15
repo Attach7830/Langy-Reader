@@ -193,9 +193,20 @@
       <div id="demo-note" class="demo-note" hidden>
         <i data-lucide="info"></i>
         <div>
-          <strong>Demo use only</strong>
-          <p>Translations and summaries can take longer on the shared demo server. For faster responses, <a href="https://github.com/Attach7830/Langy-Reader#run-it-on-your-server">self-host Langy Reader</a> and connect your own AI server in Settings → AI connection.</p>
-          <p>Demo uploads are private to this browser and expire after 24 hours. Up to 4 books, 20 MiB each.</p>
+          <strong>Explore Langy Reader</strong>
+          <p>Try contextual word help, page summaries and questions with the shared local AI. Play the sample audiobook in <em>The Note in the Book</em> or open sentence translations in the Spanish and English stories.</p>
+          <p>Your uploads are private to this browser and expire after 24 hours (4 books, 20 MiB each). Test EPUB tools on your own uploads, including bulk edits.</p>
+          <details class="demo-capabilities"><summary>Explore connected services and self-hosted tools</summary>
+            <div class="demo-capability-grid">
+              <section><h3><i data-lucide="headphones"></i> Audiobooks &amp; Audiobookshelf</h3><p>Generate narration with Kokoro, align an existing recording and sync listening progress with Audiobookshelf.</p><small>Sample audiobook available; live generation and ABS require your server.</small></section>
+              <section><h3><i data-lucide="library-big"></i> Connected libraries</h3><p>Browse and import from Kavita using OPDS, or connect your Anna’s Archive membership for permitted books.</p><small>External library connections require self-hosting.</small></section>
+              <section><h3><i data-lucide="monitor-smartphone"></i> E-readers</h3><p>Browse Langy’s OPDS feed from an e-reader. Connect KOReader’s progress-sync server to continue across devices.</p><a href="/opds" target="_blank" rel="noopener">Open the sample OPDS catalog</a></section>
+              <section><h3><i data-lucide="file-scan"></i> OCR &amp; editing</h3><p>Convert scanned images or PDFs to readable EPUB text; review extracted text, edit chapter titles and exclude passages or patterns.</p><small>Test EPUB editing here; OCR needs a configured provider.</small></section>
+              <section><h3><i data-lucide="list"></i> Bulk processing</h3><p>Select multiple books to apply EPUB settings, translate, generate audio, re-sync recordings or manage metadata.</p><small>Try bulk EPUB editing with your uploads.</small></section>
+              <section><h3><i data-lucide="sparkles"></i> AI &amp; discovery</h3><p>Use Ollama locally, OpenAI or compatible APIs for contextual help, and discover book recommendations based on your reading library.</p><small>Explore sample recommendations here; live discovery requires self-hosting.</small></section>
+            </div>
+            <p><a href="https://github.com/Attach7830/Langy-Reader#run-it-on-your-server">Self-host Langy Reader</a> to connect your own services, enable full book generation and keep your private library.</p>
+          </details>
         </div>
       </div>
       <div class="library-toolbar">

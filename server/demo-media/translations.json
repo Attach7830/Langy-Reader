@@ -1,0 +1,335 @@
+{
+  "sample": {
+    "target": "en",
+    "sections": [
+      {
+        "key": "epub:0",
+        "text": "Capítulo 1 Una taza para llevar Todos los sábados, Inés va al café de la esquina. Siempre pide lo mismo: un café con leche y un vaso de agua. Hoy, cuando entra, el dueño está debajo de una mesa. —¿Busca algo? —pregunta Inés. —La llave de la puerta de atrás —dice el dueño—. Mi gato la tiene. Inés mira al gato. Está sentado al lado de la ventana. Tiene la llave debajo de una pata y mira a todos como si fuera el dueño del café. —¿Quieres leche? —le pregunta Inés. El gato se levanta. Inés pone un poco de leche en un plato. Cuando el gato se acerca al plato, ella recoge la llave. El dueño sonríe y abre la puerta de atrás. Hace mucho frío en el patio. Al salir, el dueño ve algo debajo de una silla: una caja pequeña con un sombrero rojo dentro. En la caja hay una nota. «Gracias por cuidar de mi gato. El sombrero es para él». Inés vuelve al salón con la caja. El gato ya no está al lado de la ventana. Ahora está sentado en la silla de Inés. Tiene una pata encima del plato vacío. —Creo que también quiere mi café —dice Inés. El dueño pone una taza sobre la mesa. Al lado de la taza deja el sombrero. El gato lo huele, mira la taza y se mete en la caja. Inés se sienta en la otra silla. Por fin toma su café, pero tiene que poner la taza muy cerca de ella. Cuando el gato sale de la caja, se lleva el sombrero en la boca.",
+        "pairs": [
+          {
+            "from": 0,
+            "to": 81,
+            "translation": "Chapter 1 · A cup to go. Every Saturday, Inés goes to the café on the corner."
+          },
+          {
+            "from": 82,
+            "to": 141,
+            "translation": "She always orders the same thing: a coffee with milk and a glass of water."
+          },
+          {
+            "from": 142,
+            "to": 273,
+            "translation": "Today, when she comes in, the owner is under a table. ‘Looking for something?’ asks Inés. ‘The key to the back door,’ says the owner."
+          },
+          {
+            "from": 274,
+            "to": 291,
+            "translation": "My cat has it."
+          },
+          {
+            "from": 292,
+            "to": 310,
+            "translation": "Inés looks at the cat."
+          },
+          {
+            "from": 311,
+            "to": 346,
+            "translation": "He is sitting next to the window."
+          },
+          {
+            "from": 347,
+            "to": 464,
+            "translation": "He has the key under one paw and looks at everyone as though he were the café owner. ‘Do you want milk?’ Inés asks him."
+          },
+          {
+            "from": 465,
+            "to": 484,
+            "translation": "The cat gets up."
+          },
+          {
+            "from": 485,
+            "to": 524,
+            "translation": "Inés puts a little milk on a plate."
+          },
+          {
+            "from": 525,
+            "to": 581,
+            "translation": "When the cat comes over to the plate, she picks up the key."
+          },
+          {
+            "from": 582,
+            "to": 624,
+            "translation": "The owner smiles and opens the back door."
+          },
+          {
+            "from": 625,
+            "to": 653,
+            "translation": "It is very cold on the patio."
+          },
+          {
+            "from": 654,
+            "to": 747,
+            "translation": "As he goes outside, the owner sees something under a chair: a small box with a red hat inside."
+          },
+          {
+            "from": 748,
+            "to": 772,
+            "translation": "There is a note in the box."
+          },
+          {
+            "from": 773,
+            "to": 804,
+            "translation": "‘Thank you for taking care of my cat."
+          },
+          {
+            "from": 805,
+            "to": 829,
+            "translation": "The hat is for him.’"
+          },
+          {
+            "from": 830,
+            "to": 863,
+            "translation": "Inés goes back inside with the box."
+          },
+          {
+            "from": 864,
+            "to": 905,
+            "translation": "The cat is no longer next to the window."
+          },
+          {
+            "from": 906,
+            "to": 945,
+            "translation": "Now he is sitting in Inés’s chair."
+          },
+          {
+            "from": 946,
+            "to": 1029,
+            "translation": "He has a paw on the empty plate. ‘I think he wants my coffee too,’ says Inés."
+          },
+          {
+            "from": 1030,
+            "to": 1067,
+            "translation": "The owner puts a cup on the table."
+          },
+          {
+            "from": 1068,
+            "to": 1104,
+            "translation": "Next to the cup, he leaves the hat."
+          },
+          {
+            "from": 1105,
+            "to": 1157,
+            "translation": "The cat sniffs it, looks at the cup, and climbs into the box."
+          },
+          {
+            "from": 1158,
+            "to": 1190,
+            "translation": "Inés sits in the other chair."
+          },
+          {
+            "from": 1191,
+            "to": 1260,
+            "translation": "At last she drinks her coffee, but she has to keep the cup very close to her."
+          },
+          {
+            "from": 1261,
+            "to": 1325,
+            "translation": "When the cat comes out of the box, he carries the hat in his mouth."
+          }
+        ]
+      },
+      {
+        "key": "epub:1",
+        "text": "Capítulo 2 El dueño de la mesa El sábado siguiente, Inés vuelve al café. Esta vez, la mesa al lado de la ventana tiene un papel encima. El papel dice: «Reservado». —¿Para quién es la mesa? —pregunta Inés. El dueño señala la silla. El gato está allí, con el sombrero rojo en la cabeza. Al lado hay un plato de leche. Inés se ríe y se sienta en otra mesa. El dueño le lleva un café con leche. También le trae un vaso de agua. Cuando mira otra vez a la ventana, el gato ya no está. Está caminando hacia la mesa de Inés con el sombrero en la boca. Lo deja al lado del vaso y se sienta. —Puedes quedarte aquí —dice Inés—. Pero el café es mío. El gato cierra los ojos. El dueño toma el papel de la otra mesa y lo pone delante del gato. Desde ese día, hay dos sillas reservadas para los sábados.",
+        "pairs": [
+          {
+            "from": 0,
+            "to": 72,
+            "translation": "Chapter 2 · The owner of the table. The following Saturday, Inés returns to the café."
+          },
+          {
+            "from": 73,
+            "to": 135,
+            "translation": "This time, there is a piece of paper on the table by the window."
+          },
+          {
+            "from": 136,
+            "to": 204,
+            "translation": "The paper says ‘Reserved.’ ‘Who is the table for?’ asks Inés."
+          },
+          {
+            "from": 205,
+            "to": 230,
+            "translation": "The owner points to the chair."
+          },
+          {
+            "from": 231,
+            "to": 284,
+            "translation": "The cat is there, wearing the red hat on his head."
+          },
+          {
+            "from": 285,
+            "to": 315,
+            "translation": "Beside him is a plate of milk."
+          },
+          {
+            "from": 316,
+            "to": 353,
+            "translation": "Inés laughs and sits at another table."
+          },
+          {
+            "from": 354,
+            "to": 390,
+            "translation": "The owner brings her a coffee with milk."
+          },
+          {
+            "from": 391,
+            "to": 423,
+            "translation": "He also brings her a glass of water."
+          },
+          {
+            "from": 424,
+            "to": 478,
+            "translation": "When she looks at the window again, the cat is no longer there."
+          },
+          {
+            "from": 479,
+            "to": 543,
+            "translation": "He is walking toward Inés’s table with the hat in his mouth."
+          },
+          {
+            "from": 544,
+            "to": 616,
+            "translation": "He leaves it by the glass and sits down. ‘You can stay here,’ says Inés."
+          },
+          {
+            "from": 617,
+            "to": 637,
+            "translation": "But the coffee is mine."
+          },
+          {
+            "from": 638,
+            "to": 662,
+            "translation": "The cat closes his eyes."
+          },
+          {
+            "from": 663,
+            "to": 729,
+            "translation": "The owner takes the paper from the other table and puts it in front of the cat."
+          },
+          {
+            "from": 730,
+            "to": 788,
+            "translation": "From that day on, two chairs are reserved for Saturdays."
+          }
+        ]
+      }
+    ]
+  },
+  "demo-story-en": {
+    "target": "es",
+    "sections": [
+      {
+        "key": "epub:0",
+        "text": "Chapter 1 The Note in the Book On a rainy Tuesday, Lena found a note inside a library book. “If you reach the last page,” it said, “please tell me whether the dog gets home.” There was no name, only a small drawing of a dog with one dark ear. Lena almost put the book back. She had a train to catch and a long list of things to do. But she wanted to know about the dog, too. She read on the train. She read while her soup was warming. That evening, she reached the last page. The dog was safe. The next morning, she returned the book with a new note: “He gets home. His family leaves a light on for him.” A week later, the librarian handed Lena a small envelope. Inside was another drawing. This time, the dog was sleeping beside a little girl. Underneath, someone had written, “Thank you. I was afraid to finish it.” Lena smiled. She had thought she was reading a story alone.",
+        "pairs": [
+          {
+            "from": 0,
+            "to": 91,
+            "translation": "Capítulo 1 · La nota en el libro. Un martes lluvioso, Lena encontró una nota dentro de un libro de la biblioteca."
+          },
+          {
+            "from": 92,
+            "to": 174,
+            "translation": "«Si llegas a la última página», decía, «por favor dime si el perro llega a casa»."
+          },
+          {
+            "from": 175,
+            "to": 242,
+            "translation": "No había ningún nombre, solo un pequeño dibujo de un perro con una oreja oscura."
+          },
+          {
+            "from": 243,
+            "to": 273,
+            "translation": "Lena estuvo a punto de devolver el libro."
+          },
+          {
+            "from": 274,
+            "to": 331,
+            "translation": "Tenía que tomar un tren y una larga lista de cosas que hacer."
+          },
+          {
+            "from": 332,
+            "to": 374,
+            "translation": "Pero ella también quería saber qué le pasaba al perro."
+          },
+          {
+            "from": 375,
+            "to": 397,
+            "translation": "Leyó en el tren."
+          },
+          {
+            "from": 398,
+            "to": 434,
+            "translation": "Leyó mientras se calentaba la sopa."
+          },
+          {
+            "from": 435,
+            "to": 475,
+            "translation": "Esa noche llegó a la última página."
+          },
+          {
+            "from": 476,
+            "to": 493,
+            "translation": "El perro estaba a salvo."
+          },
+          {
+            "from": 494,
+            "to": 565,
+            "translation": "A la mañana siguiente devolvió el libro con una nueva nota: «Llega a casa."
+          },
+          {
+            "from": 566,
+            "to": 604,
+            "translation": "Su familia le deja una luz encendida»."
+          },
+          {
+            "from": 605,
+            "to": 662,
+            "translation": "Una semana después, la bibliotecaria le entregó a Lena un pequeño sobre."
+          },
+          {
+            "from": 663,
+            "to": 690,
+            "translation": "Dentro había otro dibujo."
+          },
+          {
+            "from": 691,
+            "to": 744,
+            "translation": "Esta vez el perro dormía junto a una niña."
+          },
+          {
+            "from": 745,
+            "to": 789,
+            "translation": "Debajo alguien había escrito: «Gracias."
+          },
+          {
+            "from": 790,
+            "to": 817,
+            "translation": "Me daba miedo terminarlo»."
+          },
+          {
+            "from": 818,
+            "to": 830,
+            "translation": "Lena sonrió."
+          },
+          {
+            "from": 831,
+            "to": 877,
+            "translation": "Había pensado que estaba leyendo una historia sola."
+          }
+        ]
+      }
+    ]
+  }
+}

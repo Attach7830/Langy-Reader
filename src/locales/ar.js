@@ -1,5 +1,15 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Explore connected services and self-hosted tools": "استكشف الخدمات المتصلة وأدوات الاستضافة الذاتية",
+  "Audiobooks & Audiobookshelf": "الكتب الصوتية وAudiobookshelf",
+  "Connected libraries": "المكتبات المتصلة",
+  "E-readers": "قارئات الكتب الإلكترونية",
+  "OCR & editing": "التعرف الضوئي والتحرير",
+  "Bulk processing": "المعالجة المجمعة",
+  "AI & discovery": "الذكاء الاصطناعي واكتشاف الكتب",
+  "Open the sample OPDS catalog": "افتح نموذج كتالوج OPDS",
+  "Self-host Langy Reader": "استضافة Langy Reader ذاتيًا",
+
   "Queue": "قائمة الانتظار",
   "Recently finished": "المهام المكتملة مؤخرًا",
   "Last 30 minutes": "آخر 30 دقيقة",

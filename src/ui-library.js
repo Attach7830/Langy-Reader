@@ -176,7 +176,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   let snapshot = { categories: [], books: [], maxUpload: 120 * 1024 ** 2, demo: false };
   const editableTiming = (book) => !safeMode && !snapshot.demo && ['pdf', 'epub'].includes(book?.format) && book.canEdit !== false;
   const editablePdf = (book) => book?.format === 'pdf' && editableTiming(book);
-  const editableEpub = (book) => !snapshot.offline && editableTiming(book)
+  const editableEpub = (book) => !snapshot.offline && (editableTiming(book) || snapshot.demo && !safeMode && book?.format === 'epub' && book.canEdit !== false)
     && (book.format === 'epub' || book.ocrComplete || Boolean(book.epubRevision));
   const selection = librarySelection({ render, refresh, safeMode, editableEpub,
     nativeLanguage: () => preferences().nativeLanguage,
@@ -840,7 +840,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     } };
     audioUI.reset();
     learningBook = book;
-    translation.show(book, !snapshot.demo && !safeMode && book.canEdit !== false);
+    translation.show(book, !safeMode && (snapshot.demo ? Boolean(book.sentenceTranslations?.length) : book.canEdit !== false));
     $('#learning-pdf-tools').hidden = $('#review-pdf-text').hidden = !editablePdf(book);
     const timing = $('#adjust-audio-timing');
     timing.hidden = !editableTiming(book);

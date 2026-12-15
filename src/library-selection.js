@@ -181,7 +181,7 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
     tools.reset(books);
     $('#bulk-skipped').open = false;
     const options = ownerActions.filter(([key]) => {
-      if (!books.length || snapshot.demo && processing(key)) return false;
+      if (!books.length || snapshot.demo && processing(key) && key !== 'epub') return false;
       if (key === 'share') return snapshot.sharingAvailable;
       if (key === 'translate') return snapshot.sentenceTranslationEnabled && books.some(book => !book.l1Folder);
       return true;
