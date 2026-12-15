@@ -1,5 +1,13 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Delete selected books": "Hapus buku yang dipilih",
+  "Books deleted": "Buku dihapus",
+  "Delete the listed books and all their Langy recordings? This includes selected books hidden by filters. This cannot be undone.": "Hapus buku dalam daftar dan semua rekaman Langy terkait? Buku terpilih yang disembunyikan oleh filter juga akan dihapus. Tindakan ini tidak dapat dibatalkan.",
+  "Langy Reader · Demo": "Langy Reader · Demo",
+  "Download the demo": "Unduh demo",
+  "Global dictionaries and thesaurus": "Kamus dan tesaurus global",
+  "Download all missing": "Unduh semua yang belum tersedia",
+  "Check installed dictionaries": "Periksa kamus terpasang",
   "Explore connected services and self-hosted tools": "Jelajahi layanan terhubung dan alat hos mandiri",
   "Audiobooks & Audiobookshelf": "Buku audio dan Audiobookshelf",
   "Connected libraries": "Perpustakaan terhubung",

@@ -1,5 +1,13 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Delete selected books": "删除所选书籍",
+  "Books deleted": "已删除书籍",
+  "Delete the listed books and all their Langy recordings? This includes selected books hidden by filters. This cannot be undone.": "删除列出的书籍及其所有 Langy 录音？包括被筛选条件隐藏的已选书籍。此操作无法撤销。",
+  "Langy Reader · Demo": "Langy Reader · 演示",
+  "Download the demo": "下载演示视频",
+  "Global dictionaries and thesaurus": "全局词典和同义词库",
+  "Download all missing": "下载所有缺失项",
+  "Check installed dictionaries": "检查已安装的词典",
   "Explore connected services and self-hosted tools": "探索连接服务和自托管工具",
   "Audiobooks & Audiobookshelf": "有声书与 Audiobookshelf",
   "Connected libraries": "连接的图书馆",

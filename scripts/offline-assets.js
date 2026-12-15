@@ -15,7 +15,7 @@ await writeFile('dist/offline-assets.json', JSON.stringify({ version: createHash
 const mediaDir = 'src/demo-media';
 const parts = (await readdir(mediaDir)).filter(name => /^langy\.mp4\.part-\d+$/u.test(name)).sort();
 const demo = Buffer.concat(await Promise.all(parts.map(name => readFile(join(mediaDir, name)))));
-if (createHash('sha256').update(demo).digest('hex') !== '3520f7ee61cd3e9227b02d46f96e4adc2fd39ccbc75bdf543ae58db12fec7266') {
+if (createHash('sha256').update(demo).digest('hex') !== '477cc01d3c7a279370f68564df0ad748661b5ccb1156a37133e86234c42ad849') {
   throw new Error('Missing or invalid Langy demo video parts');
 }
 await writeFile('dist/langy-demo-voiced.mp4', demo);

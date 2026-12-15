@@ -2321,3 +2321,44 @@ test('translation panel selects L1, opens a chosen language explicitly and permi
   assert.equal(get('#translation-read').getAttribute('href'),'#read/book/sentences/en');
   dialog.close();
 });
+
+test('Delete reviews only owned books, respects text input and retries only failed deletions', async t => {
+  const { window } = await browser(t), get = selector => document.querySelector(selector);
+  let books = ['Alpha', 'Beta', 'Received'].map(title => ({
+    title, id: title, format: 'epub', language: 'es', author: '', canEdit: title !== 'Received', sharedWithMe: title === 'Received',
+  }));
+  const calls = [], removed = [];
+  globalThis.fetch = async (path, options) => {
+    if (path === '/api/library') return Response.json({ books, categories: [], storage: { available: false } });
+    assert.equal(options.method, 'DELETE');
+    const id = path.split('/').pop();
+    calls.push(id);
+    if (id === 'Beta' && calls.length === 2) return Response.json({ error: 'Try again' }, { status: 409 });
+    books = books.filter(book => book.id !== id);
+    return new Response(null, { status: 204 });
+  };
+  const ui = libraryScreen({ progress: {}, onRemove: id => removed.push(id) });
+  t.after(() => ui.dispose());
+  await ui.refresh();
+  get('#select-books').click();
+  get('#bulk-all').click();
+  const press = selector => get(selector).dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+  press('#search');
+  assert.equal(get('#bulk-dialog').open, false);
+  press('#bulk-all');
+  assert.equal(get('#bulk-dialog').open, true);
+  assert.equal(document.activeElement, get('#bulk-apply'));
+  assert.equal(get('#bulk-titles').children.length, 2);
+  assert.equal(get('#bulk-delete-warning').hidden, false);
+  get('#bulk-dialog').close();
+  assert.deepEqual(calls, []);
+  press('#bulk-all');
+  get('#bulk-apply').click();
+  await until(() => !get('#bulk-failures').hidden);
+  assert.deepEqual(removed, ['Alpha']);
+  assert.equal(get('#bulk-titles').textContent, 'Beta');
+  get('#bulk-apply').click();
+  await until(() => get('#bulk-toolbar').hidden);
+  assert.deepEqual(calls, ['Alpha', 'Beta', 'Beta']);
+  assert.deepEqual(removed, ['Alpha', 'Beta']);
+});

@@ -1,5 +1,13 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Delete selected books": "Excluir livros selecionados",
+  "Books deleted": "Livros excluídos",
+  "Delete the listed books and all their Langy recordings? This includes selected books hidden by filters. This cannot be undone.": "Excluir os livros listados e todas as suas gravações do Langy? Isso inclui os livros selecionados ocultos pelos filtros. Esta ação não pode ser desfeita.",
+  "Langy Reader · Demo": "Langy Reader · Demonstração",
+  "Download the demo": "Baixar a demonstração",
+  "Global dictionaries and thesaurus": "Dicionários e tesauro globais",
+  "Download all missing": "Baixar todos os que faltam",
+  "Check installed dictionaries": "Verificar dicionários instalados",
   "Explore connected services and self-hosted tools": "Explorar serviços conectados e ferramentas de auto-hospedagem",
   "Audiobooks & Audiobookshelf": "Audiolivros e Audiobookshelf",
   "Connected libraries": "Bibliotecas conectadas",

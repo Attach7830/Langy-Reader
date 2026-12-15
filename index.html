@@ -158,10 +158,10 @@
       <h2 id="demo-player-title">Langy Reader · Demo</h2>
       <button type="button" class="icon-button" aria-label="Close" autofocus><i data-lucide="x" aria-hidden="true"></i></button>
     </div>
-    <video controls playsinline preload="none" aria-labelledby="demo-player-title" data-src="/langy-demo-voiced.mp4?v=3520f7ee61cd">
+    <video controls playsinline preload="none" aria-labelledby="demo-player-title" data-src="/langy-demo-voiced.mp4?v=477cc01d3c7a">
       <track kind="captions" srclang="en" label="English" src="/langy-demo-voiced.vtt">
     </video>
-    <p role="status" hidden>Video unavailable. <a href="/langy-demo-voiced.mp4?v=3520f7ee61cd" download>Download the demo</a></p>
+    <p role="status" hidden>Video unavailable. <a href="/langy-demo-voiced.mp4?v=477cc01d3c7a" download>Download the demo</a></p>
   </dialog>
 
   <main id="library-screen" class="library-layout">
@@ -651,6 +651,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <p class="field-note">Langy checks word timing against the text using your chosen recording or the latest one for each book. Audio files stay unchanged.</p>
           <p class="field-note" role="status" id="bulk-resync-check" hidden>Checking recordings…</p>
         </fieldset>
+        <p id="bulk-delete-warning" class="form-error" hidden>Delete the listed books and all their Langy recordings? This includes selected books hidden by filters. This cannot be undone.</p>
         <details id="bulk-review"><summary id="bulk-summary"></summary><ol id="bulk-titles" data-user-content></ol></details>
         <details id="bulk-skipped" hidden><summary><span>Skipped</span> · <span id="bulk-skipped-count"></span></summary>
           <p class="field-note" id="bulk-skip-reason"></p><ul id="bulk-skipped-books" data-user-content></ul>

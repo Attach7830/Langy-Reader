@@ -1,5 +1,13 @@
 // Interface text. Values are plain text, never HTML.
 export default {
+  "Delete selected books": "चुनी हुई किताबें हटाएँ",
+  "Books deleted": "किताबें हटाई गईं",
+  "Delete the listed books and all their Langy recordings? This includes selected books hidden by filters. This cannot be undone.": "सूची की किताबें और उनकी सभी Langy रिकॉर्डिंग हटाएँ? फ़िल्टर से छिपी चुनी हुई किताबें भी हटेंगी। इसे वापस नहीं किया जा सकता।",
+  "Langy Reader · Demo": "Langy Reader · डेमो",
+  "Download the demo": "डेमो डाउनलोड करें",
+  "Global dictionaries and thesaurus": "सभी के लिए शब्दकोश और पर्यायवाची कोश",
+  "Download all missing": "सभी अनुपलब्ध सामग्री डाउनलोड करें",
+  "Check installed dictionaries": "इंस्टॉल किए गए शब्दकोश जाँचें",
   "Explore connected services and self-hosted tools": "कनेक्टेड सेवाएँ और स्व-होस्टेड टूल देखें",
   "Audiobooks & Audiobookshelf": "ऑडियोबुक और Audiobookshelf",
   "Connected libraries": "कनेक्टेड पुस्तकालय",

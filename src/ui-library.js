@@ -178,7 +178,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const editablePdf = (book) => book?.format === 'pdf' && editableTiming(book);
   const editableEpub = (book) => !snapshot.offline && (editableTiming(book) || snapshot.demo && !safeMode && book?.format === 'epub' && book.canEdit !== false)
     && (book.format === 'epub' || book.ocrComplete || Boolean(book.epubRevision));
-  const selection = librarySelection({ render, refresh, safeMode, editableEpub,
+  const selection = librarySelection({ render, refresh, onRemove, safeMode, editableEpub,
     nativeLanguage: () => preferences().nativeLanguage,
     revised: book => chapterLists.delete(chapterKey(book)) });
   function openEpubTools(book) {

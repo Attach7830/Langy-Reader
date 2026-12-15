@@ -7,12 +7,12 @@ const personal = [
   ['star', 'Mark as Currently reading'], ['unstar', 'Remove from Currently reading'],
   ['aside', 'Set aside'], ['return', 'Return to shelf'],
 ];
-const ownerActions = [['share', 'Share books with users'], ['move', 'Move to category'], ['series', 'Set series'], ['covers', 'Fill book covers'], ...bulkTools, ['analyze', 'Analyze again']];
+const ownerActions = [['share', 'Share books with users'], ['move', 'Move to category'], ['series', 'Set series'], ['covers', 'Fill book covers'], ...bulkTools, ['analyze', 'Analyze again'], ['delete', 'Delete selected books']];
 const owned = book => book.canEdit !== false && !book.sharedWithMe;
 const processing = action => bulkTools.some(([name]) => name === action);
 const bookItem = book => element('li', '', [book.title, book.author].filter(Boolean).join(' · '));
 
-export function librarySelection({ render, refresh, safeMode, editableEpub, nativeLanguage, revised }) {
+export function librarySelection({ render, refresh, onRemove, safeMode, editableEpub, nativeLanguage, revised }) {
   const start = $('#select-books'), toolbar = $('#bulk-toolbar'), all = $('#bulk-all'), actions = $('#bulk-actions');
   const dialog = $('#bulk-dialog'), action = $('#bulk-action'), folder = $('#bulk-folder'), apply = $('#bulk-apply');
   const seriesFields = $('#bulk-series-fields'), series = $('#bulk-series'), firstNumber = $('#bulk-start'), titles = $('#bulk-titles');
@@ -166,18 +166,25 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
     $('#bulk-sharing').hidden = action.value !== 'share';
     $('#bulk-destination').hidden = action.value !== 'move';
     $('#bulk-analysis').hidden = action.value !== 'analyze';
-    apply.textContent = ({ share: 'Share', covers: 'Fill book covers', translate: 'Generate translation', audio: 'Generate audiobook', resync: 'Re-sync audiobooks' })[action.value] || 'Apply';
+    const deleting = action.value === 'delete';
+    $('#bulk-delete-warning').hidden = !deleting;
+    if (deleting) $('#bulk-review').open = true;
+    apply.classList.toggle('danger', deleting);
+    apply.classList.toggle('primary', !deleting);
+    apply.textContent = ({ delete: 'Delete selected books', share: 'Share', covers: 'Fill book covers', translate: 'Generate translation', audio: 'Generate audiobook', resync: 'Re-sync audiobooks' })[action.value] || 'Apply';
     message('#bulk-error');
     if (action.value === 'share' && targets.length) void loadUsers();
     validate();
   }
-  actions.addEventListener('click', () => {
+  function openActions(deleting = false) {
+    if (busy || !active || !selected.size || dialog.open) return;
     // A Set retains pick order across filters. Removing and reselecting a book moves it to the end.
     const byId = new Map(snapshot.books.map(book => [book.id, book]));
     batch = Array.from(selected, id => byId.get(id)).filter(Boolean);
     series.value = '';
     firstNumber.value = '1';
     const books = batch.filter(owned);
+    if (deleting && !books.length) return toast('Only books you own are included in this action.');
     tools.reset(books);
     $('#bulk-skipped').open = false;
     const options = ownerActions.filter(([key]) => {
@@ -187,6 +194,7 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
       return true;
     });
     action.replaceChildren(...[...options, ...personal].map(([key, name]) => new Option(name, key)));
+    if (deleting) action.value = 'delete';
     folder.replaceChildren(new Option('Choose a category', ''), new Option('Uncategorized', 'none'),
       ...snapshot.categories.map(({ id, name, language }) => {
         const option = new Option(language ? name + ' · ' + language : name, id);
@@ -198,7 +206,34 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
     $('#bulk-users').replaceChildren();
     chooseAction();
     dialog.showModal();
-  });
+    if (deleting) apply.focus();
+  }
+  actions.addEventListener('click', () => openActions());
+  function deleteShortcut(event) {
+    if (event.key !== 'Delete' || event.defaultPrevented || event.repeat || event.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !active || !selected.size ||
+        toolbar.closest('[hidden], [inert]') || $('dialog[open]') ||
+        event.target.closest?.('input:not([type="checkbox"]), textarea, select, [contenteditable], [role="textbox"]')) return;
+    event.preventDefault();
+    openActions(true);
+  }
+  shelf.ownerDocument.addEventListener('keydown', deleteShortcut);
+
+  async function deleteBooks(ids) {
+    const failed = [], errors = [];
+    for (const id of ids) {
+      if (disposed) break;
+      try {
+        await api('/api/books/' + encodeURIComponent(id), { method: 'DELETE' });
+      } catch (error) {
+        failed.push(id);
+        errors.push({ id, message: error.message });
+        continue;
+      }
+      onRemove?.(id);
+    }
+    return { count: ids.length - failed.length, failed, errors };
+  }
   $('#bulk-retry').addEventListener('click', loadUsers);
   $('#bulk-users').addEventListener('change', validate);
   action.addEventListener('change', chooseAction);
@@ -232,9 +267,11 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
     const controls = $$('button, select, input, textarea', dialog).filter(control => !control.disabled);
     for (const control of controls) control.disabled = true;
     try {
-      const { count, failed = [], errors = [] } = await api('/api/library/bulk', { method: 'POST', body });
+      const { count, failed = [], errors = [] } = body.action === 'delete'
+        ? await deleteBooks(body.bookIds)
+        : await api('/api/library/bulk', { method: 'POST', body });
       if (disposed) return;
-      const retry = processing(body.action) && failed.length;
+      const retry = (processing(body.action) || body.action === 'delete') && failed.length;
       if (!retry) dialog.close();
       selected.clear();
       for (const id of failed) selected.add(id);
@@ -256,7 +293,7 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
         message('#bulk-error', 'Failed: ' + failed.length);
         failures.scrollIntoView?.({ block: 'nearest' });
       } else if (failed.length) toast('Could not start analysis: ' + failed.length);
-      if (count && (!failed.length || retry)) toast(({ share: 'Books shared', analyze: 'Analysis requested',
+      if (count && (!failed.length || retry)) toast(({ delete: 'Books deleted', share: 'Books shared', analyze: 'Analysis requested',
         translate: 'Queued', audio: 'Queued', resync: 'Queued' }[body.action] || 'Books updated') + ': ' + count);
       if (processing(body.action) || ['analyze', 'move', 'read'].includes(body.action)) window.dispatchEvent(new CustomEvent('langy-processes-changed'));
       await refresh().catch(error => message('#library-error', error.message));
@@ -312,6 +349,7 @@ export function librarySelection({ render, refresh, safeMode, editableEpub, nati
     },
     dispose() {
       disposed = true;
+      shelf.ownerDocument.removeEventListener('keydown', deleteShortcut);
       covers.dispose();
       shelf.removeEventListener('mousedown', startRange);
       shelf.removeEventListener('click', startRange);
