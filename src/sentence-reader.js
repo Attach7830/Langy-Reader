@@ -35,6 +35,31 @@ function mapPage(page, data, language, patterns) {
   return { key:page.key, root:page.root, data, pairs:data.pairs || [], track, entries, offsets, alignment };
 }
 
+// A space or OCR line break before a closing quote can make Intl.Segmenter
+// give it to the next sentence, or drop it at the end of a paragraph.
+// Adjust only the painted span. Keep saved translation and cue offsets intact.
+function displaySpan(text, { from, to }) {
+  if (!text) return { from, to };
+  while (to > from && layoutChar.test(text[to - 1])) to--;
+  const closing = /[”’」』]/u;
+  if (closing.test(text[from])) {
+    let before = from;
+    while (before && (layoutChar.test(text[before - 1]) || closing.test(text[before - 1]))) before--;
+    if (/[。！？.!?…]/u.test(text[before - 1])) {
+      while (from < to && (closing.test(text[from]) || layoutChar.test(text[from]))) from++;
+    }
+  }
+  let end = to;
+  while (end > from && closing.test(text[end - 1])) end--;
+  if (/[。！？.!?…]/u.test(text[end - 1])) {
+    for (let i = to; i < text.length; i++) {
+      if (closing.test(text[i])) to = i + 1;
+      else if (!layoutChar.test(text[i])) break;
+    }
+  }
+  return { from, to };
+}
+
 // Native highlights fill the entire advance of a full-width stop, including
 // its blank right side. Paint just that last glyph's background outside the
 // EPUB body so the text nodes, pagination and narration offsets stay intact.
@@ -99,14 +124,13 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
     // A saved sentence includes punctuation and may start or end inside a
     // browser-specific word segment. Use the original UTF-16 span directly.
     const { track, data } = page;
-    let to = pair.to;
-    while (to > pair.from && layoutChar.test(data.text?.[to - 1])) to--;
-    if (to <= pair.from) return;
+    const { from, to } = displaySpan(data.text, pair);
+    if (to <= from) return;
     if (track?.rangeForOffsets && page.alignment) {
-      const span = page.alignment.span(pair.from, to);
+      const span = page.alignment.span(from, to);
       return span && track.rangeForOffsets(span.from, span.to);
     }
-    const first = page.entries.find(entry => entry.from >= pair.from);
+    const first = page.entries.find(entry => entry.from >= from);
     const last = page.entries.findLast(entry => entry.from < to);
     if (!first || !last || first.from > last.from) return;
     // A rendered excerpt can have a different prefix. Anchor the full
@@ -117,7 +141,7 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
       const boundary = direction => {
         let local = first.local.from;
         const shift = direction < 0 ? -1 : 0;
-        const limit = direction < 0 ? pair.from : to;
+        const limit = direction < 0 ? from : to;
         for (let source = first.from; source !== limit; source += direction) {
           const char = data.text[source + shift];
           if (layoutChar.test(char)) continue;

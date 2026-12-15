@@ -2550,3 +2550,39 @@ test('sentence highlights keep closing punctuation but skip trailing spaces with
   assert.equal(marked(), next);
   assert.equal(root.textContent, text);
 });
+
+test('green highlights keep spaced closing quotes with dialogue across saved PDF boundaries', async t => {
+  const { window } = await browser(t);
+  const root = document.querySelector('#viewer');
+  const first = '小林说：“下雨了。', second = '“真的吗？”', last = '她说：「是的！';
+  const text = first + ' ”' + second + last + '\n」';
+  root.textContent = text;
+  window.CSS = { highlights: new Map() };
+  window.Highlight = class extends Set { constructor(range) { super([range]); } };
+  const track = trackText(root, 'zh-Hans');
+  const pairs = [
+    { from: 0, to: first.length, translation: 'One' },
+    { from: first.length + 1, to: text.indexOf(last), translation: 'Two' },
+    { from: text.indexOf(last), to: text.length - 2, translation: 'Three' },
+  ];
+  const reader = sentenceReader({
+    book: () => ({ id: 'story', language: 'zh-Hans', sentenceTranslation: { target: 'en' } }),
+    renderer: () => ({ audioUnit: () => ({ key: 'pdf:1', root, track: () => track }) }),
+    closeSummary() {},
+    request: async () => ({ text, job: { target: 'en', state: 'ready' }, pairs }),
+  });
+  t.after(reader.close);
+  reader.available(true);
+  const cue = from => reader.sync({ key: 'pdf:1', from });
+  cue(0);
+  reader.open();
+  await until(() => window.CSS.highlights.has('langy-sentence'));
+  const marked = () => String([...window.CSS.highlights.get('langy-sentence')][0]);
+  assert.equal(marked(), first + ' ”');
+  cue(text.indexOf(second));
+  assert.equal(marked(), second);
+  cue(text.indexOf(last));
+  assert.equal(marked(), last + '\n」');
+  assert.equal(pairs[0].to, first.length);
+  assert.equal(root.textContent, text);
+});
