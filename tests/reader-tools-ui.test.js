@@ -2,6 +2,7 @@ import { difficultyPreview } from '../src/difficulty-preview.js';
 import { textReports } from '../src/text-errors.js';
 import { translationPanel } from '../src/ui-translation.js';
 import { sentenceReader } from '../src/sentence-reader.js';
+import { trackText } from '../src/text-tracking.js';
 import { adjustEpubTiming } from '../src/epub-timing.js';
 import { proficiencyPage } from '../src/proficiency.js';
 import { yearReviews } from '../src/year-reviews.js';
@@ -2361,4 +2362,36 @@ test('Delete reviews only owned books, respects text input and retries only fail
   await until(() => get('#bulk-toolbar').hidden);
   assert.deepEqual(calls, ['Alpha', 'Beta', 'Beta']);
   assert.deepEqual(removed, ['Alpha', 'Beta']);
+});
+
+test('Mandarin sentence highlight keeps the full clause and punctuation when only interior words match', async t => {
+  const { window } = await browser(t);
+  const root = document.querySelector('#viewer');
+  root.innerHTML = '<p>下午，<em>小林走出图书</em>馆。外面下雨了。</p>';
+  const text = root.textContent, split = text.indexOf('外面');
+  window.CSS = { highlights: new Map() };
+  window.Highlight = class extends Set { constructor(range) { super([range]); } };
+  const track = trackText(root, 'zh-Hans');
+  track.visible = () => true;
+  const match = track.match;
+  track.match = source => new Map([...match(source)].filter(([, word]) => word.from >= 3 && word.to <= 9));
+  const book = { id: 'demo-story-zh', language: 'zh-Hans', sentenceTranslation: { target: 'en' } };
+  const reader = sentenceReader({
+    book: () => book, renderer: () => ({ audioUnit: () => ({ key: 'epub:0', root, track: () => track }) }),
+    closeSummary() {},
+    request: async () => ({ text, job: { target: 'en', state: 'ready' }, pairs: [
+      { from: 0, to: split, translation: 'That afternoon, Xiaolin walked out of the library.' },
+      { from: split, to: text.length, translation: 'It was raining outside.' },
+    ] }),
+  });
+  t.after(reader.close);
+  reader.available(true);
+  reader.sync({ key: 'epub:0', from: 7 });
+  reader.open();
+  const ranges = () => [...window.CSS.highlights.get('langy-sentence')].map(String);
+  await until(() => window.CSS.highlights.has('langy-sentence'));
+  assert.deepEqual(ranges(), ['下午，小林走出图书馆。']);
+  reader.sync({ key: 'epub:0', from: split });
+  assert.deepEqual(ranges(), ['外面下雨了。']);
+  assert.equal(document.querySelector('#sentence-meaning').textContent, 'It was raining outside.');
 });

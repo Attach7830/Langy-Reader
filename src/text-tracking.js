@@ -31,6 +31,18 @@ export function trackText(root, language, pdf = false) {
 
   function rangeFor(word) {
     const { first, last } = wordRuns.get(word) ?? {};
+    return spanRange(word, first, last);
+  }
+
+  function rangeForOffsets(from, to) {
+    if (from < 0 || to <= from || to > content.text.length) return null;
+    const first = content.runs.find(run => run.end > from);
+    const last = content.runs.findLast(run => run.start < to);
+    if (!first || !last || first.start > last.start) return null;
+    return spanRange({ from, to }, first, last);
+  }
+
+  function spanRange(word, first, last) {
     if (!first || !last || !first.node.isConnected || !last.node.isConnected) return null;
     const range = root.ownerDocument.createRange();
     range.setStart(first.node, first.offset + Math.max(0, word.from - first.start));
@@ -67,7 +79,7 @@ export function trackText(root, language, pdf = false) {
   }
 
   return {
-    root, text: content.text, words, rangeFor, visible, match,
+    root, text: content.text, words, rangeFor, rangeForOffsets, visible, match,
     offsetForRange(range) {
       for (const run of content.runs) {
         if (!range.intersectsNode(run.node)) continue;

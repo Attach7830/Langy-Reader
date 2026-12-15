@@ -44,16 +44,36 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
     clearHighlight();
     const win = page?.root?.ownerDocument?.defaultView;
     if (!pair || !win?.CSS?.highlights || !win.Highlight) return;
-    const first = page.entries.find(entry => entry.from >= pair.from);
-    const last = page.entries.findLast(entry => entry.from < pair.to);
-    if (!first || !last || first.from > last.from) return;
-    const range = page.track.rangeFor(first.local), end = page.track.rangeFor(last.local);
-    if (!range || !end) return;
-    range.setEnd(end.endContainer, end.endOffset);
+    const range = sentenceRange(page, pair);
+    if (!range) return;
     const highlight = new win.Highlight(range);
     highlight.priority = -1;
     win.CSS.highlights.set('langy-sentence', highlight);
     highlightWindow = win;
+  }
+  function sentenceRange(page, pair) {
+    // A saved sentence includes punctuation and may start or end inside a
+    // browser-specific word segment. Use the original UTF-16 span directly.
+    const { track, data } = page;
+    if (track?.rangeForOffsets && track.text === data.text) {
+      return track.rangeForOffsets(pair.from, pair.to);
+    }
+    const first = page.entries.find(entry => entry.from >= pair.from);
+    const last = page.entries.findLast(entry => entry.from < pair.to);
+    if (!first || !last || first.from > last.from) return;
+    // A rendered excerpt can have a different prefix. Anchor the full
+    // sentence to a matching word so repeated sentences stay distinct.
+    if (track?.rangeForOffsets) {
+      const start = first.local.from - (first.from - pair.from);
+      const stop = start + pair.to - pair.from;
+      if (start >= 0 && track.text.slice(start, stop) === data.text.slice(pair.from, pair.to)) {
+        return track.rangeForOffsets(start, stop);
+      }
+    }
+    const range = track.rangeFor(first.local), end = track.rangeFor(last.local);
+    if (!range || !end) return;
+    range.setEnd(end.endContainer, end.endOffset);
+    return range;
   }
   function visibility(value) {
     display.hidden = !value;
