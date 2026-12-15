@@ -4,6 +4,7 @@ import { RequestError } from './books.js';
 import { PROCESS_YIELD } from './process-scheduler.js';
 import { baseLanguage } from '../shared/language.js';
 import { spanishRegionalHints } from './reading-lexicon.js';
+import { includesWord } from './epub-narration.js';
 
 // Use original UTF-16 offsets so bookmarks, audio, vocabulary and the source
 // edition all continue to refer to exactly the same text.
@@ -93,7 +94,12 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
   const lookup = db.prepare('SELECT * FROM sentence_jobs WHERE book=? AND target=?');
   const saved = db.prepare('SELECT id,state,target,complete,total,error FROM sentence_jobs WHERE book=? AND owner=? ORDER BY created DESC,rowid DESC');
   // Explicit book translations work even when the reader has no global L1.
-  const forBook = book => book.l1Folder || book.canEdit === false ? [] : saved.all(book.id, book.owner);
+  const forBook = book => {
+    if (book.l1Folder || book.canEdit === false) return [];
+    const jobs = saved.all(book.id, book.owner);
+    const revision = jobs.length && learning.translationRevision?.(book);
+    return revision ? jobs.map(job => ({ ...job, selectionRevision: revision })) : jobs;
+  };
   const current = (book, native) => preferredTranslation(forBook(book), native);
   const status = (book, target) => {
     if (!target || book.l1Folder || book.canEdit === false) return null;
@@ -113,9 +119,13 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
   async function run({ id, owner, book, target }) {
     const controller = new AbortController();
     running.set(id, controller);
+    let revision;
     const check = () => {
       controller.signal.throwIfAborted();
       if (!allowed(owner)) throw new RequestError(403, 'Book translation is disabled for this account.');
+      // A selection saved during a model call replaces the remaining work
+      // before we send another sentence or commit the old reply.
+      if (revision !== undefined && revision !== learning.translationRevision({ id: book })) throw PROCESS_YIELD;
     };
     try {
       check();
@@ -125,6 +135,7 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
         throw new RequestError(422, 'This book is already in your native language.');
       db.prepare("UPDATE sentence_jobs SET state='running' WHERE id=?").run(id);
       const sections = await learning.sentenceSections(source);
+      revision = learning.translationRevision?.(source);
       check();
       const config = connection();
       const baseSignature = createHash('sha256').update(JSON.stringify([source.language, target, config.baseUrl, config.model,
@@ -145,25 +156,27 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
       db.prepare('UPDATE sentence_jobs SET signature=?,total=?,complete=? WHERE id=?').run(signature,total,completed,id);
       const copies = completed < total && await existingCopy(source, target, sections);
       check();
-      let ordinal = 0;
+      let ordinal = 0, savedKey, savedStarts;
       for (const [index, section] of sections.entries()) {
         if (ordinal + plan[index].length <= completed) { ordinal += plan[index].length; continue; }
         const reuse = copies?.[index] && alignedTranslations(section, plan[index], copies[index], target);
-        const saved = new Set(stored.all(id, section.key, section.digest).map(row => row.start));
+        if (savedKey !== section.key) {
+          savedKey = section.key;
+          savedStarts = new Set(stored.all(id, section.key, section.digest).map(row => row.start));
+        }
         for (const [position, part] of plan[index].entries()) {
           if (++ordinal <= completed) continue;
           check();
-          if (scheduler.shouldYield()) {
-            db.prepare("UPDATE sentence_jobs SET state='queued' WHERE id=?").run(id);
-            return PROCESS_YIELD;
-          }
+          if (scheduler.shouldYield()) throw PROCESS_YIELD;
           const original = section.text.slice(part.from, part.to);
           // Preserve checkpoint ordinals from older jobs without asking
           // the model to translate a chapter number such as "1".
           if (!/\p{L}/u.test(original)) { advance.run(ordinal,id); continue; }
+          const from = section.sourceOffset?.(part.from) ?? part.from;
+          const to = section.sourceOffset?.(part.to, true) ?? part.to;
           const contextual = spanish && baseLanguage(part.source) === 'es';
           const regional = contextual && spanishRegionalHints(original).length > 0;
-          if (saved.has(part.from) && !regional) continue;
+          if (savedStarts.has(from) && !regional) continue;
           const output = [];
           if (baseLanguage(part.source) === baseLanguage(target)) output.push(original);
           else if (!regional && reuse?.has(part.from)) output.push(reuse.get(part.from));
@@ -176,13 +189,17 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
           }
           db.exec('BEGIN IMMEDIATE');
           try {
-            commit.run(id, section.key, section.digest, part.from, part.to, output.join(' '));
+            commit.run(id, section.key, section.digest, from, to, output.join(' '));
             advance.run(ordinal,id); db.exec('COMMIT');
           } catch (error) { db.exec('ROLLBACK'); throw error; }
         }
       }
       db.prepare("UPDATE sentence_jobs SET state='ready',complete=total WHERE id=?").run(id);
     } catch (error) {
+      if (error === PROCESS_YIELD) {
+        db.prepare("UPDATE sentence_jobs SET state='queued' WHERE id=?").run(id);
+        return PROCESS_YIELD;
+      }
       db.prepare("UPDATE sentence_jobs SET state='error',error=? WHERE id=?").run(error instanceof RequestError ? error.message :
         'Sentence translation stopped. Check the connection and retry.', id);
     } finally { running.delete(id); }
@@ -207,7 +224,8 @@ export function sentenceTranslations({ db, library, learning, accounts, schedule
       .all(job.id,key,section.digest);
     // Ignore old model replies to number-only headings without dropping
     // the reader's already translated prose or restarting the job.
-    return { job, text: section.text, pairs: pairs.filter(pair => /\p{L}/u.test(section.text.slice(pair.from,pair.to))) };
+    return { job, text: section.text, pairs: pairs.filter(pair => includesWord(section.ranges, pair)
+      && /\p{L}/u.test(section.text.slice(pair.from,pair.to))) };
   }
   function cancel(book,id) {
     const job = db.prepare("SELECT id FROM sentence_jobs WHERE id=? AND book=? AND state IN ('running','queued')").get(id,book.id);

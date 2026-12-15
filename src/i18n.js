@@ -125,7 +125,7 @@ const phrases = [
   ['Link existing translation', 'Vincular traducción existente', 'Vincular tradução existente', '关联已有译文'],
   ['Open original book’s translations', 'Abrir traducciones del libro original', 'Abrir traduções do livro original', '打开原书的翻译'],
   ['Create a separate EPUB', 'Crear un EPUB aparte', 'Criar um EPUB separado', '创建单独的 EPUB'],
-  ['Translations stay with this book. Tap a word to see its sentence above the page, or play synced audio to follow along.', 'Las traducciones se guardan en este libro. Toca una palabra para ver la traducción de su oración arriba o reproduce el audio sincronizado para seguir la lectura.', 'As traduções ficam neste livro. Toque em uma palavra para ver a tradução da frase acima ou reproduza o áudio sincronizado para acompanhar.', '译文随本书保存。点击单词可在上方查看整句翻译，也可播放同步音频跟读。'],
+  ['Only the text selected for the audiobook is translated. All sections are included by default.', 'Solo se traduce el texto seleccionado para el audiolibro. Por defecto se incluyen todas las secciones.', 'Só o texto selecionado para o audiolivro é traduzido. Por padrão, todas as seções são incluídas.', '只翻译为有声书选中的文本。默认包含所有章节。'],
   ['Sentence meaning', 'Significado de la oración', 'Significado da frase', '句子释义'],
   ['Word meaning', 'Significado de la palabra', 'Significado da palavra', '词义'],
   ['Tap a word', 'Toca una palabra', 'Toque em uma palavra', '点按单词'],

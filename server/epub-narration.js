@@ -44,6 +44,7 @@ export function epubNarration(db) {
     source TEXT NOT NULL, revision TEXT NOT NULL, selection TEXT NOT NULL
   ) STRICT`);
   const stored = db.prepare('SELECT source,revision,selection FROM epub_narration WHERE book=?');
+  const textRevision = db.prepare('SELECT revision FROM epub_narration WHERE book=?');
   const text = db.prepare('SELECT text FROM chapters WHERE book=? AND key=?');
   const structure = db.prepare('SELECT speechBlocks FROM chapters WHERE book=? AND key=?');
   // The selection editor needs all source sections, even excluded ones. A
@@ -112,12 +113,13 @@ export function epubNarration(db) {
     };
   }
 
-  function plan(book, sections, selection) {
+  function plan(book, sections, selection, onlyKey) {
     const keys = selection.sectionKeys && new Set(selection.sectionKeys);
     const exclusions = Map.groupBy(selection.exclusions, ({ key }) => key);
     const cleanup = selection.cleanup || [], match = patternMatcher(selection.patterns, selection.removeLinks);
     const included = new Map();
     for (const section of between(sections, selection.start, selection.end)) {
+      if (onlyKey !== undefined && section.key !== onlyKey) continue;
       if (!section.narratable || keys && !keys.has(section.key)) continue;
       const first = selection.start?.key === section.key ? selection.start.offset : 0;
       const last = selection.end?.key === section.key ? selection.end.offset : null;
@@ -229,7 +231,7 @@ export function epubNarration(db) {
       }
       return options;
     },
-    analysisRevision: (book) => stored.get(book.id)?.revision || '',
+    analysisRevision: (book) => textRevision.get(book.id)?.revision || '',
     // Manual corrections preserve page IDs. Only carry offsets across when
     // their own page is unchanged. Otherwise the editor asks for review.
     reconcilePageEdits(book, before) {
@@ -300,7 +302,7 @@ export function epubNarration(db) {
       }
       if (returnPreview) return get(book);
     },
-    forBook(book, sections, { reportOutdated = false } = {}) {
+    forBook(book, sections, { reportOutdated = false, onlyKey } = {}) {
       const row = stored.get(book.id);
       if (!row) return null;
       const { spaceHeadings, chapterTitles, ...selection } = JSON.parse(row.selection);
@@ -313,7 +315,7 @@ export function epubNarration(db) {
         if (reportOutdated) return { error, included: new Map() };
         throw new RequestError(409, error);
       }
-      const included = plan(book, sections, selection);
+      const included = plan(book, sections, selection, onlyKey);
       for (const [key, title] of Object.entries(selection.chapterTitles || {})) {
         if (included.has(key)) included.get(key).chapterTitle = title;
       }

@@ -36,7 +36,7 @@ export default {
   "Remove matches from the EPUB and audio in all selected sections.": "从所有选中章节的 EPUB 正文和音频中移除匹配的内容。",
   "Chapter markers": "章节标记",
   "Add markers and pauses at chapter titles.": "在章节标题处添加标记和停顿。",
-  "These filters only affect narration and analysis.": "这些筛选条件仅影响朗读和分析。",
+  "These filters apply to narration, translation and analysis.": "这些筛选条件适用于朗读、翻译和分析。",
   "Custom patterns": "自定义规则",
   "Previous section": "上一节",
   "Next section": "下一节",

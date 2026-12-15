@@ -598,7 +598,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         </fieldset>
         <fieldset id="bulk-translation-fields" class="bulk-options" hidden disabled>
           <label class="field">Translation language<select id="bulk-translation-target"></select></label>
-          <p class="field-note">Generated in the background for each book. Show or hide translations while reading.</p>
+          <p class="field-note">Only the text selected for the audiobook is translated. All sections are included by default.</p>
         </fieldset>
         <fieldset id="bulk-epub-fields" class="bulk-options" hidden disabled>
           <p class="field-note">Each book keeps its selected sections and excluded passages.</p>
@@ -614,7 +614,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <details>
             <summary>Audio</summary>
             <label>Chapter markers<select data-revision="detectHeadings"></select></label>
-            <p class="field-note">These filters only affect narration and analysis.</p>
+            <p class="field-note">These filters apply to narration, translation and analysis.</p>
             <label>Remove all numerals<select data-revision="numerals"></select></label>
             <label>Remove Latin characters<select data-revision="latin"></select></label>
             <label>Remove symbols<select data-revision="symbols"></select></label>
@@ -1655,7 +1655,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <div id="translation-options" class="settings-fields" hidden>
           <label class="field">Translation language <select id="translation-target"></select></label>
           <div id="sentence-options" class="settings-fields">
-            <p class="field-note">Translations stay with this book. Tap a word to see its sentence above the page, or play synced audio to follow along.</p>
+            <p class="field-note">Only the text selected for the audiobook is translated. All sections are included by default.</p>
             <p id="translation-reuse" class="field-note" hidden>Langy will reuse matching sentences from your existing copy and translate the rest.</p>
             <p class="field-note" id="sentence-status" role="status"></p>
             <div class="button-row">
@@ -1831,7 +1831,7 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
                 <span>Chapter markers<small>Add markers and pauses at chapter titles.</small></span>
                 <input type="checkbox" id="epub-detect-headings" disabled>
               </label>
-              <p class="field-note">These filters only affect narration and analysis.</p>
+              <p class="field-note">These filters apply to narration, translation and analysis.</p>
               <div class="epub-audio-filters">
                 <button type="button" data-epub-cleanup="numerals" aria-pressed="false" disabled>Remove all numerals</button>
                 <button type="button" data-epub-cleanup="latin" aria-pressed="false" disabled>Remove Latin characters</button>

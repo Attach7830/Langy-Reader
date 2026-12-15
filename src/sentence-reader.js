@@ -11,7 +11,9 @@ function sentenceAt(pairs, from) {
     if (pairs[mid].to <= from) lo = mid + 1;
     else hi = mid;
   }
-  return pairs[lo];
+  // Gaps are intentional when the audio selection omits a passage. Tapping
+  // that passage must not display the next sentence's translation.
+  if (pairs[lo]?.from <= from) return pairs[lo];
 }
 
 function mapPage(page, data, language) {
@@ -97,7 +99,8 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
     target.value = next.target;
     language.firstElementChild.textContent = next.target.toUpperCase();
     language.title = target.selectedOptions[0]?.text || '';
-    const changed = active?.target !== next.target || active?.id !== next.id || active?.state !== next.state;
+    const changed = active?.target !== next.target || active?.id !== next.id || active?.state !== next.state
+      || active?.selectionRevision !== next.selectionRevision;
     active = next;
     if (!changed) return;
     // Keep the audio cue or tapped source offset. Only the translation changes.
@@ -132,12 +135,12 @@ export function sentenceReader({ book, renderer, closeSummary, clearWord = () =>
     const page = position && pages.find(p => p.key === position.key);
     if (page) return show(page, sentenceAt(page.pairs, position.from), position.approximate);
     for (const p of pages) {
-      const first = p.entries.find(entry => p.track.visible(entry.local));
+      const first = p.entries.find(entry => sentenceAt(p.pairs, entry.from) && p.track.visible(entry.local));
       if (first) return show(p, sentenceAt(p.pairs, first.from));
     }
     // Scanned pages can have a saved transcript but no selectable text layer.
     const current = pages.find(p => p.key === renderer()?.audioUnit?.()?.key) || pages[0];
-    show(current, current.pairs[0]);
+    show(current, current.entries.length ? null : current.pairs[0]);
   }
   function sync(position) {
     cue = position;

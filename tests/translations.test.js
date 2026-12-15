@@ -53,8 +53,29 @@ async function fixture(t, respond, target = 'Portuguese (pt)') {
       translationSections:() => sections, scheduleAudiobook:(book, options) => scheduled.push({book, options}) } };
   const connection = { enabled:true, members:true, model:'translategemma:4b', baseUrl:'http://127.0.0.1:' + server.address().port };
   const app = openTranslations(dir, services);
-  return { dir, app, book, library, visitor, connection, sections, scheduled, scheduler, restart:() => openTranslations(dir, services) };
+  return { dir, app, book, library, visitor, connection, sections, scheduled, scheduler, learning:services.learning, restart:() => openTranslations(dir, services) };
 }
+
+test('a new audiobook selection during translation discards the old reply and replaces the remaining work', async t => {
+  const calls = [];
+  let revision = '';
+  const { app, book, connection, sections, learning } = await fixture(t, text => {
+    calls.push(text);
+    if (!revision) {
+      revision = 'new-selection';
+      sections.splice(0, sections.length, 'Tercero.');
+    }
+    return 'PT ' + text;
+  });
+  learning.translationRevision = () => revision;
+  app.save(connection);
+  app.sentences.queue(book, 'pt');
+  await until(() => app.sentences.status(book,'pt')?.state === 'ready');
+  assert.deepEqual(calls, ['Primero.','Tercero.']);
+  const { job, pairs } = app.sentences.read(book,'pt','epub:0');
+  assert.equal(job.total, 1);
+  assert.deepEqual(pairs.map(p => p.translation), ['PT Tercero.']);
+});
 
 test('legacy EPUB exports migrate by language with their partial text, foreign keys and original links intact', async t => {
   const { book, connection, dir, library, visitor, restart } = await fixture(t, (text, prompt) =>

@@ -16,7 +16,7 @@ import { pdfTranscripts } from './pdf-transcript.js';
 import { epubNarration } from './epub-narration.js';
 import { chapterHeadingCandidates, headingSpeechBlocks, ocrHeadingBlocks, ocrHeadingCandidates, spokenHeadings, withChapterTitle } from '../shared/epub-headings.js';
 import { narrationChunks, narrationWord } from './narration-text.js';
-import { selectedTextParts } from './selected-text.js';
+import { selectedSentenceParts, selectedTextParts } from './selected-text.js';
 import { narrationOptions, sectionLanguages } from './language-voices.js';
 import { addVocabulary, vocabularySummary } from './vocabulary.js';
 import { bookLanguages } from '../shared/language.js';
@@ -35,6 +35,11 @@ import { migrateSpanishFutureSubjunctive, migrateSpanishVerbForms, migrateSpanis
 const run = promisify(execFile);
 const epubTitleVersion = 2;
 const hash = (value) => createHash('sha256').update(value).digest('hex');
+// Section choices and passage cuts can be checked against stored offsets.
+// In-place filters can change the words within a cue, even at the same offset.
+function translationDigest(row, { masks, cleanup } = {}) {
+  return masks?.length || cleanup?.length ? row.digest + ':' + hash(JSON.stringify([masks, cleanup])) : row.digest;
+}
 const asText = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
 export async function openLearning(dir, library, demo, ai, { autoRepair = true, nativeLanguage = () => '', withAI = (_visitor, task) => task(), now = Date.now, reserveStorage = async () => () => {}, scheduler, usage } = {}) {
@@ -1034,6 +1039,7 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       ensure(book);
     },
     textProcesses: () => [...textJobs].map(([book, job]) => ({ book, state: job.state, error: job.error?.message || null })),
+    translationRevision: narrationSelection.analysisRevision,
     async sentenceSections(book) {
       if (!indexed(book)) {
         if (scheduler) scheduler.outside(() => ensure(book)); else ensure(book);
@@ -1041,17 +1047,33 @@ export async function openLearning(dir, library, demo, ai, { autoRepair = true, 
       }
       const pdf = book.format === 'pdf';
       const layout = pdf && (book.sectionHeadings || book.chapterBreaks) ? library.pdfLayout(book) : null;
-      return db.prepare('SELECT key,text,digest,languages,speechBlocks FROM chapters WHERE book=? ORDER BY ordinal').all(book.id)
-        .map(row => {
-          const headings = reviewedHeadings(layout?.[Number(row.key.slice(4)) - 1], row.text);
-          const text = pdf ? ocrSentenceText(row.text, book.language, headings) : row.text;
-          // Match cached pairs to both the exact saved source and the text used for segmentation.
-          return { ...row, text, sentenceDigest: text === row.text ? row.digest : row.digest + ':' + hash(text),
-            languages: JSON.parse(row.languages || '[]'), blocks: JSON.parse(row.speechBlocks || '[]') };
-        });
+      const selection = narrationSelection.forBook(book);
+      const sections = [];
+      const rows = db.prepare('SELECT key,text,digest,languages,speechBlocks FROM chapters WHERE book=? ORDER BY ordinal');
+      for (const row of rows.iterate(book.id)) {
+        const settings = selection?.included.get(row.key);
+        if (selection && !settings) continue;
+        const headings = reviewedHeadings(layout?.[Number(row.key.slice(4)) - 1], row.text);
+        const text = pdf ? ocrSentenceText(row.text, book.language, headings) : row.text;
+        const source = { text, languages: JSON.parse(row.languages || '[]'), blocks: JSON.parse(row.speechBlocks || '[]') };
+        const digest = translationDigest(row, settings);
+        const baseDigest = text === row.text ? digest : digest + ':' + hash(text);
+        for (const part of selectedSentenceParts(source, book.language, settings)) {
+          // Two identical passages can have different source positions. Bind
+          // checkpoints to the exact cut, including any OCR reflow.
+          const sentenceDigest = part.sourceOffset ? baseDigest + ':' + part.from + '-' + part.to : baseDigest;
+          sections.push({ ...part, key: row.key, digest, sentenceDigest });
+        }
+      }
+      return sections;
     },
     sentenceSection(book,key) {
-      return indexed(book) && db.prepare('SELECT text,digest FROM chapters WHERE book=? AND key=?').get(book.id,key);
+      if (!indexed(book)) return;
+      const selection = narrationSelection.forBook(book, undefined, { onlyKey: key });
+      const settings = selection?.included.get(key);
+      if (selection && !settings) return;
+      const row = db.prepare('SELECT text,digest FROM chapters WHERE book=? AND key=?').get(book.id,key);
+      if (row) return { text: row.text, digest: translationDigest(row, settings), ranges: settings?.ranges };
     },
     translationSections(book) {
       if (!indexed(book)) {
