@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import JSZip from 'jszip';
+import { readFile, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openLibrary } from '../server/books.js';
@@ -20,6 +21,23 @@ test('demo upgrades add readable Mandarin and English stories and folders withou
     const folder = library.snapshot(second).categories.find((folder) => folder.id === book.categoryId); assert.equal(folder.language, language);
     const sections = await extractBook(book, library.filePath(book), () => { throw new Error('EPUB samples must be readable without a language server'); });
     assert.equal(sections.length, 1); assert.ok(sections[0].text.includes(content));
+    const epub = await JSZip.loadAsync(await readFile(library.filePath(book)));
+    const track = id === 'demo-story-zh' ? 'blue-umbrella' : 'note-in-the-book';
+    assert.deepEqual(await epub.file('book/voice.mp3').async('nodebuffer'),
+      await readFile(new URL('../server/demo-media/' + track + '.mp3', import.meta.url)));
+    assert.match(await epub.file('book/package.opf').async('string'), /media-overlay="sync"/u);
+    const overlay = await epub.file('book/sync.smil').async('string');
+    const text = await epub.file('book/c0.xhtml').async('string');
+    const cues = [...overlay.matchAll(/c0.xhtml#(passage-\d+)"\/><audio src="voice.mp3" clipBegin="([\d.]+)s" clipEnd="([\d.]+)s"/gu)];
+    assert.ok(cues.length >= 10);
+    let end = 0;
+    for (const [, fragment, start, stop] of cues) {
+      assert.ok(text.includes('id="' + fragment + '"'));
+      assert.equal(Number(start), end);
+      assert.ok(Number(stop) > end);
+      end = Number(stop);
+    }
+    assert.ok(end > 60);
     assert.throws(() => library.editBook(id, { title: 'Changed', language }, first), { status: 403 });
     await assert.rejects(library.removeBook(id, first), { status: 403 });
   }

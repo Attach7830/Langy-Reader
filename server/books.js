@@ -4,6 +4,7 @@ import { join, extname, basename } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import yauzl from 'yauzl';
 import { sampleBook } from './sample.js';
+import { narratedSample } from './demo-epub.js';
 import { demoSamples } from './demo-samples.js';
 import { decodeCover, downloadCover, encodeShelfCover } from './cover-images.js';
 import { baseLanguage } from '../shared/language.js';
@@ -247,10 +248,25 @@ export async function openLibrary(dir, limits = null, {
   }
   let addedDemoSamples = false;
   if (limits) for (const sample of demoSamples) {
-    if (db.prepare('SELECT id FROM books WHERE id=?').get(sample.id)) continue;
-    const bytes = await sampleBook(sample); await writeFile(join(folder, sample.id + '.epub'), bytes);
+    const existing = db.prepare('SELECT owner, contentRevision FROM books WHERE id=?').get(sample.id);
+    const marker = 'narrated-v1:' + sample.id;
+    if (existing && (existing.owner !== shared || existing.contentRevision ||
+        db.prepare('SELECT 1 FROM library_meta WHERE key=?').get(marker))) continue;
+    const bytes = await narratedSample(sample.id, await sampleBook(sample));
+    const path = join(folder, sample.id + '.epub');
+    const temp = path + '.' + randomUUID();
+    try {
+      await writeFile(temp, bytes);
+      await rename(temp, path);
+    } finally { await rm(temp, { force: true }); }
     db.exec('BEGIN');
     try {
+      db.prepare('INSERT OR REPLACE INTO library_meta(key,value) VALUES (?,?)').run(marker, '1');
+      if (existing) {
+        db.prepare('UPDATE books SET bytes=?,updatedAt=? WHERE id=?').run(bytes.byteLength, Date.now(), sample.id);
+        db.exec('COMMIT'); addedDemoSamples = true;
+        continue;
+      }
       db.prepare('INSERT OR IGNORE INTO categories(id,name,owner,expires,language) VALUES(?,?,?,NULL,?)').run(sample.categoryId, sample.categoryName, shared, sample.language);
       db.prepare('INSERT INTO books(id,title,author,language,format,categoryId,addedAt,owner,expires,bytes,updatedAt,languages,coverStyle) VALUES(?,?,?,?,?,?,?,?,NULL,?,?,?,?)')
         .run(sample.id, sample.title, '', sample.language, 'epub', sample.categoryId, Date.now(), shared, bytes.byteLength, Date.now(), '[]', sample.coverStyle);
