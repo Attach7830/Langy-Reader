@@ -68,3 +68,23 @@ test('invalid preferences, empty libraries and a failed request provide a retrya
   assert.match(document.querySelector('#discovery-error').textContent, /AI server is unavailable/);
   state = { ...f.initial, libraryCount: 0 }; await ui.open(); assert.equal(document.querySelector('#generate-discovery').disabled, true);
 });
+
+test('optional Z-Library searches encode title and author and only accept public HTTPS origins', async t => {
+  const f = await fixture(t);
+  const { zLibraryOrigin } = await import('../src/z-library.js');
+  for (const invalid of ['http://books.test', 'javascript:alert(1)', 'https://user:key@books.test',
+    'https://books.test/token', 'https://books.test?key=secret', 'https://books.test/#login', {}])
+    assert.equal(zLibraryOrigin(invalid), '');
+  assert.equal(zLibraryOrigin(' https://Books.test/ '), 'https://books.test');
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable:true, value:f.dom.window.localStorage });
+  t.after(() => { if (old) Object.defineProperty(globalThis, 'localStorage', old); else delete globalThis.localStorage; });
+  localStorage.setItem('langy-settings-v1', JSON.stringify({ zLibrarySite:'https://books.test' }));
+  const ui = discoveryScreen({ request: async () => ({ ...f.initial, state:'ready', result:f.result }) });
+  t.after(() => ui.leave());
+  await ui.open();
+  const link = document.querySelector('.discovery-sources a[title="books.test"]');
+  assert.equal(link.href, 'https://books.test/s/' + encodeURIComponent(f.result.books[0].title + ' Elena Garro'));
+  assert.equal(link.rel, 'noopener noreferrer');
+  assert.equal(link.target, '_blank');
+});

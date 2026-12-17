@@ -1180,6 +1180,11 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
         <p id="kokoro-result" class="field-note" role="status" hidden></p>
       </section>
       <section class="modal-body" data-settings-panel="sources" hidden>
+        <section id="z-library-settings" class="form-stack">
+          <h3>Z-Library</h3>
+          <label class="field">Z-Library website<input name="zLibrarySite" type="text" inputmode="url" maxlength="300" autocomplete="off" spellcheck="false" placeholder="https://…"></label>
+          <p class="field-note">Enter the public HTTPS homepage you trust. Leave blank to turn off Z-Library on this browser. Searches open in a new tab. Sign in there and upload your downloaded books in Import book.</p>
+        </section>
         <h3>Anna’s Archive</h3>
         <p class="field-note" id="archive-demo-note" hidden>Connect Anna’s Archive on your self-hosted installation. This public demo does not store membership keys or download books from external sources.</p>
         <div id="archive-settings" class="form-stack" hidden>
@@ -1318,6 +1323,10 @@ sudo docker compose up -d --build --no-deps reader</code></pre><p>If you use the
           <button class="button quiet" type="button" id="configure-archive" data-settings="sources">Configure Anna’s Archive</button>
         </div>
         <section id="book-upload" class="form-stack">
+          <div id="z-library-import" class="form-stack" hidden>
+            <div class="button-row"><input type="search" aria-label="Search Z-Library" placeholder="Title or author" maxlength="400"><span></span></div>
+            <p class="field-note">Download an EPUB or PDF from Z-Library, then choose the file below.</p>
+          </div>
           <div class="book-pickers">
             <label class="file-field" id="file-field">
               <i data-lucide="upload"></i><strong id="file-label">Choose one or more files</strong>

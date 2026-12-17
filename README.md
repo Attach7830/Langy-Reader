@@ -708,6 +708,12 @@ If the chatbot server is on a different machine, use an address reachable from t
 
 For a smaller bundled model, set `READER_MODEL=qwen3:1.7b` and run `docker compose up -d --build` again. If you saved a model in the connection screen, select the newly installed tag there too. To use an existing API from the start, run `docker compose up -d --build --no-deps language reader`, then configure it in Settings.
 
+## Z-Library search
+
+On a self-hosted installation, go to **Settings → Book sources → Z-Library** and enter the HTTPS homepage you trust. The address is saved in this browser. Leave it blank to disable the links. Only enter the site origin, without a login link or token.
+
+Use **Search Z-Library** on a recommendation or enter a title or author in **Import book → Upload files or folder**. Searches open the site's `/s/<query>` page in a new tab. Sign in on that site if needed and download a book you have permission to use. Return to Langy and choose the downloaded EPUB or PDF. Langy does not store your Z-Library credentials or download from a signed-in session.
+
 ## Anna’s Archive imports
 
 On your self-hosted installation, open **Settings → Book sources**. Choose one of the listed official mirrors, enter your own membership key, and save. The instance-wide key is stored in a private file in the data volume, is not returned by settings or job responses, and is not placed in browser storage. Saving does not consume a download; membership eligibility and allowance are checked when you import.

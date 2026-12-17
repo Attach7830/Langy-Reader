@@ -1,3 +1,4 @@
+import { zLibraryLink } from './z-library.js';
 import { $, api, element, message } from './ui.js';
 import { languageName } from './settings.js';
 
@@ -78,7 +79,7 @@ export function vocabularyLibrary({ changed = () => {} } = {}) {
   };
 }
 
-export function recommendationRows(books, close) {
+export function recommendationRows(books, close, allowExternal = true) {
   return books.map((book) => {
     const row = element('div', 'recommendation-row');
     const link = element('a', 'book-title', book.title);
@@ -87,6 +88,8 @@ export function recommendationRows(books, close) {
       element('span', 'field-note', 'Not yet seen: ' + unfamiliarLabel(book.familiarity)));
     const archive = element('a', 'button quiet small', 'Search Anna’s Archive');
     archive.href = `/api/archive/search?${new URLSearchParams({ title: book.title, author: book.author || '' })}`; archive.target = '_blank'; archive.rel = 'noopener noreferrer'; row.append(archive);
+    const zLibrary = allowExternal && zLibraryLink([book.title, book.author].filter(Boolean).join(' '));
+    if (zLibrary) row.append(zLibrary);
     return row;
   });
 }

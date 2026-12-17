@@ -1,6 +1,7 @@
+import { zLibraryLink } from './z-library.js';
 import { $, element, message } from './ui.js';
 import { parseLanguage } from './languages.js';
-import { languageName } from './settings.js';
+import { getSettings, languageName } from './settings.js';
 
 const stages = { queued: 'Waiting for book discovery…', scanning: 'Looking for connections in your library…', searching: 'Searching the web and verifying book records…', ranking: 'Your AI is choosing related books…', cancelled: 'Book discovery cancelled.' };
 function sourceLink(source) {
@@ -31,7 +32,7 @@ export function discoveryScreen({ request, pollMs = 1800 }) {
     $('#discovery-warnings').replaceChildren(...(state.result?.warnings || []).map((text) => element('p', '', text)));
     const result = state.result;
     $('#discovery-results').hidden = !result;
-    const revision = result && JSON.stringify([result.generatedAt, result.books.map((book) => book.id || book.title)]);
+    const revision = result && JSON.stringify([state.example, getSettings().zLibrarySite, result.generatedAt, result.books.map((book) => book.id || book.title)]);
     if (!result || rendered === revision) return;
     rendered = revision;
     $('#discovery-summary').textContent = result.text;
@@ -43,7 +44,12 @@ export function discoveryScreen({ request, pollMs = 1800 }) {
         element('p', '', book.reason), element('p', 'field-note', 'Connected to: ' + book.basedOn.map((item) => item.title).join(' · ')));
       const sources = element('div', 'discovery-sources');
       const archive = element('a', 'button secondary small', 'Search Anna’s Archive');
-      archive.href = `/api/archive/search?${new URLSearchParams({ title: book.title, author: book.authors.join(' ') })}`; archive.target = '_blank'; archive.rel = 'noopener noreferrer'; if (!state.example) sources.append(archive);
+      archive.href = `/api/archive/search?${new URLSearchParams({ title: book.title, author: book.authors.join(' ') })}`; archive.target = '_blank'; archive.rel = 'noopener noreferrer';
+      if (!state.example) {
+        sources.append(archive);
+        const zLibrary = zLibraryLink([book.title, ...book.authors].join(' '));
+        if (zLibrary) sources.append(zLibrary);
+      }
       for (const source of book.sources) { const link = sourceLink(source); if (link) sources.append(link); }
       card.append(sources); return card;
     }));

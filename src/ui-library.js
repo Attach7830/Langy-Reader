@@ -1,3 +1,4 @@
+import { zLibraryLink } from './z-library.js';
 import { interfaceLanguage, translateUI } from './i18n.js';
 import { setEpubDownload } from './epub-download.js';
 import { importExtensions, importAccept, fileExtension, convertsToEPUB, conversionLimit, pendingImportStates } from '../shared/import-formats.js';
@@ -905,7 +906,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     try {
       const result = await api(`/api/books/${encodeURIComponent(id)}/recommendations`);
       if (learningBook?.id !== id) return;
-      $('#similar-books').replaceChildren(...(result.books.length ? recommendationRows(result.books, () => learningDialog.close()) : [element('p', 'field-note', 'No other analyzed books with shared vocabulary yet.')]));
+      $('#similar-books').replaceChildren(...(result.books.length ? recommendationRows(result.books, () => learningDialog.close(), !snapshot.demo && !safeMode) : [element('p', 'field-note', 'No other analyzed books with shared vocabulary yet.')]));
     } catch (error) { if (learningBook?.id === id) $('#similar-books').textContent = error.message; }
     finally { $('#find-similar-books').disabled = false; }
   });
@@ -970,7 +971,21 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     render();
   }
 
+  const zImport = $('#z-library-import'), zSearch = zImport.querySelector('input');
+  function updateZSearch() {
+    const link = zLibraryLink(zSearch.value.trim());
+    zImport.hidden = !link || snapshot.demo || snapshot.offline || safeMode || Boolean(slowImport);
+    zImport.querySelector('span').replaceChildren(...(link ? [link] : []));
+  }
+  zSearch.addEventListener('input', updateZSearch);
+  zSearch.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      zImport.querySelector('a')?.click();
+    }
+  });
   function uploadPicker(visible, single = false) {
+    if (visible && !single) updateZSearch(); else zImport.hidden = true;
     $('#book-upload').hidden = !visible;
     $('#book-folder-field').hidden = single || !('webkitdirectory' in $('#book-folder'));
     $('#book-file').multiple = !single;
@@ -1171,9 +1186,10 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     void images.show(imageImport, event.detail?.reviewId);
     $('#kavita-import-source').hidden = imageImport;
     $('#book-language-note').hidden = imageImport;
+    slowImport = null;
     uploadPicker(!archive && !web && !imageImport); $('#web-book-fields').hidden = !web; $('#book-web-url').disabled=!web;
     $('#archive-book-fields').hidden = !archive;
-    slowImport = null; $('#archive-slow-download').hidden = true; bookForm.elements.archiveSlowURL.value = '';
+    $('#archive-slow-download').hidden = true; bookForm.elements.archiveSlowURL.value = '';
     bookForm.elements.archiveReference.readOnly = false;
     message('#book-error');
     if (!archive && !web && !imageImport && selectedFile) metadataFields.start(selectedFile);

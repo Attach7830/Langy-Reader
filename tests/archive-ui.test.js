@@ -91,3 +91,22 @@ test('bulk import submits one title/link per row with common language settings a
   assert.equal(body.language, 'pt'); assert.equal(body.sameAuthor, true); assert.equal(body.author, 'One author');
   assert.equal(body.books.length, 2); assert.equal(body.books[1].title, 'Title 1'); assert.equal(body.coverStyle, 'forest');
 });
+
+test('Z-Library search opens from the upload picker and stays out of pending archive imports', async t => {
+  const f = await fixture(t);
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: f.dom.window.localStorage });
+  t.after(() => { if (old) Object.defineProperty(globalThis, 'localStorage', old); else delete globalThis.localStorage; });
+  localStorage.setItem('langy-settings-v1', JSON.stringify({ zLibrarySite: 'https://books.test' }));
+  const panel = document.querySelector('#z-library-import');
+  assert.equal(panel.hidden, true);
+  document.querySelector('#book-dialog').close();
+  document.querySelector('#import-book').click();
+  assert.equal(panel.hidden, false);
+  const input = panel.querySelector('input');
+  input.value = '星星 & 月亮';
+  input.dispatchEvent(new f.dom.window.Event('input'));
+  assert.equal(panel.querySelector('a').href, 'https://books.test/s/' + encodeURIComponent(input.value));
+  assert.equal(document.querySelector('#book-upload').hidden, false);
+  assert.equal(document.querySelector('#book-source').value, 'file');
+});

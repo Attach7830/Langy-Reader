@@ -1,3 +1,4 @@
+import { zLibraryOrigin } from './z-library.js';
 import { refreshStorage } from './storage.js';
 import { kavitaConnection } from './kavita.js';
 import { $, $$, api, element, message, toast } from './ui.js';
@@ -207,6 +208,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     devices.reset();
     aiConfig = null;
     const current = preferences();
+    fields.zLibrarySite.value = current.zLibrarySite || '';
     readingLanguages.set(current.readingLanguages);
     languageDefaults.set(current);
     for (const key of ['mode', 'summaryLanguage', 'translationLanguage', 'theme', 'background', 'font', 'size', 'line', 'width', 'uiLanguage', 'nativeLanguage']) {
@@ -339,7 +341,14 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
       return message('#settings-error', 'Choose a summary and translation language or enter valid language codes.');
     }
 
+    const zLibrarySite = zLibraryOrigin(fields.zLibrarySite.value);
+    if (fields.zLibrarySite.value.trim() && !zLibrarySite) {
+      section('sources');
+      fields.zLibrarySite.focus();
+      return message('#settings-error', 'Enter only the public HTTPS homepage, without a login link, book path or query.');
+    }
     const updated = {
+      zLibrarySite,
       mode: fields.mode.value, summaryLanguage, translationLanguage, nativeLanguage, uiLanguage: fields.uiLanguage.value, theme: fields.theme.value,
       readingLanguages: preferredLanguages,
       ...outputDefaults,
@@ -400,6 +409,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     leave() { if (connection.open) connection.close(); closeConnection(); active = false; visit++; recording = undefined; },
     get active() { return active; },
     setDemo(demo) {
+      $('#z-library-settings').hidden = demo || safeMode;
       canConfigureAI = !demo && !safeMode;
       aiTab.hidden = demo || safeMode;
       $('#mobile-ai-connection').hidden = !canConfigureAI;

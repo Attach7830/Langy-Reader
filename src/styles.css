@@ -1609,6 +1609,8 @@ body[data-auth="loading"] > :not(#login-screen):not(#startup-loading), body[data
 #book-form > .modal-body, #book-upload, #book-batch { grid-template-columns: minmax(0, 1fr); }
 .book-single-fields { margin: 0; padding: 0; border: 0; min-width: 0; }
 #book-upload, #book-batch { gap: 8px; }
+#z-library-import .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#z-library-import input { flex: 1 1 12rem; min-width: 0; }
 .book-pickers { display: flex; gap: 10px; }
 .book-pickers .file-field { flex: 1; min-width: 0; padding: 14px 6px; font-size: 14px; }
 .book-pickers input { height: 100%; }
