@@ -30,13 +30,11 @@ import { openAISettings } from './ai.js';
 import { openUsagePolicy } from './usage-policy.js';
 import { openTranslations } from './translations.js';
 import { openProcesses } from './processes.js';
-import { lookupArchiveTitle } from './archive-title.js';
 import { openProcessScheduler } from './process-scheduler.js';
 import { openAICache } from './ai-cache.js';
 import { openDictionaryManager } from './dictionary-manager.js';
 import { vocabularyMeanings } from './vocabulary-meanings.js';
 import { openLearning } from './learning.js';
-import { openArchive } from './annas-archive.js';
 import { importNarrationOptions } from './import-narration.js';
 import { maxAudioUpload } from './uploaded-audio.js';
 import { opdsPageSize, opdsRouter } from './opds.js';
@@ -150,7 +148,6 @@ function afterImport(book, details = {}, visitor) {
   if (target && !source.l1Folder && translations?.allowed(source.owner)
       && target === nativeLanguage(accounts.visitorForOwner(source.owner))) translations.sentences.queue(source, target);
 }
-const archive = await openArchive(dir, { usage, library, demo, scheduler, lookupTitle: lookupArchiveTitle, canUseShared: accounts.canUseArchiveKey, visitorForOwner: accounts.visitorForOwner, activeOwner: (owner) => accounts.policyForOwner(owner).active, onImport: (book, details) => scheduler.outside(() => afterImport(book, details)) });
 const ocr = await openPDFOCR(dir, { library, demo, scheduler, onImport: (book) => scheduler.outside(() => learning.ensure(library.getBook(book.id))) });
 const audiobookshelf = await openAudiobookshelf(dir, { library, learning, demo, scheduler });
 const kavita = await openKavita(dir, { demo });
@@ -158,7 +155,7 @@ const webImports = await openBookImports(dir,{library,demo,scheduler,connector:k
 imageDrafts = demo ? null : openImageDrafts(dir, { ocr, scheduler, reserveStorage, policy: accounts.policyForOwner,
   library, visitorForOwner: accounts.visitorForOwner, onImport: afterImport });
 const pdfCleanup = demo ? null : openPdfCleanup(dir, { library, accounts, learning, scheduler, ai, withAI, lookupSynonyms });
-const processes = openProcesses(dir, { pdfCleanup, imageDrafts, translations, accounts, library, webImports, archive, discovery, learning, demo, account: readingAccount, scheduler });
+const processes = openProcesses(dir, { pdfCleanup, imageDrafts, translations, accounts, library, webImports, discovery, learning, demo, account: readingAccount, scheduler });
 scheduler.resume();
 const uploadLimit = limits?.upload ?? maxUpload;
 const upload = multer({ dest: library.uploads, limits: { fileSize: uploadLimit, files: 1, fields: 14, fieldSize: 4096 } });
@@ -308,18 +305,6 @@ if (demo) {
   app.put('/api/settings/learning', (req, res) => res.json(learning.save(req.body ?? {})));
   app.delete('/api/settings/learning/key', (_req, res) => res.json(learning.save({ ...learning.settings(), clearKey: true })));
   app.post('/api/settings/learning/voices', async (req, res) => res.json(await learning.voices()));
-  app.put('/api/settings/archive', async (req, res) => res.json(await archive.save(req.body ?? {}, req.visitor)));
-  app.delete('/api/settings/archive/key', async (req, res) => res.json(await archive.removeKey(req.visitor)));
-  app.post('/api/imports/anna', (req, res) => res.status(202).json(archive.queue(req.body ?? {}, req.visitor)));
-  app.get('/api/imports/anna', (req, res) => res.json({ jobs: archive.list(req.visitor) }));
-  app.post('/api/imports/anna/batch', (req, res) => res.status(202).json(archive.queueBatch(req.body ?? {}, req.visitor)));
-  app.post('/api/imports/anna/:id/retry', (req, res) => res.status(202).json(archive.retry(req.params.id, req.visitor)));
-  app.post('/api/imports/anna/:id/title/retry', (req, res) => res.status(202).json(archive.retryTitle(req.params.id, req.visitor)));
-  app.patch('/api/imports/anna/:id/title', (req, res) => res.json(archive.setTitle(req.params.id, req.body, req.visitor)));
-  app.delete('/api/imports/anna/:id', (req, res) => res.json(archive.cancel(req.params.id, req.visitor)));
-  app.get('/api/imports/anna/:id', (req, res) => res.json(archive.job(req.params.id, req.visitor)));
-  app.post('/api/imports/anna/:id/continue', (req, res) => res.status(202).json(archive.continue(req.params.id, req.body, req.visitor)));
-  app.post('/api/imports/anna/:id/file', upload.single('file'), async (req, res) => res.json(await archive.accept(req.params.id, req.file, req.body?.details, req.visitor)));
 }
 
 if (demo) app.use('/api', (req, _res, next) => withAI(req.visitor, next));
@@ -620,7 +605,6 @@ app.post('/api/books/:id/question', ...demoGenerations, async (req, res) => {
 app.post('/api/books/:id/bookmarks', (req, res) => res.json(library.saveBookmark(req.params.id, req.body ?? {}, req.visitor)));
 app.delete('/api/books/:id/bookmarks/:bookmark', (req, res) => res.json(library.removeBookmark(req.params.id, req.params.bookmark, req.visitor)));
 app.post('/api/books/:id/ocr', (req, res) => res.status(202).json(ocr.queue(library.getBook(req.params.id, req.visitor), req.body ?? {})));
-app.get('/api/settings/archive', (req, res) => res.json(archive.settings(req.visitor)));
 app.get('/api/settings/sync', (req, res) => res.json(progressSync.settings(req.visitor)));
 if (!demo) {
   app.get('/api/books/:id/progress', async (req, res) => res.json(await progressSync.get(library.getBook(req.params.id, req.visitor), req.visitor)));
@@ -687,8 +671,7 @@ app.post('/api/admin/requests/:id', (req,res) => {
   if (req.body.approve) usage.approve(owner, job.id);
   else {
     const id = job.id.slice(job.id.indexOf(':') + 1), visitor = accounts.visitorForOwner(owner);
-    if (job.kind === 'archive') archive.cancel(id, visitor, { denied:true });
-    else learning.cancelProcess(job.kind,library.getBook(job.bookId, visitor),id,{ denied:true });
+    learning.cancelProcess(job.kind,library.getBook(job.bookId, visitor),id,{ denied:true });
   }
   scheduler.wake(true);
   res.json({ approved:req.body.approve });
@@ -715,7 +698,6 @@ app.delete('/api/processes/:id', async (req,res) => {
   if (!job.cancellable) throw new RequestError(403,'Only the book owner can cancel this process, and completed files cannot be cancelled.');
   const id=job.id.slice(job.id.indexOf(':')+1), book=job.bookId ? library.getBook(job.bookId,req.visitor) : null;
   if (['web-import','conversion','kavita-import'].includes(job.kind)) webImports.cancel(id,req.visitor);
-  else if (job.kind === 'archive') archive.cancel(id,req.visitor);
   else if (job.kind === 'discovery') discovery.cancel(req.visitor);
   else if (job.kind === 'translation') translations.cancel(book, id);
   else if (job.kind === 'image-ocr') imageDrafts.discard(id, req.visitor?.id || '');
@@ -764,8 +746,6 @@ app.get('/api/library', async (req, res) => {
     progress: demo ? null : progressSync.snapshot(req.visitor),
     storage: safeMode ? null : await storageFor(req.visitor),
     imports: safeMode ? [] : webImports.list(req.visitor),
-    archive: safeMode ? { available: false, hasKey: false, job: null, jobs: [] }
-      : { available: !demo, hasKey: archive.settings(req.visitor).hasKey, job: demo ? null : archive.latest(req.visitor), jobs: demo ? [] : archive.list(req.visitor) },
     vocabulary: { byLanguage: reader.byLanguage, likelyKnown: reader.knownByLanguage, threshold: reader.threshold, reading: reader.reading },
     readingTime: readingTime.summary(readingAccount(req.visitor)),
     books: books.map((book) => ({ ...book, familiarity: learning.vocabulary.familiarity(book, reader) })),
@@ -921,11 +901,6 @@ app.patch('/api/books/:id/read-status', (req, res) => {
 });
 app.patch('/api/books/:id/currently-reading', (req, res) => res.json(library.setCurrentlyReading(req.params.id, req.body ?? {}, req.visitor)));
 app.patch('/api/books/:id/set-aside', (req, res) => res.json(library.setAside(req.params.id, req.body ?? {}, req.visitor)));
-app.get('/api/archive/search', (req, res) => {
-  const title = typeof req.query.title === 'string' ? req.query.title.slice(0, 250) : '', author = typeof req.query.author === 'string' ? req.query.author.slice(0, 200) : '';
-  if (!title.trim()) throw new RequestError(422, 'Choose a book title to search.');
-  const url = new URL('/search', archive.settings().baseUrl || 'https://annas-archive.gl'); url.searchParams.set('q', [title.trim(), author.trim()].filter(Boolean).join(' ')); res.redirect(302, url.href);
-});
 app.delete('/api/books/:id', async (req, res) => {
   await library.removeBook(req.params.id, req.visitor);
   proficiency.invalidate(req.visitor);

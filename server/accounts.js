@@ -10,8 +10,8 @@ const parameters = { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 ** 2 };
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const md5 = (value) => createHash('md5').update(value).digest('hex'); // KOReader wire protocol only; never stored unhashed.
 const passwordValid = (value) => typeof value === 'string' && value.length >= 15 && value.length <= 256;
-const policyDefaults = { accessLevel: 0, dailyDownloads: 0, dailyAudioMs: 0, safeMode: 0, sharedArchive: 0, storageLimit: null, expiresAt: null, allowRemember: 1, rememberDays: 30, sessionHours: 24, maxSessions: 30, allowDevices: 1 };
-const booleanPermissions = ['safeMode', 'sharedArchive', 'allowRemember', 'allowDevices'];
+const policyDefaults = { accessLevel: 0, dailyAudioMs: 0, safeMode: 0, storageLimit: null, expiresAt: null, allowRemember: 1, rememberDays: 30, sessionHours: 24, maxSessions: 30, allowDevices: 1 };
+const booleanPermissions = ['safeMode', 'allowRemember', 'allowDevices'];
 const levels = ['standard','guest','priority'];
 const publicUser = ({ id, username, role, disabled, created, ...policy }) => ({ id, username, role, disabled: Boolean(disabled), created,
   ...Object.fromEntries(Object.keys(policyDefaults).map((key) => [key, key === 'accessLevel' ? levels[policy[key] ?? 0] : booleanPermissions.includes(key) ? Boolean(policy[key]) : policy[key] ?? policyDefaults[key]])) });
@@ -21,10 +21,10 @@ function accountPolicy(body, previous = policyDefaults) {
     if (!levels.includes(body.accessLevel)) throw new RequestError(422,'Choose an account access level.');
     result.accessLevel = levels.indexOf(body.accessLevel);
   }
-  for (const key of ['dailyDownloads','dailyAudioMs']) if (body[key] !== undefined) {
-    if (!Number.isSafeInteger(body[key]) || body[key]<0 || body[key]>(key==='dailyDownloads'?10000:3600000000))
-      throw new RequestError(422,'Enter valid non-negative daily limits.');
-    result[key]=body[key];
+  if (body.dailyAudioMs !== undefined) {
+    if (!Number.isSafeInteger(body.dailyAudioMs) || body.dailyAudioMs < 0 || body.dailyAudioMs > 3600000000)
+      throw new RequestError(422,'Enter a valid non-negative daily audio limit.');
+    result.dailyAudioMs = body.dailyAudioMs;
   }
   for (const key of booleanPermissions) if (body[key] !== undefined) {
     if (typeof body[key] !== 'boolean') throw new RequestError(422, 'Choose valid account permissions.'); result[key] = Number(body[key]);
@@ -259,7 +259,6 @@ export async function openAccounts(dir, { demo = false, username = 'reader', pas
         .all(visitor.userId).filter(active).map(({ id, username }) => ({ id, username }));
     },
     policyForOwner(owner = '') { const user = userByOwner(owner); return user ? { ...publicUser(user), active: active(user) } : { ...policyDefaults, active: !enabled && !owner }; },
-    canUseArchiveKey(visitor) { const user = userByOwner(visitor?.id || ''); return !enabled || active(user) && (user.role === 'admin' || user.accessLevel > 0 || Boolean(user.sharedArchive)); },
     revokeSessions(id) { if (!userById(id)) throw new RequestError(404, 'Account not found.'); db.prepare('DELETE FROM sessions WHERE user=?').run(id); return { revoked: true }; },
     preferenceOwner: (visitor) => visitor?.accountKey || userByOwner(visitor?.id || '')?.settingsKey || `user:${username}`,
     list: () => db.prepare('SELECT * FROM users ORDER BY username COLLATE NOCASE').all().map(publicUser),

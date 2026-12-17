@@ -210,7 +210,7 @@ test('star, set-aside and reading-time endpoints require login, protect writes, 
   base = await f.start(); const snapshot = await response(base, '/api/library', { headers: json });
   assert.equal(snapshot.readingTime.totalMs, 5000); assert.equal(snapshot.books.find((book) => book.id === 'sync-book').setAsideAt, aside.setAsideAt);
   const link = await fetch(base + '/api/archive/search?title=Libro&author=Autora', { headers: json, redirect: 'manual' });
-  assert.equal(link.status, 302); const url = new URL(link.headers.get('location')); assert.equal(url.pathname, '/search'); assert.equal(url.searchParams.get('q'), 'Libro Autora');
+  assert.equal(link.status, 404); assert.equal(link.headers.get('location'), null);
 });
 
 test('document IDs use KOReader/CrossPoint byte samples, including byte zero and a truncated final chunk', async (t) => {
@@ -520,7 +520,6 @@ test('saved credential removal is authenticated, same-origin and preserves each 
   for (const [service, body, kept] of [
     ['ai', { provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'qwen3:8b', apiKey: 'private-test-value' }, 'model'],
     ['learning', { baseUrl: 'http://127.0.0.1:8880/v1', apiKey: 'private-test-value', voice: 'af_heart', model: 'kokoro', speed: 1 }, 'voice'],
-    ['archive', { apiKey: 'private-test-value', baseUrl: 'https://annas-archive.gl' }, 'baseUrl'],
     ['audiobookshelf', { apiKey: 'private-test-value', baseUrl: 'http://127.0.0.1:13378', autoExport: false, libraryId: 'lib', folderId: 'folder', categoryDestinations: { uncategorized: { libraryId: 'lib', folderId: 'folder' } } }, 'categoryDestinations'],
   ]) {
     assert.equal((await fetch(base + `/api/settings/${service}/key`, { method: 'DELETE' })).status, 401);
@@ -535,7 +534,7 @@ test('saved credential removal is authenticated, same-origin and preserves each 
     assert.equal(JSON.stringify(removed).includes('private-test-value'), false);
   }
   base = await f.start();
-  for (const service of ['ai', 'learning', 'archive', 'audiobookshelf']) assert.equal((await response(base, `/api/settings/${service}`, { headers: json })).hasKey, false);
+  for (const service of ['ai', 'learning', 'audiobookshelf']) assert.equal((await response(base, `/api/settings/${service}`, { headers: json })).hasKey, false);
 });
 
 test('process overview and book pinyin require login and keep book data persistent', async (t) => {

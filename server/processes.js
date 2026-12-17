@@ -9,7 +9,7 @@ const state = (value) => ['error', 'failed', 'needs_review'].includes(value) ? '
 
 // A small read-only projection: no NLP, filesystem scans, remote connections or
 // provider calls belong on this polling endpoint.
-export function openProcesses(dir, { library, imageDrafts, pdfCleanup, translations, archive, webImports, discovery, learning, demo = false, account, scheduler, accounts }) {
+export function openProcesses(dir, { library, imageDrafts, pdfCleanup, translations, webImports, discovery, learning, demo = false, account, scheduler, accounts }) {
   const databases = new Map();
   function rows(file, sql) {
     let db = databases.get(file);
@@ -43,7 +43,7 @@ export function openProcesses(dir, { library, imageDrafts, pdfCleanup, translati
       if (activity?.total > 0 && !Number.isFinite(progress)) progress = activity.complete / activity.total * 100;
       jobs.push({ id: `${kind}:${row.id || book}`, kind, label, state: status,
         ...(requester ? { requester:requester.username, requesterId:requester.id, foreign } : {}), phase: activity?.phase || row.state, bookId: owned?.id,
-        title: owned?.title || row.title || row.details?.title || (admin && kind === 'archive' && row.reference ? 'Edition ' + row.reference : ''), ...(kind === 'archive' ? { titlePending: Boolean(row.titlePending), titleError: row.titleError, titleRetryAt: row.titleRetryAt } : {}), created, progress: Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : null,
+        title: owned?.title || row.title || row.details?.title || '', created, progress: Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : null,
         ...(activity ? { startedAt: activity.startedAt, updatedAt: activity.updatedAt, activity: {
           phase: activity.phase, complete: activity.complete, total: activity.total, unit: activity.unit, detail: activity.detail,
         } } : {}), ...(counter ? { counter } : {}),
@@ -129,7 +129,6 @@ export function openProcesses(dir, { library, imageDrafts, pdfCleanup, translati
         });
         if (job?.cancellable && ['error', 'cancelled'].includes(row.analysis)) job.retryAnalysis = true;
       });
-      for (const row of admin ? archive.processRows() : archive.list(visitor)) add('archive', row, 'Download book', { book: row.book?.id, progress: row.total ? row.bytes / row.total * 100 : null, detail: row.notice || '' });
       read('pdf-ocr.sqlite', 'SELECT json FROM jobs ORDER BY rowid DESC', (value) => { const row = JSON.parse(value.json); add('ocr', row, row.mode === 'rotate' ? 'Rotate PDF' : row.mode === 'reflow' ? 'Rebuild EPUB from PDF text' : 'Scan PDF with OCR', {
         book: row.source, detail: row.notice || '',
         progress: row.scanProgress?.total > 0 ? row.scanProgress.complete / row.scanProgress.total * 100 : null,
@@ -150,7 +149,7 @@ export function openProcesses(dir, { library, imageDrafts, pdfCleanup, translati
       const scheduled = running || waiting, owned = job.bookId ? books.get(job.bookId) : null;
       if (scheduled && ['queued','running','waiting'].includes(job.state)) {
         job.state = running ? 'running' : job.kind === 'scheduled-narration' ? 'waiting' : 'queued';
-        job.queuePosition = scheduled.position; job.priority = scheduled.priority; job.topPriority = scheduled.topPriority;
+        job.queuePosition = scheduled.position; job.priority = scheduled.priority;
         job.paused = Boolean(waiting?.paused); job.pauseRequested = Boolean(running?.pauseRequested);
         job.canPrioritize = !demo && (admin || !accounts?.enabled && owned?.canEdit !== false) && !job.decision;
         if (waiting?.hold) {

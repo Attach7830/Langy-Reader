@@ -129,7 +129,8 @@ test('background OCR yields between pages and cancelling aborts the current page
   });
   await start(); scheduler.resume();
   await until(() => events.length);
-  const priority = scheduler.run('archive:other', async () => { events.push('other'); });
+  const priority = scheduler.run('web-import:other', async () => { events.push('other'); });
+  scheduler.top('web-import:other');
   gate.resolve('done');
   await priority;
   await until(() => events.includes('second'));

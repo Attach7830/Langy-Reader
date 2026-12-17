@@ -311,35 +311,18 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
     assert.equal((await f.api('/api/settings/ocr', admin)).hasKey, true);
     await f.api('/api/audiobookshelf/libraries', member, { status: 403 }); assert.equal((await f.api('/api/settings/audiobookshelf', member)).connected, false);
   });
-  await t.test('download jobs and their continuation controls belong to the requesting user', async () => {
-    const body = { reference: 'a'.repeat(32), downloadMode: 'slow', title: 'Private queued title' };
-    const { users } = await f.api('/api/sharing/recipients', member);
-    const shareWith = [users.find(({ username }) => username === 'third').id];
-    const one = await f.api('/api/imports/anna', member, { body: { ...body, shareWith }, status: 202 });
-    const two = await f.api('/api/imports/anna', admin, { body: { ...body, title: 'Admin queued title' }, status: 202 });
-    assert.deepEqual(one.details.shareWith, shareWith);
-    assert.ok((await f.api('/api/imports/anna', member)).jobs.every((job) => job.id === one.id));
-    await f.api('/api/imports/anna/' + one.id, admin, { status: 404 });
-    await f.api('/api/imports/anna/' + one.id, third, { method: 'DELETE', status: 404 });
-    const queue = await f.api('/api/processes', admin); const remote=queue.jobs.find(job=>job.id==='archive:'+one.id);
-    assert.equal(remote.requester,'member'); assert.equal(remote.cancellable,false);
-    assert.equal(JSON.stringify(await f.api('/api/processes',third)).includes('Private queued title'),false);
-     assert.equal((await f.api('/api/imports/anna', admin)).jobs[0].id, two.id);
+  await t.test('retired archive endpoints no longer accept requests', async () => {
+    await f.api('/api/imports/anna', admin, { status: 404 });
+    await f.api('/api/settings/archive', admin, { status: 404 });
   });
-  await t.test('per-user quotas and source-key permissions are private and enforced on existing libraries', async () => {
+  await t.test('per-user quotas are private and enforced on existing libraries', async () => {
     const users = (await f.api('/api/admin/users', admin)).users, user = users.find((item) => item.username === 'member');
     assert.ok(user.storage.usedBytes > 0);
-    await f.api('/api/admin/users/' + user.id, admin, {method:'PATCH', body:{storageLimit:0, sharedArchive:false, maxSessions:2, rememberDays:7}});
+    await f.api('/api/admin/users/' + user.id, admin, {method:'PATCH', body:{storageLimit:0, maxSessions:2, rememberDays:7}});
     const usage = await f.api('/api/storage', member); assert.equal(usage.scope,'account'); assert.equal(usage.totalBytes,0); assert.equal(usage.overLimit,true);
     assert.ok((await f.api('/api/library', member)).books.some((book) => book.id === privateBook.id));
     const data = new FormData(); data.set('file',new Blob([await sampleBook()]),'limited.epub');
     await f.api('/api/books',member,{body:data,status:507});
-    const settings = await f.api('/api/settings/archive',member); assert.equal(settings.configurable,true); assert.equal(settings.sharedAllowed,false);
-    await f.api('/api/settings/archive',member,{method:'PUT',body:{useShared:true},status:403});
-    await f.api('/api/settings/archive',member,{method:'PUT',body:{apiKey:'member-private-example-key',useShared:false}});
-    assert.equal((await f.api('/api/settings/archive',member)).hasPersonalKey,true);
-    assert.equal((await f.api('/api/settings/archive',third)).hasPersonalKey,false);
-    assert.equal(JSON.stringify(await f.api('/api/settings/archive',member)).includes('member-private-example-key'),false);
     await f.api('/api/admin/users/' + user.id,admin,{method:'PATCH',body:{storageLimit:null}});
     assert.equal((await f.api('/api/storage',member)).unlimited,true);
   });
@@ -405,48 +388,15 @@ test('self-hosted users have private libraries, owner-controlled sharing and iso
   });
 });
 
-test('guest requests stay in the named admin queue with independent priority and ownership',async t=>{
+test('guests retain ownership of private uploads',async t=>{
   const f=await fixture(t), admin=basic('reader',pass);
   const guest=await f.api('/api/admin/users',admin,{body:{username:'visitor',password:memberPass,accessLevel:'guest'},status:201});
   const reader=await f.login('visitor',memberPass);
-  await f.api('/api/settings/archive',admin,{method:'PUT',body:{apiKey:'test-only-never-used'}});
   const mine=await f.upload(reader,'Private novel',true);
   await f.api('/api/books/'+mine.id+'/audiobookshelf/export',reader,{body:{},status:403});
   await f.api('/api/books/'+mine.id+'/audiobookshelf/export',admin,{body:{},status:403});
   await f.api('/api/books/'+mine.id,admin,{method:'DELETE',status:403});
-  const batch=await f.api('/api/imports/anna/batch',reader,{body:{books:['b','c'].map(n=>({reference:n.repeat(32),title:'Guest '+n}))},status:202});
-  const ids=batch.jobs.map(job=>'archive:'+job.id);
-  const requests=async()=> (await f.api('/api/processes',admin)).jobs.filter(job=>ids.includes(job.id));
-  const pending=await requests();
-  assert.equal(pending.length,2);
-  for (const job of pending) {
-    assert.equal(job.requester,'visitor'); assert.equal(job.requesterId,guest.id);
-    assert.equal(job.approval,true); assert.equal(job.canPrioritize,true);
-    assert.equal(job.state,'waiting');
-  }
-  const target=pending[1].id;
-  const move = (position) => ({ action:'move', target:pending[0].id, position });
-  await f.api('/api/processes/'+encodeURIComponent(target)+'/priority',reader,{body:move('before'),status:403});
-  await f.api('/api/processes/'+encodeURIComponent(target)+'/priority',admin,{body:move('before'),status:202});
-  const moved=await requests();
-  assert.equal(moved[0].id,target);
-  assert.ok(moved.every(job=>job.approval && job.state==='waiting'));
-  await f.api('/api/processes/'+encodeURIComponent(target)+'/priority',admin,{body:move('after'),status:202});
-  assert.equal((await requests())[1].id,target);
-  await f.api('/api/processes/'+target+'/priority',reader,{body:{action:'top'},status:403});
-  await f.api('/api/admin/requests/'+target,reader,{body:{approve:true},status:403});
-  await f.api('/api/processes/'+target+'/priority',admin,{body:{action:'top'},status:202});
-  assert.equal((await requests())[0].id,target);
-  assert.ok((await f.api('/api/imports/anna',reader)).jobs.every(job=>job.attempts===0));
-  for (const id of ids) await f.api('/api/admin/requests/'+id,admin,{body:{approve:false}});
-  assert.ok((await requests()).every(job=>!job.approval && job.state==='failed'));
-  const denied=(await f.api('/api/processes',reader)).jobs.filter(job=>ids.includes(job.id));
-  assert.equal(denied.length,2);
-  assert.ok(denied.every(job=>job.detail.includes('declined')));
   await f.api('/api/books/'+mine.id,reader,{method:'DELETE',status:204});
-  await f.api('/api/admin/users/'+guest.id,admin,{method:'PATCH',body:{accessLevel:'priority',dailyDownloads:0,dailyAudioMs:3600000}});
-  const item=await f.api('/api/imports/anna',reader,{body:{reference:'d'.repeat(32),title:'Limited'},status:202});
-  assert.match(item.hold,/Daily download limit/);
 });
 
 test('one browser can switch libraries and sign out one or all readers independently', async (t) => {

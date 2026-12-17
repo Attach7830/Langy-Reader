@@ -3,11 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { RequestError } from './books.js';
 
-// Archive downloads lead the automatic queue. Explicit positive/negative
-// priorities let the user move any task above/below those defaults.
-const rank = (job) => job.priority > 0 ? job.priority + 1 : job.priority || (job.defaultRank ?? Number(job.id.startsWith('archive:')));
+const rank = (job) => job.priority > 0 ? job.priority + 1 : job.priority || (job.defaultRank ?? 0);
 const priorityForRank = (value) => value > 0 ? value - 1 : value;
-const archivePriority = (job) => job.id.startsWith('archive:') && rank(job) === 1;
 const compare = (a, b) => rank(b) - rank(a) || a.queuedAt - b.queuedAt || a.id.localeCompare(b.id);
 export const PROCESS_YIELD = Symbol('process-yield');
 
@@ -169,7 +166,7 @@ export function openProcessScheduler(dir, { paused = false, now = Date.now } = {
   function snapshot() {
     const { jobs, running } = queueState(), ranked = [...jobs, ...(running ? [running] : [])].sort(compare);
     const positions = new Map(ranked.map((job, index) => [job.id, index + 1]));
-    const status = (job) => ({ id: job.id, priority: job.priority, topPriority: archivePriority(job), position: positions.get(job.id) });
+    const status = (job) => ({ id: job.id, priority: job.priority, position: positions.get(job.id) });
     const next = jobs.find((job) => job.ready !== false);
     return { active: running ? { ...status(running), startedAt: running.startedAt, children: [...running.lease.children],
       pauseRequested: Boolean(next && compare(next, running) < 0) } : null,

@@ -20,16 +20,13 @@ export function accountPolicyFields(value = {}, { current = false } = {}) {
     option.value=name.toLowerCase(); option.defaultSelected=option.value===(value.accessLevel || 'standard'); tier.append(option);
   }
   tier.value = value.accessLevel || 'standard'; tierLabel.append(tier); root.append(tierLabel);
-  const downloads = field('dailyDownloads','Shared downloads per day','number',value.dailyDownloads ?? 0,{ min:'0',max:'10000',step:'1',required:true });
   const audio = field('dailyAudioMs','Hours of generated audio per day','number',(value.dailyAudioMs ?? 0)/3600000,{ min:'0',max:'1000',step:'any',required:true });
-  const shared = field('sharedArchive', 'Allow use of the administrator’s Anna’s Archive membership key', 'checkbox', Boolean(value.sharedArchive));
   const note=element('p','field-note'); root.append(note);
   function showLevel() {
-    shared.disabled = shared.closest('label').hidden = !tier.disabled && tier.value !== 'standard';
-    for (const input of [downloads,audio]) input.disabled = input.closest('label').hidden = tier.disabled || tier.value !== 'priority';
-    note.textContent = tier.disabled || tier.value === 'standard' ? 'Readers need this permission or their own private membership key.'
-      : tier.value === 'guest' ? 'Shared-key downloads and audiobook generation need approval in the administrator’s process queue.'
-      : 'Limits reset at midnight UTC. Zero pauses that type of work. Personal membership keys are separate.';
+    audio.disabled = audio.closest('label').hidden = tier.disabled || tier.value !== 'priority';
+    note.textContent = tier.disabled || tier.value === 'standard' ? ''
+      : tier.value === 'guest' ? 'Audiobook generation requests need approval in the administrator’s process queue.'
+      : 'The audio limit resets at midnight UTC. Zero pauses audiobook generation.';
   }
   tier.addEventListener('change',showLevel);
   function setReader(reader) {
@@ -57,7 +54,6 @@ export function accountPolicyFields(value = {}, { current = false } = {}) {
       : key === 'storageLimit' ? input.value === '' ? null : Math.round(Number(input.value) * 1024 ** 3) : Number(input.value)]));
     result.accessLevel = tier.disabled ? 'standard' : tier.value;
     result.dailyAudioMs = Math.round(result.dailyAudioMs*3600000);
-    if (shared.disabled) result.sharedArchive = false;
     if (current) delete result.expiresAt;
     return result;
   }, reset() {

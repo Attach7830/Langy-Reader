@@ -6,7 +6,6 @@ import { defaults, eventKey, fonts, keyLabel, modes, shortcuts, themes } from '.
 import { languageOptions, parseLanguage } from './languages.js';
 import { translationSettings } from './ui-translation.js';
 import { narrationSettings } from './ui-narration-settings.js';
-import { archiveSettings } from './ui-archive-settings.js';
 import { deviceSettings } from './ui-device-settings.js';
 import { readingLanguagesPicker } from './reading-languages.js';
 import { readingFontSize, fontSizeChange, touchReader } from './touch-preferences.js';
@@ -20,7 +19,6 @@ import { dictionarySettings } from './ui-dictionary-settings.js';
 export function settingsPage({ preferences, apply, navigate, back, safeMode = false }) {
   const narration = narrationSettings();
   const translation = translationSettings();
-  const archive = archiveSettings();
   const kavita = kavitaConnection();
   const covers = coverSearchSettings();
   const devices = deviceSettings();
@@ -204,7 +202,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     form.reset();
     for (const section of $$('.setting-fold', form)) section.open = false;
     narration.reset(); translation.reset();
-    archive.reset(); covers.reset(); kavita.reset();
+    covers.reset(); kavita.reset();
     devices.reset();
     aiConfig = null;
     const current = preferences();
@@ -240,7 +238,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
     if (tab === 'ai') void loadAI();
     if (tab === 'language') void dictionaries.load();
     if (tab === 'narration') { void narration.load(); if (canConfigureAI) void translation.load(); }
-    if (tab === 'sources') {void archive.load();void covers.load();void kavita.load();}
+    if (tab === 'sources') {void covers.load();void kavita.load();}
     if (tab === 'devices') { void refreshStorage(); void devices.load(); }
   }
 
@@ -377,7 +375,7 @@ export function settingsPage({ preferences, apply, navigate, back, safeMode = fa
       await narration.save();
       await translation.save();
       saveSection = 'sources';
-      await archive.save(); await covers.save();
+      await covers.save();
       saveSection = 'devices';
       await devices.save();
       saveSection = 'ai';

@@ -24,8 +24,8 @@ export function accountPanel(session) {
   $('#account-role').textContent = accessName(user);
   if (user.safeMode) $('#account-role').append(' · ', 'Safe mode');
   if (user.accessLevel==='guest' || user.accessLevel==='priority') {
-    const note = user.accessLevel==='guest' ? 'Shared downloads and audiobook generation go to the administrator for approval. Check the process queue for updates.'
-      : 'Daily limits · '+user.dailyDownloads+' shared downloads · '+(user.dailyAudioMs/3600000)+' hours of audio. Resets at midnight UTC.';
+    const note = user.accessLevel==='guest' ? 'Audiobook generation requests go to the administrator for approval. Check the process queue for updates.'
+      : 'Daily limit · '+(user.dailyAudioMs/3600000)+' hours of audio. Resets at midnight UTC.';
     $('#account-role').parentElement.after(element('p','field-note',note));
   }
   const usersTab = $('[data-settings-tab="users"]');

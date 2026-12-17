@@ -51,7 +51,7 @@ test('running and queued priority controls post their actions and show pending s
   }
   const jobs = [
     { id: 'analysis:running', label: 'Running task', state: 'running', queuePosition: 2, canPrioritize: true, pauseRequested: true },
-    { id: 'archive:next', label: 'Download book', state: 'queued', queuePosition: 1, canPrioritize: true, topPriority: true },
+    { id: 'web-import:next', label: 'Download book', state: 'queued', queuePosition: 1, canPrioritize: true },
     { id: 'recording:paused', label: 'Sync audiobook', state: 'queued', queuePosition: 3, canPrioritize: true, paused: true },
     { id: 'analysis:shared', label: 'Shared task', state: 'queued', queuePosition: 4, canPrioritize: false },
   ], requests = [];
@@ -64,15 +64,14 @@ test('running and queued priority controls post their actions and show pending s
   for (let i = 0; i < 100 && !document.querySelector('[data-process="analysis:shared"]'); i++) await delay(10);
   const card = (id) => document.querySelector(`[data-process="${id}"]`);
   const labels = ['Raise priority', 'Top priority', 'Lowest priority'];
-  assert.equal(document.querySelector('#process-list').firstElementChild.dataset.process, 'archive:next');
+  assert.equal(document.querySelector('#process-list').firstElementChild.dataset.process, 'web-import:next');
   assert.match(card('analysis:running').textContent, /Switching after the current step/u);
   assert.match(card('recording:paused').textContent, /Paused for higher-priority work/u);
-  assert.match(card('archive:next').textContent, /Anna’s Archive priority/u);
-  for (const id of ['analysis:running', 'archive:next', 'recording:paused']) {
+  for (const id of ['analysis:running', 'web-import:next', 'recording:paused']) {
     assert.deepEqual([...card(id).querySelectorAll('button')].map((button) => button.textContent).filter((label) => labels.includes(label)), labels);
   }
   assert.equal([...card('analysis:shared').querySelectorAll('button')].some((button) => labels.includes(button.textContent)), false);
-  for (const [id, label, action] of [['archive:next', 'Top priority', 'top'], ['analysis:running', 'Lowest priority', 'lowest'], ['analysis:running', 'Raise priority', 'raise']]) {
+  for (const [id, label, action] of [['web-import:next', 'Top priority', 'top'], ['analysis:running', 'Lowest priority', 'lowest'], ['analysis:running', 'Raise priority', 'raise']]) {
     const control = [...card(id).querySelectorAll('button')].find((button) => button.textContent === label), count = requests.length;
     control.click();
     for (let i = 0; i < 100 && (requests.length === count || control.disabled); i++) await delay(10);

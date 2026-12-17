@@ -313,11 +313,6 @@ html[data-immersion="true"] #abs-sync-status { display: none; }
 .book-cover-option input:checked + .book-cover-preview { border-color: var(--focus); }
 .book-cover-option input:focus-visible + .book-cover-preview { outline: 2px solid var(--focus); outline-offset: 2px; }
 .book-cover-name { font-size: 10px; line-height: 1.3; }
-.archive-bulk-row, .archive-download-row { border: 1px solid var(--border); border-radius: 7px; padding: 12px; margin-block: 8px; }
-.archive-bulk-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-.archive-bulk-row > :first-child { grid-column: 1 / -1; }
-.archive-download-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-#archive-downloads { margin: 10px 0 22px; }
 .bookmark-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
 .bookmark-open { justify-content: start; text-align: start; white-space: normal; }
 .bookmark-entry > p { grid-column: 1 / -1; white-space: pre-wrap; }

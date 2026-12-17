@@ -5,7 +5,6 @@ import { getSettings, saveSettings, subscribeSettings } from './settings.js';
 import { androidApp } from './platform.js';
 import { processElapsed, processProgress } from './process-progress.js';
 import { interfaceLanguage, translateUI } from './i18n.js';
-import { archiveTitleActions } from './archive-title-controls.js';
 import { processDrag } from './process-drag.js';
 
 const active = (job) => ['queued', 'running', 'waiting', 'downloading'].includes(job.state);
@@ -125,10 +124,9 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           });
           (audioBook ? actions : card).append(cancel);
         }
-        if (job.title || job.kind === 'archive') {
-          const title = element('p', 'process-book-title', job.title || (job.titlePending ? 'Retrieving book title…' : 'Book download'));
+        if (job.title) {
+          const title = element('p', 'process-book-title', job.title);
           if (job.title) title.setAttribute('data-user-content', ''); card.append(title);
-          if (!job.foreign && !job.title && job.kind === 'archive') card.append(archiveTitleActions(job, { refresh }));
         }
         const state = job.reviewScan || job.reviewCleanup ? 'Ready for review' : job.retryScan || job.retryAnalysis ? 'Needs attention' : ({ queued: 'Queued', running: 'In progress', waiting: 'Waiting', failed: 'Needs attention', completed: 'Finished', cancelled: 'Cancelled' })[job.state] || job.state;
         const detail = (job.reviewScan || job.reviewCleanup) && job.detail === 'Ready for review' ? '' : job.detail || (job.nextAttempt ? `Retry at ${new Date(job.nextAttempt).toLocaleTimeString()}` : '');
@@ -140,7 +138,6 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
         else if (job.paused && job.state === 'queued') card.append(element('p', 'field-note', 'Paused for higher-priority work'));
         if (active(job) && job.queuePosition) card.append(element('p', 'field-note', `${translateUI('Queue position')}: ${job.queuePosition}`));
         const priorityBadges = element('div', 'button-row');
-        if (active(job) && job.topPriority) priorityBadges.append(element('span', 'book-read-badge', translateUI('Anna’s Archive priority')));
         if (active(job) && job.priority > 0) priorityBadges.append(element('span', 'book-read-badge', translateUI('Priority raised')));
         if (active(job) && job.priority < 0) priorityBadges.append(element('span', 'book-read-badge', translateUI('Priority lowered')));
         if (priorityBadges.childElementCount) card.append(priorityBadges);
@@ -214,7 +211,7 @@ export function processQueue({ now = Date.now, changePreferences = saveSettings 
           });
           actions.append(discard);
         }
-        if (job.reviewScan || job.bookId || job.kind === 'archive' || job.kind === 'discovery') {
+        if (job.reviewScan || job.bookId || job.kind === 'discovery') {
           const view = element('button', 'button quiet small', job.reviewScan ? 'Review scan' : job.reviewCleanup ? 'Review changes' : 'Details'); view.type = 'button'; view.addEventListener('click', () => {
             dialog.close(); if (job.kind === 'discovery') location.hash = '#discover';
             else window.dispatchEvent(new CustomEvent('langy-open-process', { detail: job }));

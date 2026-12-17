@@ -100,7 +100,7 @@ export async function offlineRequest(path, { body, method = body ? 'POST' : 'GET
         onProgress?.({ label: 'Loading saved books…', complete: books.length, total: savedBooks.length });
       }
       if (offlineOwner() !== owner) throw new Error('The signed-in account changed while opening the library.');
-      return { ...snapshot, books, archive: { available: false, jobs: [], job: null }, offline: true };
+      return { ...snapshot, books, offline: true };
     }
     if (bookmark && !bookmark[2]) return bookmarkList(path);
     if (path.includes('/search?')) { const id = /^\/api\/books\/([^/]+)/u.exec(path)?.[1], pack = id && await savedPack(id); if (pack) return offlineLookup(pack, path); }

@@ -19,8 +19,6 @@ import { bookMetadataFields } from './book-metadata-fields.js';
 import { compareLibraryBooks, distinctVocabulary } from '../shared/library-order.js';
 import { bookCover, bookCoverPicker } from './book-covers.js';
 import { bookFileBatch } from './book-file-batch.js';
-import { archiveBulk } from './archive-bulk.js';
-import { archiveTitleActions } from './archive-title-controls.js';
 import { imageBook } from './image-book.js';
 import { pdfOCR } from './pdf-ocr.js';
 import { reviewPdfText } from './pdf-review.js';
@@ -96,7 +94,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const bookForm = $('#book-form');
   const coverSearchUI=coverSearch(bookForm);
   const coverPicker = bookCoverPicker(bookForm, $('#book-cover-options'));
-  const bulkImport = archiveBulk(bookForm);
   const fileBatch = bookFileBatch(bookForm, detectMetadata);
   const ocr = pdfOCR({ changed: refresh, readingLanguages, editEpub: openEpubTools, review(book, ai) {
     if (editablePdf(book)) pdfReview.open(book, { ai });
@@ -225,8 +222,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     if (book.format === 'pdf') void pdfTiming.open(book, recording, { pageKey: position?.key });
     else epubTiming.open(book, recording, position);
   }
-  let category = 'all', editingBook, editingCategory, selectedFile, slowImport, downloadExpiry;
-  const completedImports = new Map();
+  let category = 'all', editingBook, editingCategory, selectedFile;
   let bookPending = false, categoryPending = false, bookVisit = 0;
   const metadataFields = bookMetadataFields({ form: bookForm, status: $('#book-metadata-status'), detect: detectMetadata,
     active: () => !editingBook && bookDialog.open && $('#book-source').value === 'file' });
@@ -261,7 +257,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
         const tab = audio.includes(job.kind) && !job.retryAnalysis ? 'audio' : job.kind === 'translation' ? 'translations' : 'overview';
         void showLearning(book, { tab });
       }
-    } else if (job?.kind === 'archive') { location.hash = '#library'; const panel = $('#archive-downloads'); panel.open = true; panel.scrollIntoView?.({ block: 'center' }); }
+    }
   };
   surface.addEventListener('langy-open-process', openProcess);
   const libraryChanged = () => { if (!disposed) void refresh().catch((error) => message('#library-error', error.message)); };
@@ -278,15 +274,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const storageTimer = !safeMode && setInterval(() => {
     if (!document.hidden && !$('#library-screen').hidden) void refreshStorage();
   }, 60_000);
-  const archiveWorking = (job) => job && ['queued', 'downloading', 'importing'].includes(job.state);
-  function importProgress(job) {
-    if (!job) return '';
-    if (job.state === 'retry_wait') return `${job.error || 'Download unavailable.'} Next attempt: ${new Date(job.nextAttempt).toLocaleString()}.`;
-    if (job.state === 'needs_action') return job.error || job.notice || 'Continue this book’s free slow download.';
-    if (job.state === 'queued') return job.hold || 'Requesting an Anna’s Archive download…';
-    if (job.state === 'downloading') return `Downloading book · ${(job.bytes / 1024 ** 2).toFixed(1)} MiB${job.total ? ` / ${(job.total / 1024 ** 2).toFixed(1)} MiB` : ''}`;
-    return job.state === 'importing' ? 'Adding book to your library…' : job.state === 'error' ? job.error : '';
-  }
 
   function categoryButton(id, name, count, iconName) {
     const button = element('button', 'rail-item');
@@ -556,7 +543,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     $('#empty-title').textContent = filtering ? 'No matching books' : 'No books here yet';
     $('#empty-detail').textContent = filtering ? 'Try a different search or filter.' : safeMode ? 'Ask an administrator to share a book with you.' : 'Import a book or document to get started.';
     drawIcons();
-    renderDownloads(snapshot.archive?.jobs || []);
   }
 
   function pollLibrary() {
@@ -583,10 +569,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     clearTimeout(libraryTimer);
     if (snapshot.books.some((book) => ['queued', 'running'].includes(book.learning?.state)
       || ['queued', 'running'].includes(book.learning?.counting?.state)
-      || ['queued', 'running'].includes(book.learning?.reading?.state)) || archiveWorking(snapshot.archive?.job) || snapshot.archive?.jobs?.some((job) => job.titlePending) || snapshot.imports?.some(job => pendingImportStates.has(job.state))) {
-      libraryTimer = setTimeout(pollLibrary, archiveWorking(snapshot.archive?.job) || snapshot.archive?.jobs?.some((job) => job.titlePending) ? 1200 : 4500);
-    } else if (snapshot.archive?.jobs?.some((job) => ['retry_wait', 'needs_action'].includes(job.state))) {
-      libraryTimer = setTimeout(pollLibrary, 60_000);
+      || ['queued', 'running'].includes(book.learning?.reading?.state)) || snapshot.imports?.some(job => pendingImportStates.has(job.state))) {
+      libraryTimer = setTimeout(pollLibrary, 4500);
     }
     return snapshot;
   }
@@ -974,7 +958,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   const zImport = $('#z-library-import'), zSearch = zImport.querySelector('input');
   function updateZSearch() {
     const link = zLibraryLink(zSearch.value.trim());
-    zImport.hidden = !link || snapshot.demo || snapshot.offline || safeMode || Boolean(slowImport);
+    zImport.hidden = !link || snapshot.demo || snapshot.offline || safeMode;
     zImport.querySelector('span').replaceChildren(...(link ? [link] : []));
   }
   zSearch.addEventListener('input', updateZSearch);
@@ -984,17 +968,15 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       zImport.querySelector('a')?.click();
     }
   });
-  function uploadPicker(visible, single = false) {
-    if (visible && !single) updateZSearch(); else zImport.hidden = true;
+  function uploadPicker(visible) {
+    if (visible) updateZSearch(); else zImport.hidden = true;
     $('#book-upload').hidden = !visible;
-    $('#book-folder-field').hidden = single || !('webkitdirectory' in $('#book-folder'));
-    $('#book-file').multiple = !single;
-    if (!selectedFile) $('#file-label').textContent = single ? 'Choose a book or document' : 'Choose one or more files';
+    $('#book-folder-field').hidden = !('webkitdirectory' in $('#book-folder'));
+    if (!selectedFile) $('#file-label').textContent = 'Choose one or more files';
   }
 
   function stageFiles(files, folder = false) {
     if (bookPending || !files.length) return;
-    if (slowImport && files.length > 1) return message('#book-error', 'Drop one book at a time.');
     if (!folder && files.length === 1) return stageFile(files[0]);
     stageFile();
     fileBatch.stage(files, snapshot.maxUpload);
@@ -1004,9 +986,8 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     fileBatch.reset();
     metadataFields.start();
     selectedFile = file;
-    $('#file-label').textContent = selectedFile?.name || (slowImport ? 'Choose a book or document' : 'Choose one or more files');
+    $('#file-label').textContent = selectedFile?.name || 'Choose one or more files';
     if (!file) return message('#book-error');
-    if (slowImport && !['epub','pdf'].includes(fileExtension(file.name))) { selectedFile=undefined; return message('#book-error','Choose the EPUB or PDF from the slow download. Documents can be converted with Upload file instead.'); }
     if (!importExtensions.includes(fileExtension(file.name))) {
       selectedFile = undefined;
       return message('#book-error', 'Choose EPUB, PDF, TXT, Markdown, HTML, DOCX, ODT, RTF or FB2.');
@@ -1026,14 +1007,10 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     bookVisit++;
     metadataFields.reset(); coverSearchUI.reset();
     editingBook = book;
-    slowImport = null;
-    $('#archive-slow-download').hidden = true;
-    bookForm.elements.archiveReference.readOnly = false;
     bookForm.reset();
     images.reset();
     $('#book-source option[value=images]').disabled = snapshot.demo || snapshot.offline || safeMode;
     sharing.set(book, snapshot.sharingAvailable);
-    bulkImport.reset();
     stageFile();
     const isEdit = Boolean(book);
     $('#book-dialog-title').textContent = isEdit ? 'Book details' : 'Import book';
@@ -1046,9 +1023,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
     $('#book-auto-audio').hidden = isEdit || snapshot.demo;
     bookForm.elements.autoAudiobook.disabled = isEdit || snapshot.demo;
     bookForm.elements.audiobookDelayMinutes.disabled = true;
-    $('#book-source option[value="anna"]').disabled = !snapshot.archive?.available;
-    $('#book-source option[value="anna"]').textContent = snapshot.archive?.available ? 'Anna’s Archive' : 'Anna’s Archive (self-hosted)';
-    $('#archive-book-fields').hidden = true; $('#web-book-fields').hidden = true; $('#book-web-url').disabled=true; $('#gutenberg-results').replaceChildren(); $('#gutenberg-more').hidden=true;
+    $('#web-book-fields').hidden = true; $('#book-web-url').disabled=true; $('#gutenberg-results').replaceChildren(); $('#gutenberg-more').hidden=true;
     $('#book-source option[value=web]').disabled=snapshot.demo;
     message('#book-import-progress');
     $('#file-limit').textContent = `EPUB/PDF: ${snapshot.maxUpload / 1024 ** 2} MiB. Conversion: ${Math.min(snapshot.maxUpload,conversionLimit)/1024**2} MiB.`;
@@ -1124,76 +1099,17 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   for (const id of ['#mobile-add-category', '#mobile-new-category']) $(id).addEventListener('click', () => { $('.mobile-library-menu').open = false; showCategory(); });
   $('#mobile-edit-category').addEventListener('click', () => { const current = snapshot.categories.find((item) => item.id === category); if (current) showCategory(current); });
   $('#mobile-reading-history').addEventListener('click', () => { $('.mobile-library-menu').open = false; $('#open-reading-history').click(); });
-  function showSlowImport(job) {
-    slowImport = job;
-    $('#archive-slow-download').hidden = false;
-    uploadPicker(true, true);
-    $('#archive-slow-page').href = job.bookUrl;
-    $('#archive-slow-notice').textContent = job.error || job.notice;
-    $('#book-submit').textContent = 'Import slow download';
-    bookForm.elements.archiveReference.readOnly = true;
-  }
-  function resumeSlow(job) {
-    if (job?.state !== 'needs_action' || bookPending) return;
-    showBook(); $('#book-source').value = 'anna'; $('#archive-book-fields').hidden = false;
-    bookForm.elements.archiveReference.value = job.reference;
-    for (const name of ['title', 'author', 'language', 'categoryId']) bookForm.elements[name].value = job.details?.[name] || '';
-    let languages = job.details?.languages || [];
-    if (typeof languages === 'string') { try { languages = JSON.parse(languages); } catch { languages = []; } }
-    languagePicker.set(languages); showFolderLanguage(); showSlowImport(job);
-    sharing.set(job.details, snapshot.sharingAvailable);
-    coverPicker.set(job.details || {});
-    bookForm.elements.sentenceTarget.checked = Boolean(job.details?.sentenceTarget && job.details.sentenceTarget === bookForm.elements.sentenceTarget.value);
-    bookForm.elements.autoAudiobook.checked = Boolean(job.details?.autoAudiobook);
-    bookForm.elements.audiobookDelayMinutes.value = job.details?.audiobookDelayMinutes ?? 10;
-    bookForm.elements.audiobookDelayMinutes.disabled = !bookForm.elements.autoAudiobook.checked;
-  }
-  function renderDownloads(jobs) {
-    clearTimeout(downloadExpiry);
-    const time = Date.now(), completed = new Set(jobs.filter((job) => job.state === 'ready').map((job) => job.id));
-    for (const id of completedImports.keys()) if (!completed.has(id)) completedImports.delete(id);
-    for (const job of jobs) if (job.state === 'ready' && !completedImports.has(job.id)) {
-      completedImports.set(job.id, Math.min(time, Number.isFinite(job.completedAt) ? job.completedAt : time));
-    }
-    const visible = jobs.filter((job) => job.state !== 'ready' || completedImports.get(job.id) + 5000 > time);
-    const deadlines = visible.filter((job) => job.state === 'ready').map((job) => completedImports.get(job.id) + 5000);
-    if (deadlines.length) {
-      downloadExpiry = setTimeout(() => { if (!disposed) renderDownloads(snapshot.archive?.jobs || []); }, Math.max(1, Math.min(...deadlines) - time));
-      downloadExpiry.unref?.();
-    }
-    const host = $('#archive-download-list'); $('#archive-downloads').hidden = !visible.length;
-    host.replaceChildren(...visible.slice().reverse().map((job) => {
-      const row = element('div', 'archive-download-row');
-      row.append(element('strong', '', job.title || job.details?.title || job.book?.title || (job.titlePending ? 'Retrieving book title…' : 'Book download')),
-        element('p', 'field-note', job.state === 'ready' ? 'Imported' : job.state === 'cancelled' ? 'Cancelled' : importProgress(job)));
-      if (!job.title && !job.details?.title && !['ready', 'cancelled'].includes(job.state)) row.append(archiveTitleActions(job, { refresh }));
-      const actions = element('div', 'archive-download-actions');
-      if (job.state === 'needs_action') { const button = element('button', 'button secondary small', 'Continue slow download'); button.type = 'button'; button.addEventListener('click', () => resumeSlow(job)); actions.append(button); }
-      for (const [label, method, path, show] of [ ['Retry now', 'POST', `/api/imports/anna/${job.id}/retry`, ['error', 'retry_wait', 'needs_action'].includes(job.state)],
-        ['Cancel', 'DELETE', `/api/imports/anna/${job.id}`, ['queued', 'downloading', 'retry_wait', 'needs_action'].includes(job.state)] ]) {
-        if (!show) continue;
-        const button = element('button', 'button quiet small', label); button.type = 'button';
-        button.addEventListener('click', async () => { button.disabled = true; try { await api(path, { method }); await refresh(); } catch (error) { message('#library-error', error.message); button.disabled = false; } }); actions.append(button);
-      }
-      row.append(actions); return row;
-    }));
-  }
   $('#book-source').addEventListener('change', (event) => {
-    const archive = $('#book-source').value === 'anna', web = $('#book-source').value === 'web';
+    const web = $('#book-source').value === 'web';
     metadataFields.cancel();
     fileBatch.reset();
     const imageImport = $('#book-source').value === 'images';
     void images.show(imageImport, event.detail?.reviewId);
     $('#kavita-import-source').hidden = imageImport;
     $('#book-language-note').hidden = imageImport;
-    slowImport = null;
-    uploadPicker(!archive && !web && !imageImport); $('#web-book-fields').hidden = !web; $('#book-web-url').disabled=!web;
-    $('#archive-book-fields').hidden = !archive;
-    $('#archive-slow-download').hidden = true; bookForm.elements.archiveSlowURL.value = '';
-    bookForm.elements.archiveReference.readOnly = false;
+    uploadPicker(!web && !imageImport); $('#web-book-fields').hidden = !web; $('#book-web-url').disabled=!web;
     message('#book-error');
-    if (!archive && !web && !imageImport && selectedFile) metadataFields.start(selectedFile);
-    if (!archive) bulkImport.reset();
+    if (!web && !imageImport && selectedFile) metadataFields.start(selectedFile);
   });
   let cataloguePage=1, catalogueQuery='', catalogueEpoch=0;
   async function searchGutenberg(append=false){
@@ -1209,7 +1125,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   }
   $('#gutenberg-search').addEventListener('click',()=>void searchGutenberg());
   $('#gutenberg-more').addEventListener('click',()=>{cataloguePage++;void searchGutenberg(true);});
-  $('#configure-archive').addEventListener('click', () => bookDialog.close());
   search.addEventListener('input', render);
   $('#book-sort').addEventListener('change', render);
   $('#book-status-filter').addEventListener('change', render);
@@ -1311,19 +1226,12 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
       data.set('languages', JSON.stringify(languagePicker.value()));
     }
     catch (error) { return message('#book-error', error.message); }
-    const archiveImport = !editingBook && $('#book-source').value === 'anna', webImport = !editingBook && $('#book-source').value === 'web';
+    const webImport = !editingBook && $('#book-source').value === 'web';
     const webURL=$('#book-web-url').value.trim();data.delete('bookURL');
-    const reference = bookForm.elements.archiveReference.value.trim();
-    const downloadMode = bookForm.elements.archiveDownloadMode.value, slowURL = bookForm.elements.archiveSlowURL.value.trim();
-    const queueUnavailable = bookForm.elements.archiveQueueUnavailable.checked;
     data.delete('source');
-    data.delete('archiveReference');
-    data.delete('archiveDownloadMode'); data.delete('archiveSlowURL');
-    data.delete('archiveQueueUnavailable');
-    if (archiveImport && !bulkImport.enabled() && !reference) return message('#book-error', 'Paste an Anna’s Archive book link or MD5.');
     if (webImport && !webURL) return message('#book-error','Paste a direct EPUB or PDF download link first.');
     const imageImport = !editingBook && submittedSource === 'images';
-    if (!editingBook && !archiveImport && !webImport && !imageImport && !selectedFile) return message('#book-error', 'Choose a supported book or document within the upload limit.');
+    if (!editingBook && !webImport && !imageImport && !selectedFile) return message('#book-error', 'Choose a supported book or document within the upload limit.');
     bookPending = true;
     $('#book-submit').disabled = true;
     $('#book-submit').textContent = editingBook ? 'Saving…' : 'Importing…';
@@ -1336,22 +1244,6 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
         if (coverUrl) { importBookCover(updated, String(coverUrl).trim()); void refresh().catch((error) => message('#library-error', error.message)); return; }
       } else if (webImport) {
         data.delete('file'); await api('/api/imports/web',{method:'POST',body:{...Object.fromEntries(data),url:webURL}}); bookDialog.close(); toast('Book download queued'); await refreshAfterBookChange();return;
-      } else if (archiveImport) {
-        data.delete('file');
-        if (bulkImport.enabled()) {
-          const result = await api('/api/imports/anna/batch', { method: 'POST', body: { ...Object.fromEntries(data), downloadMode, queueUnavailable, sameAuthor: bulkImport.sameAuthor(), books: bulkImport.value() } });
-          bookDialog.close(); toast(`${result.jobs.length} books queued`); await refreshAfterBookChange(); return;
-        }
-        let job;
-        if (slowImport) {
-          if (selectedFile) { const upload = new FormData(); upload.append('file', selectedFile); upload.append('details', JSON.stringify(Object.fromEntries(data)));
-            job = await api(`/api/imports/anna/${slowImport.id}/file`, { method: 'POST', body: upload }); }
-          else if (slowURL) job = await api(`/api/imports/anna/${slowImport.id}/continue`, { method: 'POST', body: { url: slowURL, details: Object.fromEntries(data) } });
-          else { message('#book-error', 'Open the slow download options, then choose the downloaded EPUB/PDF or paste its final file link.'); return; }
-        } else job = await api('/api/imports/anna', { method: 'POST', body: { ...Object.fromEntries(data), reference, downloadMode, queueUnavailable } });
-        if (job.state === 'needs_action') { showSlowImport(job); await refresh(); return; }
-        if (job.state === 'error') throw new Error(job.error || 'The book could not be imported.');
-        bookDialog.close(); toast(job.hold || (job.state === 'ready' ? 'Book imported' : 'Book download queued')); await refreshAfterBookChange(); return;
       } else {
         const file = imageImport ? await images.epub() : selectedFile;
         if (imageImport && (!bookDialog.open || submittedVisit !== bookVisit || submittedSource !== $('#book-source').value)) return;
@@ -1377,7 +1269,7 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
         bookPending = false;
         message('#book-import-progress');
         $('#book-submit').disabled = false;
-        $('#book-submit').textContent = editingBook ? 'Save book' : slowImport ? 'Import slow download' : 'Import book';
+        $('#book-submit').textContent = editingBook ? 'Save book' : 'Import book';
       }
     }
   });
@@ -1429,10 +1321,10 @@ export function libraryScreen({ progress, onRemove, detectMetadata, safeMode = f
   });
 
   bookDialog.addEventListener('close',()=>coverSearchUI.reset());
-  bookDialog.addEventListener('cancel', (event) => { if (bookPending && $('#book-source').value !== 'anna') event.preventDefault(); });
+  bookDialog.addEventListener('cancel', (event) => { if (bookPending) event.preventDefault(); });
   bookDialog.addEventListener('close', () => { metadataFields.cancel(); if (!bookDialog.open) { images.reset(); fileBatch.reset(); } });
   bookDialog.addEventListener('close', () => { if (!bookDialog.open) sharing.cancel(); });
   categoryDialog.addEventListener('cancel', (event) => { if (categoryPending) event.preventDefault(); });
 
-  return { refresh, render, editableTiming, showAudioTiming, dispose() { disposed = true; chapterLists.clear(); fileBatch.dispose(); selection.dispose(); images.dispose(); sharing.cancel(); for (const controller of pendingCovers.values()) controller.abort(); pendingCovers.clear(); learningVisit++; unwatchApp(); enablePinch(false); surface.removeEventListener('langy-library-changed', libraryChanged); surface.removeEventListener('langy-audio-updated', libraryChanged); surface.removeEventListener('langy-open-process', openProcess); surface.removeEventListener('langy-packs-changed', refreshDownloaded); surface.removeEventListener('langy-offline-account', refreshDownloaded); offline.dispose(); ocr.dispose(); clearTimeout(downloadExpiry); clearTimeout(libraryTimer); clearTimeout(learningTimer); clearInterval(storageTimer); }, get state() { return snapshot; } };
+  return { refresh, render, editableTiming, showAudioTiming, dispose() { disposed = true; chapterLists.clear(); fileBatch.dispose(); selection.dispose(); images.dispose(); sharing.cancel(); for (const controller of pendingCovers.values()) controller.abort(); pendingCovers.clear(); learningVisit++; unwatchApp(); enablePinch(false); surface.removeEventListener('langy-library-changed', libraryChanged); surface.removeEventListener('langy-audio-updated', libraryChanged); surface.removeEventListener('langy-open-process', openProcess); surface.removeEventListener('langy-packs-changed', refreshDownloaded); surface.removeEventListener('langy-offline-account', refreshDownloaded); offline.dispose(); ocr.dispose(); clearTimeout(libraryTimer); clearTimeout(learningTimer); clearInterval(storageTimer); }, get state() { return snapshot; } };
 }

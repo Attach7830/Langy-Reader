@@ -77,8 +77,7 @@ test('administrator policies enforce expiry, remembered login, device access and
   t.after(async () => { accounts.close(); await rm(dir, { recursive: true, force: true }); });
   const member = await accounts.create({ username: 'limited', password: replacement, allowRemember: false, maxSessions: 1, sessionHours: 2, expiresAt: time + 3600000, storageLimit: 123 });
   const visitor = await accounts.authenticate(member.username, replacement), key = createHash('md5').update(replacement).digest('hex');
-  assert.equal(accounts.policyForOwner(visitor.id).storageLimit, 123); assert.equal(accounts.canUseArchiveKey(visitor), false);
-  accounts.update(member.id, { sharedArchive: true }); assert.equal(accounts.canUseArchiveKey(visitor), true);
+  assert.equal(accounts.policyForOwner(visitor.id).storageLimit, 123);
   const request = (cookie = '') => ({ secure: true, get: (name) => name === 'Cookie' ? cookie : '' });
   let cookie, config;
   const response = { cookie(name, value, options) { if (name === 'langy_session') { cookie = `${name}=${value}`; config = options; } } };
@@ -93,7 +92,7 @@ test('administrator policies enforce expiry, remembered login, device access and
   accounts.update(member.id, { allowRemember: true, rememberDays: 5 }); accounts.issue(request(), response, visitor, { rememberMe: true });
   assert.equal(config.maxAge, 3600000, 'account expiry caps remembered login');
   time += 3600001; assert.equal(await accounts.identify(request(cookie)), null);
-  assert.equal(await accounts.authenticate(member.username, replacement), null); assert.equal(accounts.canUseArchiveKey(visitor), false);
+  assert.equal(await accounts.authenticate(member.username, replacement), null);
   for (const policy of [{storageLimit:-1}, {expiresAt:'tomorrow'}, {maxSessions:0}, {allowRemember:1}, {sessionHours:169}]) assert.throws(() => accounts.update(member.id, policy), {status:422});
 });
 

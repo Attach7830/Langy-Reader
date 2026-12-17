@@ -11,20 +11,18 @@ function lockSave(button) {
   return () => { if (!--state.count) { submit.disabled = state.disabled; locks.delete(form); } };
 }
 
-export function credentialRemoval({ button, input, endpoint, changed, status, revision = () => 0, membership = false }) {
+export function credentialRemoval({ button, input, endpoint, changed, status, revision = () => 0 }) {
   let busy = false;
   function refresh(config) { button.hidden = !config?.hasKey; button.disabled = busy; }
   button.addEventListener('click', async () => {
-    if (busy || !window.confirm(translateUI(membership
-      ? 'Are you sure you want to remove the saved membership key?'
-      : 'Are you sure you want to remove the saved API key?'))) return;
+    if (busy || !window.confirm(translateUI('Are you sure you want to remove the saved API key?'))) return;
     const version = revision(), wasDisabled = input.disabled, unlock = lockSave(button);
     busy = true; button.disabled = input.disabled = true;
     try {
       const config = await api(endpoint, { method: 'DELETE' });
       if (version !== revision()) return;
       input.value = ''; changed(config); refresh(config);
-      message(status); toast(membership ? 'Saved membership key removed.' : 'Saved API key removed.');
+      message(status); toast('Saved API key removed.');
     } catch (error) { if (version === revision()) message(status, error.message); }
     finally { busy = false; button.disabled = false; input.disabled = wasDisabled; unlock(); }
   });

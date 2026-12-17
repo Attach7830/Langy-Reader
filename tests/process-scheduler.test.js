@@ -37,21 +37,19 @@ test('one shared slot finishes the current task, then selects a promoted task fr
   assert.deepEqual(events, ['current', 'current done', 'narration:second', 'narration:first', 'web-import:other']);
 });
 
-test('Archive downloads take priority by default but an ordinary task can be raised above them and the current task', async (t) => {
+test('a manual priority change overrides FIFO order and requests a pause', async (t) => {
   const { queue } = await fixture(t), held = gate(), started = gate(), events = [];
   const current = queue.run('ocr:current', async () => { events.push('current'); started.release(); await held.promise; events.push('current done'); });
   await started.promise;
   const other = queue.run('narration:older', () => events.push('narration'), { created: 1 });
-  const download = queue.run('archive:new', () => events.push('download'), { created: 100 });
+  const download = queue.run('web-import:new', () => events.push('download'), { created: 100 });
   try {
     const snapshot = queue.snapshot();
     assert.equal(snapshot.active.id, 'ocr:current');
-    assert.deepEqual(snapshot.queued.map((job) => job.id), ['archive:new', 'narration:older']);
-    assert.equal(snapshot.queued[0].topPriority, true);
-    assert.equal(snapshot.queued[1].topPriority, false);
+    assert.deepEqual(snapshot.queued.map((job) => job.id), ['narration:older', 'web-import:new']);
     queue.raise('narration:older');
     const raised = queue.snapshot();
-    assert.deepEqual(raised.queued.map((job) => job.id), ['narration:older', 'archive:new']);
+    assert.deepEqual(raised.queued.map((job) => job.id), ['narration:older', 'web-import:new']);
     assert.equal(raised.queued[0].position, 1);
     assert.equal(raised.active.pauseRequested, true);
     await delay(10); assert.deepEqual(events, ['current']);
@@ -60,20 +58,19 @@ test('Archive downloads take priority by default but an ordinary task can be rai
   assert.deepEqual(events, ['current', 'current done', 'narration', 'download']);
 });
 
-test('bulk Archive downloads retain FIFO order and explicit top priority can override their default', async (t) => {
+test('bulk downloads retain FIFO order until manually promoted', async (t) => {
   const { queue } = await fixture(t, { paused: true }), events = [];
-  const jobs = ['first', 'second', 'third'].map((name, index) => ({ id: `archive:${name}`, created: index + 10 }));
+  const jobs = ['first', 'second', 'third'].map((name, index) => ({ id: `web-import:${name}`, created: index + 10 }));
   const downloads = consumeProcesses(queue, () => jobs.map((job) => ({ ...job, data: job.id })), (id) => events.push(id));
-  const ordinary = queue.run('web-import:older', () => events.push('web-import:older'), { created: 1 });
+  const ordinary = queue.run('web-import:older', () => events.push('web-import:older'), { created: 100 });
   try {
-    assert.deepEqual(queue.snapshot().queued.map((job) => job.id), ['archive:first', 'archive:second', 'archive:third', 'web-import:older']);
-    queue.raise('archive:third');
-    assert.deepEqual(queue.snapshot().queued.map((job) => job.id), ['archive:third', 'archive:first', 'archive:second', 'web-import:older']);
+    assert.deepEqual(queue.snapshot().queued.map((job) => job.id), ['web-import:first', 'web-import:second', 'web-import:third', 'web-import:older']);
+    queue.raise('web-import:third');
+    assert.deepEqual(queue.snapshot().queued.map((job) => job.id), ['web-import:third', 'web-import:first', 'web-import:second', 'web-import:older']);
     queue.top('web-import:older');
-    assert.deepEqual(queue.snapshot().queued.map((job) => job.id), ['web-import:older', 'archive:third', 'archive:first', 'archive:second']);
-    assert.equal(queue.snapshot().queued.find((job) => job.id === 'archive:third').topPriority, false);
+    assert.deepEqual(queue.snapshot().queued.map((job) => job.id), ['web-import:older', 'web-import:third', 'web-import:first', 'web-import:second']);
   } finally { queue.resume(); await Promise.all([downloads, ordinary]); }
-  assert.deepEqual(events, ['web-import:older', 'archive:third', 'archive:first', 'archive:second']);
+  assert.deepEqual(events, ['web-import:older', 'web-import:third', 'web-import:first', 'web-import:second']);
 });
 
 test('a worker yields to a promoted sibling and resumes its saved checkpoint without overlapping work', { timeout: 10000 }, async (t) => {
@@ -139,7 +136,7 @@ test('raise preserves jobs already above the active task and top and lowest also
 
 test('a blocked top-priority download cannot force yielding and takes its place once ready', async (t) => {
   const { queue } = await fixture(t, { paused: true }), held = gate(), started = gate(), events = []; let ready = false;
-  const download = queue.runNext(() => [{ id: 'archive:retry', ready, created: 1 }], () => events.push('download'));
+  const download = queue.runNext(() => [{ id: 'web-import:retry', ready, created: 1 }], () => events.push('download'));
   const first = queue.run('ocr:ready', async () => {
     started.release(); await held.promise;
     assert.equal(queue.shouldYield(), false, 'waiting for retry time cannot preempt eligible work');
@@ -147,18 +144,18 @@ test('a blocked top-priority download cannot force yielding and takes its place 
   }, { created: 2 });
   queue.resume(); await started.promise;
   try {
-    queue.top('archive:retry');
+    queue.top('web-import:retry');
     assert.equal(queue.snapshot().active.pauseRequested, false);
   } finally { held.release(); await first; }
   assert.deepEqual(events, ['first']);
-  assert.equal(queue.snapshot().queued.find((job) => job.id === 'archive:retry').ready, false);
+  assert.equal(queue.snapshot().queued.find((job) => job.id === 'web-import:retry').ready, false);
   const next = queue.run('narration:next', () => events.push('next'), { created: 3 });
   ready = true; queue.wake();
   await Promise.all([download, next]);
   assert.deepEqual(events, ['first', 'download', 'next']);
 });
 
-test('saved manual priorities survive restart and override automatic Archive priority in both directions', async (t) => {
+test('saved manual priorities survive restart and override FIFO order in both directions', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'langy-archive-priority-'));
   // A queue database from before Archive downloads had automatic priority.
   const saved = new DatabaseSync(join(dir, 'process-queue.sqlite'));
@@ -166,16 +163,16 @@ test('saved manual priorities survive restart and override automatic Archive pri
   const insert = saved.prepare('INSERT INTO ordering VALUES(?,?,?)');
   insert.run('ocr:old', 0, 1);
   insert.run('narration:promoted', 1000000, 2);
-  insert.run('archive:first', 0, 3);
-  insert.run('archive:lowest', -1, 4);
+  insert.run('web-import:first', 0, 3);
+  insert.run('web-import:lowest', -1, 4);
   saved.close();
   const queue = openProcessScheduler(dir, { paused: true }), events = [];
   t.after(async () => { await queue.close(); await rm(dir, { recursive: true, force: true }); });
-  const jobs = ['ocr:old', 'narration:promoted', 'archive:first', 'archive:lowest'];
+  const jobs = ['ocr:old', 'narration:promoted', 'web-import:first', 'web-import:lowest'];
   const tasks = jobs.map((id) => queue.run(id, () => events.push(id)));
-  assert.deepEqual(queue.snapshot().queued.map((job) => job.id), ['narration:promoted', 'archive:first', 'ocr:old', 'archive:lowest']);
+  assert.deepEqual(queue.snapshot().queued.map((job) => job.id), ['narration:promoted', 'ocr:old', 'web-import:first', 'web-import:lowest']);
   queue.resume(); await Promise.all(tasks);
-  assert.deepEqual(events, ['narration:promoted', 'archive:first', 'ocr:old', 'archive:lowest']);
+  assert.deepEqual(events, ['narration:promoted', 'ocr:old', 'web-import:first', 'web-import:lowest']);
 });
 
 test('queued priority survives restart and completed work does not retain a priority override', async (t) => {
@@ -192,25 +189,24 @@ test('queued priority survives restart and completed work does not retain a prio
   await queue.close(); await again;
 });
 
-test('relative moves survive restart and keep the order of other jobs, including Archive defaults', async (t) => {
+test('relative moves survive restart and keep the order of other jobs', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'langy-queue-move-'));
   let time = 1000;
   const options = { paused: true, now: () => time };
   let queue = openProcessScheduler(dir, options);
   t.after(async () => { await queue.close(); await rm(dir, { recursive: true, force: true }); });
-  const ids = ['archive:one', 'archive:two', 'analysis:one', 'narration:two'];
+  const ids = ['web-import:one', 'web-import:two', 'analysis:one', 'narration:two'];
   const waiting = ids.map((id, index) => queue.run(id, () => {}, { created: time + index }));
   time += 10;
-  queue.move('narration:two', 'archive:two', 'before');
-  queue.move('archive:one', 'analysis:one', 'after');
-  assert.deepEqual(queue.snapshot().queued.map(({ id }) => id), ['narration:two', 'archive:two', 'analysis:one', 'archive:one']);
+  queue.move('narration:two', 'web-import:two', 'before');
+  queue.move('web-import:one', 'analysis:one', 'after');
+  assert.deepEqual(queue.snapshot().queued.map(({ id }) => id), ['narration:two', 'web-import:two', 'analysis:one', 'web-import:one']);
   await queue.close(); await Promise.all(waiting);
   queue = openProcessScheduler(dir, options);
   const order = [];
-  const tasks = [...ids, 'archive:new', 'analysis:new'].map((id) => queue.run(id, () => order.push(id), { created: ++time }));
+  const tasks = [...ids, 'web-import:new', 'analysis:new'].map((id) => queue.run(id, () => order.push(id), { created: ++time }));
   const ranked = queue.snapshot().queued;
-  assert.deepEqual(ranked.map((job) => job.id), ['narration:two', 'archive:two', 'archive:new', 'analysis:one', 'archive:one', 'analysis:new']);
-  assert.deepEqual(ranked.filter((job) => job.topPriority).map((job) => job.id), ['archive:two', 'archive:new']);
+  assert.deepEqual(ranked.map((job) => job.id), ['narration:two', 'web-import:two', 'analysis:one', 'web-import:one', 'web-import:new', 'analysis:new']);
   queue.resume(); await Promise.all(tasks);
   assert.deepEqual(order, ranked.map((job) => job.id));
 });
@@ -265,17 +261,17 @@ test('an active prerequisite retains inherited priority and another task can be 
     }
     textReady = true;
   }, { created: 2 });
-  const archive = queue.run('archive:other', () => events.push('archive'), { created: 3 });
+  const archive = queue.run('web-import:other', () => events.push('archive'), { created: 3 });
   queue.top('analysis:book'); queue.resume(); await started.promise;
   try {
     const snapshot = queue.snapshot();
     assert.equal(snapshot.active.id, 'indexing:book');
     assert.equal(snapshot.active.priority, snapshot.queued.find((job) => job.id === 'analysis:book').priority);
-    assert.equal(wouldYield, false, 'default Archive priority must not interrupt a promoted prerequisite');
+    assert.equal(wouldYield, false, 'a later download must not interrupt a promoted prerequisite');
     assert.equal(snapshot.active.pauseRequested, false);
-    queue.raise('archive:other');
+    queue.raise('web-import:other');
     const raised = queue.snapshot();
-    assert.ok(raised.queued.find((job) => job.id === 'archive:other').priority > raised.active.priority);
+    assert.ok(raised.queued.find((job) => job.id === 'web-import:other').priority > raised.active.priority);
     assert.equal(raised.active.pauseRequested, true);
   } finally { held.release(); await Promise.all([analysis, text, archive]); }
   assert.deepEqual(events, ['text:1', 'archive', 'text:2', 'analysis']);
@@ -292,7 +288,7 @@ test('lowest priority explicitly demotes a running prerequisite without allowing
     if (attempts === 1) { started.release(); await held.promise; if (queue.shouldYield()) return PROCESS_YIELD; }
     textReady = true;
   }, { created: 2 });
-  const archive = queue.run('archive:other', () => events.push('archive'), { created: 3 });
+  const archive = queue.run('web-import:other', () => events.push('archive'), { created: 3 });
   queue.top('analysis:book'); queue.resume(); await started.promise;
   try {
     queue.lowest('indexing:book');
@@ -392,7 +388,7 @@ test('vocabulary analysis remains promotable when saving revised PDF text requeu
   });
   const learning = await openLearning(dir, library, false, {}, { scheduler: queue, autoRepair: false });
   const processes = openProcesses(dir, { library, learning, scheduler: queue, account: () => ({ id: 'test' }),
-    discovery: { status: () => ({}) }, archive: { list: () => [] } });
+    discovery: { status: () => ({}) }, webImports: { list: () => [] } });
   t.after(() => processes.close());
   learning.ensure(first);
   queue.resume();

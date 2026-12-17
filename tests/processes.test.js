@@ -64,7 +64,7 @@ test('process overview filters book ownership and projects only status fields fr
   const process = openProcesses(dir, { library: { snapshot(visitor) { calls++; return { books: [{ id: visitor.id, title: 'Owned book' }] }; } },
     account: (visitor) => visitor, discovery: { status: () => ({}) }, learning: { textProcesses: () => [{ book: 'one', state: 'running' }, { book: 'two', state: 'running' }] },
     scheduler,
-    archive: { list: () => [{ id: 'download', state: 'retry_wait', nextAttempt: stamp + 10000, details: { title: 'Queued book' }, apiKey: 'must-not-leak', source: 'private-url' },
+    webImports: { list: () => [{ id: 'download', state: 'retry_wait', nextAttempt: stamp + 10000, details: { title: 'Queued book' }, apiKey: 'must-not-leak', source: 'private-url' },
       { id: 'queued', state: 'queued', created: stamp, details: { title: 'Ready to download' } },
       { id: 'finished', state: 'complete', created: stamp }, { id: 'cancelled', state: 'cancelled', created: stamp }, { id: 'failed', state: 'error', created: stamp, error: 'Retry me' }] } });
   t.after(async () => { await scheduler.close(); process.close(); handles.forEach((handle) => handle.close()); await rm(dir, { recursive: true, force: true }); });
@@ -93,12 +93,12 @@ test('process overview filters book ownership and projects only status fields fr
   const scanning = process.list({ id: 'one' }).jobs.find((job) => job.kind === 'ocr');
   assert.equal(scanning.counter.complete, 12); assert.equal(scanning.counter.total, 51); assert.equal(scanning.counter.unit, 'pages');
   assert.equal(scanning.progress, 12 / 51 * 100);
-  assert.equal(result.jobs.find((job) => job.id === 'archive:download').state, 'waiting');
+  assert.equal(result.jobs.find((job) => job.id === 'web-import:download').state, 'waiting');
   assert.equal(result.jobs.some((job) => job.kind === 'audio-section'), false, 'parent audiobook already represents its constituent jobs');
-  for (const kind of ['analysis', 'estimate', 'scheduled-narration', 'narration', 'recording', 'repair', 'ivoox', 'indexing', 'archive', 'ocr', 'audiobookshelf']) assert.ok(result.jobs.some((job) => job.kind === kind), kind);
+  for (const kind of ['analysis', 'estimate', 'scheduled-narration', 'narration', 'recording', 'repair', 'ivoox', 'indexing', 'web-import', 'ocr', 'audiobookshelf']) assert.ok(result.jobs.some((job) => job.kind === kind), kind);
   assert.equal(/must-not-leak|private-server|private-url/u.test(JSON.stringify(result)), false);
-  assert.equal(result.jobs.some((job) => ['archive:finished', 'archive:cancelled'].includes(job.id)), false);
-  assert.equal(result.jobs.find((job) => job.id === 'archive:failed').state, 'failed');
+  assert.equal(result.jobs.some((job) => ['web-import:finished', 'web-import:cancelled'].includes(job.id)), false);
+  assert.equal(result.jobs.find((job) => job.id === 'web-import:failed').state, 'failed');
   db.prepare("UPDATE ivoox_imports SET state='ready' WHERE book='one'").run();
   assert.equal(process.list({ id: 'one' }).jobs.some((job) => job.kind === 'ivoox'), false, 'completed downloads clear on the next refresh');
   handles[1].prepare('UPDATE jobs SET json=? WHERE rowid=1').run(JSON.stringify({ id: 'old', source: 'one', state: 'error', created: 1, error: 'Old failure' }));
@@ -107,14 +107,14 @@ test('process overview filters book ownership and projects only status fields fr
   assert.equal(failures.length, 1); assert.equal(failures[0].retryOcr, 'new');
   handles[1].prepare('INSERT INTO jobs VALUES(?)').run(JSON.stringify({ id: 'successful', source: 'one', state: 'ready', created: 3 }));
   assert.equal(process.list({ id: 'one' }).jobs.some((job) => job.kind === 'ocr'), false, 'a successful retry supersedes previous failures');
-  const tasks = [scheduler.run('estimate:one', () => {}, { created: 1 }), scheduler.run('archive:queued', () => {}, { created: 2 })];
+  const tasks = [scheduler.run('estimate:one', () => {}, { created: 2 }), scheduler.run('web-import:queued', () => {}, { created: 1 })];
   const queued = process.list({ id: 'one' }).jobs.filter((job) => job.queuePosition);
-  assert.deepEqual(queued.map((job) => [job.id, job.queuePosition, job.topPriority]), [
-    ['archive:queued', 1, true], ['estimate:one', 2, false],
+  assert.deepEqual(queued.map((job) => [job.id, job.queuePosition]), [
+    ['web-import:queued', 1], ['estimate:one', 2],
   ], 'the process overview exposes the same automatic priority and order used by the scheduler');
   assert.ok(queued.every((job) => job.canPrioritize), 'both categories retain manual priority controls');
   scheduler.top('estimate:one');
-  assert.deepEqual(process.list({ id: 'one' }).jobs.filter((job) => job.queuePosition).map((job) => job.id), ['estimate:one','archive:queued']);
+  assert.deepEqual(process.list({ id: 'one' }).jobs.filter((job) => job.queuePosition).map((job) => job.id), ['estimate:one','web-import:queued']);
   scheduler.resume(); await Promise.all(tasks);
   const demo = openProcesses(dir, { library: { snapshot: () => ({ books: [{ id: 'two' }] }) }, account: (visitor) => visitor, discovery: { status: () => ({}) }, learning: { textProcesses: () => [] }, demo: true });
   assert.ok(demo.list({ id: 'two' }).jobs.every((job) => job.bookId === 'two')); demo.close();

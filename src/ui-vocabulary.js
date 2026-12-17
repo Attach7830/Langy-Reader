@@ -86,8 +86,6 @@ export function recommendationRows(books, close, allowExternal = true) {
     link.href = `#read/${encodeURIComponent(book.id)}`; link.addEventListener('click', close);
     row.append(link, element('span', 'book-meta', book.byLanguage.map((item) => `${item.shared.toLocaleString()} shared ${language(item.language)} ${item.unit}`).join(' · ')),
       element('span', 'field-note', 'Not yet seen: ' + unfamiliarLabel(book.familiarity)));
-    const archive = element('a', 'button quiet small', 'Search Anna’s Archive');
-    archive.href = `/api/archive/search?${new URLSearchParams({ title: book.title, author: book.author || '' })}`; archive.target = '_blank'; archive.rel = 'noopener noreferrer'; row.append(archive);
     const zLibrary = allowExternal && zLibraryLink([book.title, book.author].filter(Boolean).join(' '));
     if (zLibrary) row.append(zLibrary);
     return row;

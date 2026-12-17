@@ -79,8 +79,8 @@ test('promoting another audiobook pauses after a passage and resumes without reg
   const blockerStarted = gate(), releaseBlocker = gate(); let blocker;
   onSpeech = () => {
     onSpeech = undefined;
-    blocker = scheduler.run('archive:cancel-check', async () => { blockerStarted.release(); await releaseBlocker.promise; });
-    scheduler.top('archive:cancel-check');
+    blocker = scheduler.run('web-import:cancel-check', async () => { blockerStarted.release(); await releaseBlocker.promise; });
+    scheduler.top('web-import:cancel-check');
   };
   const replacement = learning.queueBook(books.one, true);
   await blockerStarted.promise;

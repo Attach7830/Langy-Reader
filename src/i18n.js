@@ -204,7 +204,7 @@ const phrases = [
   ['Approve','Aprobar','Aprovar','批准'],
   ['Deny','Rechazar','Recusar','拒绝'],
   ['Delete audiobook','Eliminar audiolibro','Excluir audiolivro','删除有声书'],
-  ['Shared downloads per day','Descargas compartidas al día','Downloads compartilhados por dia','每日共享下载次数'],
+
   ['Hours of generated audio per day','Horas de audio generado al día','Horas de áudio gerado por dia','每日生成音频时长（小时）'],
   ['See your early preview →','Ver el avance →','Ver a prévia →','查看预览 →'],
   ['Early access includes reading since January 1. Reopen the preview for updated totals. Your final PNG is saved on January 1 of next year.',
@@ -265,7 +265,7 @@ const phrases = [
   ['Raise priority', 'Subir prioridad', 'Aumentar prioridade', '提高优先级'],
   ['Priority raised', 'Prioridad elevada', 'Prioridade elevada', '已提高优先级'],
   ['Priority lowered', 'Prioridad reducida', 'Prioridade reduzida', '已降低优先级'],
-  ['Anna’s Archive priority', 'Prioridad de Anna’s Archive', 'Prioridade do Anna’s Archive', 'Anna’s Archive 默认优先'],
+
   ['Top priority', 'Máxima prioridad', 'Prioridade máxima', '最高优先级'],
   ['Lowest priority', 'Mínima prioridad', 'Prioridade mínima', '最低优先级'],
   ['Queue position', 'Posición en la cola', 'Posição na fila', '队列位置'],
@@ -274,7 +274,7 @@ const phrases = [
   ['Move behind all other tasks', 'Mover detrás de todas las demás tareas', 'Mover para depois de todas as outras tarefas', '移到所有其他任务之后'],
   ['Switching after the current step', 'Cambio de tarea al terminar el paso actual', 'Troca de tarefa após a etapa atual', '当前步骤结束后切换'],
   ['Paused for higher-priority work', 'En pausa por una tarea de mayor prioridad', 'Pausado para tarefas de maior prioridade', '已暂停，等待更高优先级任务完成'],
-  ['One task runs at a time. Anna’s Archive downloads have priority by default; your choices override this. Tasks switch at the next safe stopping point.', 'Se ejecuta una tarea a la vez. Las descargas de Anna’s Archive tienen prioridad de forma predeterminada; puedes cambiarla con los controles. El cambio de tarea se realiza en el siguiente punto seguro.', 'Uma tarefa é executada por vez. Os downloads do Anna’s Archive têm prioridade por padrão; suas escolhas alteram essa ordem. A troca de tarefa ocorre no próximo ponto seguro.', '一次仅运行一个任务。Anna’s Archive 下载默认优先，您可以手动更改此顺序。任务会在下一个可安全暂停的位置切换。'],
+
   ['Priority changes can restart a transfer. Saved offline books stay available.', 'Los cambios de prioridad pueden reiniciar una transferencia. Los libros guardados sin conexión siguen disponibles.', 'Mudanças de prioridade podem reiniciar uma transferência. Os livros salvos para leitura offline continuam disponíveis.', '更改优先级可能会重新开始传输。已保存的离线图书仍可使用。'],
   ['Opening your library', 'Abriendo tu biblioteca', 'Abrindo sua biblioteca', '正在打开书库'],
   ['Starting Langy…', 'Iniciando Langy…', 'Iniciando o Langy…', '正在启动 Langy…'],
@@ -368,10 +368,10 @@ const phrases = [
   ['Saved library limit (GiB, blank for unlimited)', 'Límite de almacenamiento (GiB, en blanco para no limitar)', 'Limite de armazenamento (GiB, em branco para ilimitado)', '书库存储上限（GiB，留空为不限）'],
   ['Account expires (local time, blank for no expiry)', 'Caducidad de la cuenta (hora local, en blanco para no caducar)', 'Validade da conta (hora local, em branco para não expirar)', '账户到期时间（本地时间，留空为永久）'],
   ['Allow Remember me', 'Permitir «Recordarme»', 'Permitir “Lembrar de mim”', '允许“记住我”'],
-  ['Allow use of the administrator’s Anna’s Archive membership key', 'Permitir el uso de la clave de Anna’s Archive del administrador', 'Permitir o uso da chave do administrador no Anna’s Archive', '允许使用管理员的 Anna’s Archive 会员密钥'],
-  ['Readers need this permission or their own private membership key.', 'Los lectores necesitan este permiso o su propia clave de miembro.', 'Os leitores precisam desta permissão ou de sua própria chave de membro.', '读者需要此权限或自己的会员密钥。'],
-  ['Shared-key downloads and audiobook generation need approval in the administrator’s process queue.', 'El administrador debe aprobar las descargas con clave compartida y la generación de audiolibros en la cola de procesos.', 'O administrador precisa aprovar os downloads com chave compartilhada e a geração de audiolivros na fila de processos.', '使用共享密钥下载和生成有声书需要管理员在任务队列中批准。'],
-  ['Limits reset at midnight UTC. Zero pauses that type of work. Personal membership keys are separate.', 'Los límites se restablecen a medianoche UTC. Un cero pausa ese tipo de tarea. Las claves personales se gestionan aparte.', 'Os limites são renovados à meia-noite UTC. Zero pausa esse tipo de tarefa. Chaves pessoais são independentes.', '限额于 UTC 午夜重置。设为零会暂停该类任务。个人会员密钥单独计算。'],
+
+
+
+
   ['GiB currently saved.', 'GiB guardados.', 'GiB salvos.', 'GiB 已存储。'],
   ['Counts owned books, covers, audio, transcripts and imported fonts. Shared service models and temporary processing space are separate. Lowering a limit keeps existing files.',
     'Incluye libros propios, portadas, audio, transcripciones y fuentes importadas. Los modelos compartidos y el espacio temporal se cuentan aparte. Si reduces el límite, se conservan los archivos existentes.',
@@ -508,9 +508,9 @@ const phrases = [
   ['Details', 'Detalles', 'Detalhes', '详情'],
   ['Remove saved API key', 'Eliminar clave de API guardada', 'Remover chave de API salva', '删除已保存的 API 密钥'],
   ['Are you sure you want to remove the saved API key?', '¿Seguro que quieres eliminar la clave de API guardada?', 'Tem certeza de que deseja remover a chave de API salva?', '确定要删除已保存的 API 密钥吗？'],
-  ['Are you sure you want to remove the saved membership key?', '¿Seguro que quieres eliminar la clave de membresía guardada?', 'Tem certeza de que deseja remover a chave de membro salva?', '确定要删除已保存的会员密钥吗？'],
+
   ['Saved API key removed.', 'Clave de API guardada eliminada.', 'Chave de API salva removida.', '已删除保存的 API 密钥。'],
-  ['Saved membership key removed.', 'Clave de membresía guardada eliminada.', 'Chave de membro salva removida.', '已删除保存的会员密钥。'],
+
   ['Reading controls', 'Controles de lectura', 'Controles de leitura', '阅读控制'],
   ['Swipe to turn pages', 'Deslizar para pasar de página', 'Deslizar para virar a página', '滑动翻页'],
   ['Tap left or right edge to turn pages', 'Tocar los bordes para pasar de página', 'Tocar nas bordas para virar a página', '点按左右边缘翻页'],
@@ -540,11 +540,11 @@ const phrases = [
   ['English voice', 'Voz en inglés', 'Voz em inglês', '英语声音'], ['Spanish voice', 'Voz en español', 'Voz em espanhol', '西班牙语声音'],
   ['Mandarin voice', 'Voz en mandarín', 'Voz em mandarim', '普通话声音'], ['Portuguese voice', 'Voz en portugués', 'Voz em português', '葡萄牙语声音'],
   ['Remove saved key', 'Eliminar clave guardada', 'Remover chave salva', '删除已保存的密钥'], ['Save and find voices', 'Guardar y buscar voces', 'Salvar e buscar vozes', '保存并查找声音'],
-  ['Anna’s Archive mirror', 'Servidor de Anna’s Archive', 'Espelho do Anna’s Archive', 'Anna’s Archive 镜像'],
-  ['Anna’s Archive membership key', 'Clave de membresía de Anna’s Archive', 'Chave de associação do Anna’s Archive', 'Anna’s Archive 会员密钥'],
-  ['Remove saved membership key', 'Eliminar clave de membresía guardada', 'Remover chave de associação salva', '删除已保存的会员密钥'],
-  ['Offer free slow downloads when the fast allowance is reached', 'Ofrecer descargas lentas gratuitas al agotar el cupo rápido', 'Oferecer downloads lentos gratuitos ao atingir o limite rápido', '快速下载额度用完后提供免费慢速下载'],
-  ['Retry unavailable downloads every 6 hours', 'Reintentar descargas no disponibles cada 6 horas', 'Tentar downloads indisponíveis a cada 6 horas', '每 6 小时重试不可用的下载'],
+
+
+
+
+
   ['OPDS library', 'Biblioteca OPDS', 'Biblioteca OPDS', 'OPDS 书库'], ['Catalog address', 'Dirección del catálogo', 'Endereço do catálogo', '目录地址'],
   ['Copy catalog address', 'Copiar dirección del catálogo', 'Copiar endereço do catálogo', '复制目录地址'], ['Reading progress sync', 'Sincronizar posición de lectura', 'Sincronizar posição de leitura', '阅读进度同步'],
   ['Sync this browser’s reading position', 'Sincronizar la posición de este navegador', 'Sincronizar a posição deste navegador', '同步此浏览器的阅读位置'],
@@ -597,12 +597,12 @@ const phrases = [
   ['No text found. Try a clearer image or enter the text below.', 'No se detectó texto. Prueba con una imagen más clara o escribe el texto abajo.', 'Nenhum texto encontrado. Tente uma imagem mais nítida ou digite o texto abaixo.', '未找到文字。请尝试更清晰的图片或在下方输入文字。'],
   ['Each subfolder becomes a chapter. Loose images use their filenames as chapter titles. Import or download the EPUB before closing the editor to keep your edits.', 'Cada subcarpeta será un capítulo. Las imágenes sueltas usan el nombre del archivo como título del capítulo. Para conservar tus cambios, importa o descarga el EPUB antes de cerrar el editor.', 'Cada subpasta será um capítulo. Imagens avulsas usam o nome do arquivo como título do capítulo. Para manter suas alterações, importe ou baixe o EPUB antes de fechar o editor.', '每个子文件夹将成为一章。单独图片的文件名将作为章节标题。请在关闭编辑器之前导入或下载 EPUB 以保留修改。'],
   ['Import from', 'Importar desde', 'Importar de', '导入来源'], ['Upload file', 'Subir archivo', 'Enviar arquivo', '上传文件'],
-  ['Anna’s Archive book link or MD5', 'Enlace del libro o MD5 de Anna’s Archive', 'Link do livro ou MD5 do Anna’s Archive', 'Anna’s Archive 图书链接或 MD5'],
-  ['All books use the author entered below', 'Usar el autor indicado para todos los libros', 'Usar o autor indicado para todos os livros', '所有图书使用下方填写的作者'],
-  ['Add another book', 'Añadir otro libro', 'Adicionar outro livro', '添加另一本书'], ['Automatic: fast, then free slow download', 'Automático: rápido y luego lento gratuito', 'Automático: rápido e depois lento gratuito', '自动：快速下载，然后免费慢速下载'],
-  ['Open book’s slow download options', 'Abrir opciones de descarga lenta', 'Abrir opções de download lento', '打开图书的慢速下载选项'],
-  ['Final file download link (optional)', 'Enlace final del archivo (opcional)', 'Link final do arquivo (opcional)', '最终文件下载链接（可选）'],
-  ['Configure Anna’s Archive', 'Configurar Anna’s Archive', 'Configurar Anna’s Archive', '配置 Anna’s Archive'], ['Choose an EPUB or PDF', 'Elegir EPUB o PDF', 'Escolher EPUB ou PDF', '选择 EPUB 或 PDF'],
+
+
+
+
+
+   ['Choose an EPUB or PDF', 'Elegir EPUB o PDF', 'Escolher EPUB ou PDF', '选择 EPUB 或 PDF'],
   ['Multiple languages in this book', 'Este libro contiene varios idiomas', 'Este livro contém vários idiomas', '本书包含多种语言'], ['Remove book', 'Eliminar libro', 'Remover livro', '删除图书'],
   ['Reading vocabulary', 'Vocabulario de lectura', 'Vocabulário de leitura', '阅读词汇'], ['Exposures before likely known', 'Exposiciones para considerar conocido', 'Exposições para considerar conhecido', '达到可能掌握所需的接触次数'],
   ['Save threshold', 'Guardar umbral', 'Salvar limiar', '保存阈值'], ['All languages', 'Todos los idiomas', 'Todos os idiomas', '所有语言'],
@@ -710,17 +710,17 @@ const phrases = [
   ['Not yet seen', 'Aún no visto', 'Ainda não visto', '尚未见过'], ['L1 vocabulary excluded', 'Vocabulario de L1 excluido', 'Vocabulário da L1 excluído', '已排除母语词汇'],
   ['Unit', 'Unidad', 'Unidade', '单位'], ['Unique', 'Únicos', 'Únicos', '不重复数量'], ['Text total', 'Total del texto', 'Total do texto', '文本总量'], ['Seen', 'Vistos', 'Vistos', '已见过'],
   ['Discover books', 'Descubrir libros', 'Descobrir livros', '发现图书'], ['Find recommendations', 'Buscar recomendaciones', 'Buscar recomendações', '获取推荐'],
-  ['What would you like to read?', '¿Qué te gustaría leer?', 'O que você gostaria de ler?', '你想读什么？'], ['Search Anna’s Archive', 'Buscar en Anna’s Archive', 'Pesquisar no Anna’s Archive', '在 Anna’s Archive 搜索'],
-  ['Book downloads', 'Descargas de libros', 'Downloads de livros', '图书下载'], ['Queue if unavailable', 'Poner en cola si no está disponible', 'Colocar na fila se indisponível', '不可用时加入队列'],
+  ['What would you like to read?', '¿Qué te gustaría leer?', 'O que você gostaria de ler?', '你想读什么？'],
+  ['Book downloads', 'Descargas de libros', 'Downloads de livros', '图书下载'],
   ['Book download', 'Descarga de libro', 'Download de livro', '图书下载'], ['Set title', 'Asignar título', 'Definir título', '设置书名'],
   ['Set book title', 'Asignar título al libro', 'Definir título do livro', '设置图书书名'], ['Book title', 'Título del libro', 'Título do livro', '书名'],
-  ['Save title', 'Guardar título', 'Salvar título', '保存书名'], ['Retry title lookup', 'Volver a buscar el título', 'Tentar buscar o título novamente', '重新查询书名'],
-  ['Name this queued import. Its download keeps its place.', 'Asigna un título a esta importación en cola. La descarga mantiene su lugar.', 'Defina um título para esta importação na fila. O download mantém sua posição.', '为队列中的导入设置书名，下载的排队位置不变。'],
-  ['Anna’s Archive blocked the title lookup. It will retry automatically.', 'Anna’s Archive bloqueó la consulta del título. Se volverá a intentar automáticamente.', 'O Anna’s Archive bloqueou a consulta do título. Uma nova tentativa será feita automaticamente.', 'Anna’s Archive 阻止了书名查询，稍后将自动重试。'],
-  ['The title lookup did not finish. It will retry automatically.', 'No se completó la consulta del título. Se volverá a intentar automáticamente.', 'A consulta do título não foi concluída. Uma nova tentativa será feita automaticamente.', '书名查询未完成，稍后将自动重试。'],
-  ['Download multiple books', 'Descargar varios libros', 'Baixar vários livros', '批量下载图书'], ['Download method', 'Método de descarga', 'Método de download', '下载方式'],
-  ['Free slow download', 'Descarga lenta gratuita', 'Download lento gratuito', '免费慢速下载'], ['Fast download only', 'Solo descarga rápida', 'Somente download rápido', '仅快速下载'],
-  ['Continue slow download', 'Continuar descarga lenta', 'Continuar download lento', '继续慢速下载'], ['Book download queued', 'Descarga del libro en cola', 'Download do livro na fila', '图书下载已加入队列'],
+  ['Save title', 'Guardar título', 'Salvar título', '保存书名'],
+
+
+
+
+
+   ['Book download queued', 'Descarga del libro en cola', 'Download do livro na fila', '图书下载已加入队列'],
   ['Book imported', 'Libro importado', 'Livro importado', '图书已导入'], ['Book updated', 'Libro actualizado', 'Livro atualizado', '图书已更新'],
   ['Scan PDF with OCR', 'Escanear PDF con OCR', 'Digitalizar PDF com OCR', '使用 OCR 扫描 PDF'], ['OCR mode', 'Modo OCR', 'Modo OCR', 'OCR 模式'],
   ['Languages in this PDF', 'Idiomas de este PDF', 'Idiomas deste PDF', '此 PDF 中的语言'], ['Replace existing OCR', 'Reemplazar OCR existente', 'Substituir OCR existente', '替换现有 OCR'],
